@@ -40,7 +40,7 @@ use crate::routing::{RoutingOutcome, RoutingPage};
 use crate::screensaver::Screensaver;
 use crate::settings::{ChordPage, Settings};
 use crate::shared::SharedId;
-use crate::shared::page::{Origin, SharedPage};
+use crate::shared::page::{ClockCellsPage, Origin};
 use crate::splash::SplashScreen;
 use crate::system::{Line, SystemOutcome, SystemScreen};
 use crate::toast::{Notice, SaveOutcome, Toast};
@@ -151,7 +151,7 @@ enum Screen {
     Global,
     /// The shared sources, from the global page or from an input that reads
     /// one (journal/D-074).
-    Shared,
+    ClockCells,
     /// The module's patches, from the global page (journal/D-060).
     Patches,
     /// The system settings; the applets play on behind it (journal/D-026,
@@ -197,7 +197,7 @@ pub struct Engine<A, O, D, C, K, S> {
     replace: ReplacePage,
     routing: RoutingPage,
     global: GlobalPage,
-    shared: SharedPage,
+    clock_cells: ClockCellsPage,
     patches: PatchPage,
     system: SystemScreen,
     wizard: CalibrationWizard,
@@ -338,7 +338,7 @@ where
             replace: ReplacePage::new(),
             routing: RoutingPage::new(),
             global: GlobalPage::new(),
-            shared: SharedPage::new(),
+            clock_cells: ClockCellsPage::new(),
             patches: PatchPage::new(),
             system: SystemScreen::new(),
             wizard: CalibrationWizard::new(),
@@ -494,8 +494,9 @@ where
         if let Some(cell) = self.apps.take_cell_asked()
             && matches!(self.screen, Screen::App)
         {
-            self.shared.open_on(SharedId::Cell(cell), Origin::Submenu);
-            self.screen = Screen::Shared;
+            self.clock_cells
+                .open_on(SharedId::Cell(cell), Origin::Submenu);
+            self.screen = Screen::ClockCells;
         }
         let outputs = self.played;
 
@@ -836,7 +837,7 @@ where
             Screen::Global => self.route_global(snapshot),
             Screen::Version => self.route_version(snapshot),
             Screen::Notice => self.route_notice(snapshot),
-            Screen::Shared => self.route_shared(snapshot),
+            Screen::ClockCells => self.route_clock_cells(snapshot),
             Screen::Patches => self.route_patches(snapshot),
             // Any button or a turn of either encoder wakes the screen, and
             // does nothing else: the applet gets the panel back once that
@@ -953,7 +954,9 @@ where
                 let stored = self.stored_formats();
                 version::render_notice(self.display.frame_mut(), stored);
             }
-            Screen::Shared => self.shared.render(self.display.frame_mut(), &self.apps),
+            Screen::ClockCells => self
+                .clock_cells
+                .render(self.display.frame_mut(), &self.apps),
             Screen::Patches => self.patches.render(self.display.frame_mut()),
             Screen::System => self.system.render(self.display.frame_mut()),
             Screen::Calibration => self.wizard.render(self.display.frame_mut()),
@@ -1006,8 +1009,8 @@ where
     fn route_routing(&mut self, snapshot: &InputSnapshot) {
         match self.routing.press(&snapshot.buttons, &self.apps) {
             Some(RoutingOutcome::Open(source)) => {
-                self.shared.open_on(source, Origin::Routing);
-                self.screen = Screen::Shared;
+                self.clock_cells.open_on(source, Origin::Routing);
+                self.screen = Screen::ClockCells;
             }
             Some(RoutingOutcome::Close) => self.screen = Screen::App,
             None => self
@@ -1040,7 +1043,9 @@ where
                 self.toast = Some(Toast::new(Notice::Patch(PatchOutcome::Reset)));
                 self.screen = Screen::App;
             }
-            Some(GlobalOutcome::OpenShared) => self.open_page(ChordPage::Shared, Screen::Global),
+            Some(GlobalOutcome::OpenClockCells) => {
+                self.open_page(ChordPage::ClockCells, Screen::Global);
+            }
             Some(GlobalOutcome::OpenPatches) => self.open_page(ChordPage::Patches, Screen::Global),
             Some(GlobalOutcome::StartScreensaver) => {
                 self.open_page(ChordPage::Screensaver, Screen::Global);
@@ -1082,8 +1087,8 @@ where
 
     /// Drives the shared sources' page: the left switch goes back to where
     /// it was opened from (journal/D-074).
-    fn route_shared(&mut self, snapshot: &InputSnapshot) {
-        match self.shared.update(snapshot, &mut self.apps) {
+    fn route_clock_cells(&mut self, snapshot: &InputSnapshot) {
+        match self.clock_cells.update(snapshot, &mut self.apps) {
             Some(Origin::Global) => self.screen = Screen::Global,
             // Not opened again: the row picked is the one it was left on.
             Some(Origin::Routing) => self.screen = Screen::Routing,
@@ -1124,14 +1129,14 @@ where
                 self.screen = Screen::Routing;
             }
             ChordPage::Global => self.open_global(),
-            ChordPage::Shared => {
+            ChordPage::ClockCells => {
                 let origin = if from == Screen::Global {
                     Origin::Global
                 } else {
                     Origin::App
                 };
-                self.shared.open_from(origin);
-                self.screen = Screen::Shared;
+                self.clock_cells.open_from(origin);
+                self.screen = Screen::ClockCells;
             }
             ChordPage::Screensaver => self.screen = Screen::Screensaver(Screensaver::new()),
             ChordPage::Patches => {
@@ -1511,15 +1516,15 @@ where
 
     /// The shared sources' page, for inspection by tests and host UIs.
     #[must_use]
-    pub const fn shared_page(&self) -> &SharedPage {
-        &self.shared
+    pub const fn clock_cells_page(&self) -> &ClockCellsPage {
+        &self.clock_cells
     }
 
     /// Whether the shared sources' page owns the screen
     /// (journal/D-074).
     #[must_use]
-    pub const fn shared_is_open(&self) -> bool {
-        matches!(self.screen, Screen::Shared)
+    pub const fn clock_cells_is_open(&self) -> bool {
+        matches!(self.screen, Screen::ClockCells)
     }
 
     /// Whether the screensaver has the screen (journal/D-070).

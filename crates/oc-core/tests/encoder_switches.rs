@@ -115,7 +115,7 @@ fn on_the_applet(engine: &MockEngine) -> bool {
         || engine.global_is_open()
         || engine.version_is_open()
         || engine.notice_is_open()
-        || engine.shared_is_open()
+        || engine.clock_cells_is_open()
         || engine.patches_is_open()
         || engine.system_is_open()
         || engine.calibration_is_open())
@@ -142,7 +142,9 @@ fn the_left_switch_leaves_the_menu_the_routing_page_and_the_global_page() {
 fn the_right_switch_opens_each_page_of_the_global_page_and_the_left_one_comes_back() {
     type IsOpen = fn(&MockEngine) -> bool;
     let pages: [(GlobalLine, IsOpen); 5] = [
-        (GlobalLine::Shared, |engine| engine.shared_is_open()),
+        (GlobalLine::ClockCells, |engine| {
+            engine.clock_cells_is_open()
+        }),
         (GlobalLine::Patches, |engine| engine.patches_is_open()),
         (GlobalLine::Setup, |engine| engine.system_is_open()),
         (GlobalLine::Calibrate, |engine| engine.calibration_is_open()),
@@ -174,14 +176,14 @@ fn no_page_ends_on_a_line_that_only_leaves() {
         engine
     };
     let mut engine = running(AppId::Ratchet);
-    open_global(&mut engine, GlobalLine::Shared);
+    open_global(&mut engine, GlobalLine::ClockCells);
     turn(&mut engine, 0, -1);
     right(&mut engine);
     assert!(engine.version_is_open(), "GLOBAL: VERSION");
 
-    let engine = open(GlobalLine::Shared);
+    let engine = open(GlobalLine::ClockCells);
     let last = SharedId::Cell(CellId::ALL[CellId::ALL.len() - 1]);
-    assert_eq!(engine.shared_page().shown(), Some(last), "G12");
+    assert_eq!(engine.clock_cells_page().shown(), Some(last), "G12");
 
     let mut engine = open(GlobalLine::Patches);
     let last = PatchSlot::ALL[PatchSlot::ALL.len() - 1];
@@ -213,8 +215,8 @@ fn every_line_of_a_list_is_on_screen_when_picked_and_left_by_the_left_switch() {
         (None, GlobalLine::ALL.len(), |engine| {
             engine.global_is_open()
         }),
-        (Some(GlobalLine::Shared), SharedId::COUNT, |engine| {
-            engine.shared_is_open()
+        (Some(GlobalLine::ClockCells), SharedId::COUNT, |engine| {
+            engine.clock_cells_is_open()
         }),
         (Some(GlobalLine::Patches), PatchSlot::ALL.len(), |engine| {
             engine.patches_is_open()
@@ -246,16 +248,16 @@ fn every_line_of_a_list_is_on_screen_when_picked_and_left_by_the_left_switch() {
 #[test]
 fn a_source_is_entered_from_the_list_and_left_back_to_it() {
     let mut engine = running(AppId::Ratchet);
-    open_global(&mut engine, GlobalLine::Shared);
+    open_global(&mut engine, GlobalLine::ClockCells);
     right(&mut engine);
     turn(&mut engine, 0, 2);
     right(&mut engine);
-    let shown = engine.shared_page().shown();
+    let shown = engine.clock_cells_page().shown();
     assert!(matches!(shown, Some(SharedId::Cell(_))), "{shown:?}");
     left(&mut engine);
-    assert!(engine.shared_is_open());
-    assert_eq!(engine.shared_page().shown(), None);
-    assert_eq!(engine.shared_page().line(), shown.unwrap());
+    assert!(engine.clock_cells_is_open());
+    assert_eq!(engine.clock_cells_page().shown(), None);
+    assert_eq!(engine.clock_cells_page().line(), shown.unwrap());
 }
 
 /// `RATCHET` with its `CLOCK` on `input`, its routing page on that row.
@@ -478,7 +480,10 @@ fn a_ratio_is_tied_to_the_line_over_it() {
     let read = InputSource::Cell(cell);
     engine.apps_mut().set_input(0, 0, read).unwrap();
     right(&mut engine);
-    assert_eq!(engine.shared_page().shown(), Some(SharedId::Cell(cell)));
+    assert_eq!(
+        engine.clock_cells_page().shown(),
+        Some(SharedId::Cell(cell))
+    );
     assert_fourth_line_tied(&mut engine, "cell");
 }
 
@@ -488,8 +493,8 @@ fn the_right_switch_opens_the_clock_from_a_row_and_from_its_ratio() {
         let mut engine = on_the_clock_row(InputSource::Clock(Ratio::ONE));
         turn(&mut engine, 0, detents);
         right(&mut engine);
-        assert!(engine.shared_is_open());
-        assert_eq!(engine.shared_page().shown(), Some(SharedId::Clock));
+        assert!(engine.clock_cells_is_open());
+        assert_eq!(engine.clock_cells_page().shown(), Some(SharedId::Clock));
         left(&mut engine);
         assert!(engine.routing_is_open());
         assert_eq!(picked(&engine), line);
@@ -540,17 +545,23 @@ fn every_applet_enters_by_the_right_switch_and_leaves_by_the_left_one() {
         let mut found = 0;
         for line in 0..count {
             right(&mut engine);
-            assert!(!engine.shared_is_open(), "{id:?} {line}");
+            assert!(!engine.clock_cells_is_open(), "{id:?} {line}");
             right(&mut engine);
-            if engine.shared_is_open() {
+            if engine.clock_cells_is_open() {
                 found += 1;
                 left(&mut engine);
                 right(&mut engine);
-                assert!(engine.shared_is_open(), "{id:?} {line}: the submenu again");
+                assert!(
+                    engine.clock_cells_is_open(),
+                    "{id:?} {line}: the submenu again"
+                );
                 left(&mut engine);
                 left(&mut engine);
                 right(&mut engine);
-                assert!(!engine.shared_is_open(), "{id:?} {line}: it was closed");
+                assert!(
+                    !engine.clock_cells_is_open(),
+                    "{id:?} {line}: it was closed"
+                );
                 left(&mut engine);
             }
             assert!(on_the_applet(&engine), "{id:?} {line}");
@@ -847,8 +858,8 @@ fn no_gesture_but_the_left_switch_closes_a_page() {
         ),
         (
             "shared",
-            |engine| through_global(engine, GlobalLine::Shared),
-            |engine| engine.shared_is_open(),
+            |engine| through_global(engine, GlobalLine::ClockCells),
+            |engine| engine.clock_cells_is_open(),
         ),
         (
             "patches",
@@ -948,14 +959,17 @@ fn the_right_switch_opens_the_cell_read_from_its_line_alone() {
     right(&mut engine);
     let line = |engine: &MockEngine| engine.app::<RatchetApp>().assigning();
     right(&mut engine);
-    assert_eq!(engine.shared_page().shown(), Some(SharedId::Cell(cell)));
+    assert_eq!(
+        engine.clock_cells_page().shown(),
+        Some(SharedId::Cell(cell))
+    );
     left(&mut engine);
     assert_eq!(line(&engine), Some(AssignLine::Input), "back to the input");
     // The other lines have no page: the cell is the input's.
     for field in [AssignLine::Mode, AssignLine::Op(0)] {
         turn(&mut engine, 0, 1);
         right(&mut engine);
-        assert_eq!(engine.shared_page().shown(), None, "{field:?}");
+        assert_eq!(engine.clock_cells_page().shown(), None, "{field:?}");
         assert_eq!(line(&engine), Some(field));
     }
     assert_eq!(engine.apps().assign(0, 0).unwrap(), read, "nothing changed");

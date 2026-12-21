@@ -329,7 +329,7 @@ fn an_arrow_shows_where_the_right_click_goes_on() {
             let before = engine.app::<RatchetApp>().assigning();
             click(&mut engine, Button::RightEncoder);
             let goes_on = engine.app::<RatchetApp>().assigning() != before
-                || engine.shared_page().shown().is_some();
+                || engine.clock_cells_page().shown().is_some();
             assert_eq!(shows(true), goes_on, "{text:?}");
         }
     }

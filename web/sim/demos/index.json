@@ -15,7 +15,7 @@
     {
       "id": "electro",
       "title": "Electro",
-      "about": "An electro loop on the module's own clock, 120 BPM. CATALYST plays four Euclidean rhythms; MORTAR kicks on every eighth, accented by one of them; NOTES picks ACIDITY's sixteenths in A minor and redraws a step now and then. An envelope on CATALYST's first rhythm, the shared cell G1, turned over, ducks ACIDITY's LEVEL: go to ACIDITY, turn the left encoder to LEVEL and push the right one to see it. C carries ACIDITY's filter envelope, off the speakers.",
+      "about": "An electro loop on the module's own clock, 120 BPM. CATALYST plays four Euclidean rhythms; MORTAR kicks on every eighth, accented by one of them; NOTES picks ACIDITY's sixteenths in A minor and redraws a step now and then. An envelope on CATALYST's first rhythm, the cell G1, turned over, ducks ACIDITY's LEVEL: go to ACIDITY, turn the left encoder to LEVEL and push the right one to see it. C carries ACIDITY's filter envelope, off the speakers.",
       "triggers": [
         { "mode": "hand" },
         { "mode": "hand" },
@@ -27,7 +27,7 @@
     {
       "id": "groove",
       "title": "Groove",
-      "about": "A drum groove on the module's own clock, 124 BPM: WEAVE's four voices on three MORTARs, the same every bar. Voice 1 plays the hats (C), voice 3 the kick (A), voice 4 the snare (B) on the backbeat; voice 2 opens the hats through an envelope on their DECAY, the shared cell G1. The accents of the kick, the snare and the hats are heard each their own way: harder and driven on the kick, harder and bent from higher on the snare, harder on the hats. Go to WEAVE to see the four voices and their accents.",
+      "about": "A drum groove on the module's own clock, 124 BPM: WEAVE's four voices on three MORTARs, the same every bar. Voice 1 plays the hats (C), voice 3 the kick (A), voice 4 the snare (B) on the backbeat; voice 2 opens the hats through an envelope on their DECAY, the cell G1. The accents of the kick, the snare and the hats are heard each their own way: harder and driven on the kick, harder and bent from higher on the snare, harder on the hats. Go to WEAVE to see the four voices and their accents.",
       "triggers": [
         { "mode": "hand" },
         { "mode": "hand" },

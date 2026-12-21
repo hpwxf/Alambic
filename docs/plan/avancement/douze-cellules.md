@@ -20,7 +20,7 @@ Tests : `the_module_has_twelve_cells_named_g1_to_g12`, `the_twelfth_cell_moves_a
 `the_clock_and_the_cells_show_and_set_as_their_pages_do`,
 `a_trigger_input_reads_the_clock_and_the_cells_by_their_codes` (`oc-web`) ; scénario `twelfth_cell` (`oc-sim` :
 `G12` réglé depuis sa page, lu par le sous-menu de `DETUNE`, `G12:VOLT` à l'écran, la flèche dégagée de `SRC`) ;
-`shared_page.screen` régénéré : seul le curseur de défilement raccourcit.
+`clock_cells_page.screen` régénéré : seul le curseur de défilement raccourcit.
 
 ## Mesures
 

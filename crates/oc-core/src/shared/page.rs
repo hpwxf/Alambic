@@ -116,7 +116,7 @@ struct Place {
 
 /// The page `CLOCK & CELLS`.
 #[derive(Debug, Clone, Copy)]
-pub struct SharedPage {
+pub struct ClockCellsPage {
     /// The line picked on the list.
     line: usize,
     /// The sources opened one from another, the last the one shown: each once,
@@ -130,7 +130,7 @@ pub struct SharedPage {
     origin: Origin,
 }
 
-impl SharedPage {
+impl ClockCellsPage {
     /// The list, its first line picked, opened from the global page.
     #[must_use]
     pub const fn new() -> Self {
@@ -368,7 +368,7 @@ impl SharedPage {
     }
 }
 
-impl Default for SharedPage {
+impl Default for ClockCellsPage {
     fn default() -> Self {
         Self::new()
     }

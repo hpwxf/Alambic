@@ -751,10 +751,10 @@ fn an_input_reads_the_clock_at_the_ratio_its_row_turns() {
 
 #[test]
 fn the_shared_sources_turn_the_clocks_tempo_from_their_list() {
-    let mut simulator = replay("shared_page");
-    assert!(simulator.shared_is_open());
+    let mut simulator = replay("clock_cells_page");
+    assert!(simulator.clock_cells_is_open());
     assert_eq!(simulator.apps().clock().settings().bpm, 132);
-    assert_screen_matches(&mut simulator, "shared_page");
+    assert_screen_matches(&mut simulator, "clock_cells_page");
 }
 
 #[test]
@@ -790,7 +790,7 @@ fn a_cell_lets_a_cv_through_as_an_envelope_opens_it() {
 #[test]
 fn a_cell_is_made_from_the_submenu_that_will_read_it() {
     let mut simulator = replay("cell_from_submenu");
-    assert!(!simulator.shared_is_open());
+    assert!(!simulator.clock_cells_is_open());
     let cell = CellId::ALL[0];
     let host = simulator.apps();
     assert_eq!(host.cells().settings(cell).kind, CellKind::Lfo);
@@ -803,7 +803,7 @@ fn a_cell_is_made_from_the_submenu_that_will_read_it() {
 #[test]
 fn the_twelfth_cell_is_set_from_its_page_and_read_by_a_submenu() {
     let mut simulator = replay("twelfth_cell");
-    assert!(!simulator.shared_is_open());
+    assert!(!simulator.clock_cells_is_open());
     let cell = CellId::ALL[CellId::ALL.len() - 1];
     assert_eq!(cell.name(), "G12");
     let host = simulator.apps();
@@ -831,7 +831,7 @@ fn an_inputs_page_traces_it_before_and_after_its_operations() {
 #[test]
 fn the_clocks_page_shows_the_tempo_it_follows() {
     let mut simulator = replay("shared_clock");
-    assert!(simulator.shared_is_open());
+    assert!(simulator.clock_cells_is_open());
     assert_eq!(simulator.apps().clock().bpm(), Some(150));
     assert_screen_matches(&mut simulator, "shared_clock");
 }
@@ -947,7 +947,7 @@ fn every_scenario_file_has_a_test_and_a_snapshot() {
         "twelfth_cell",
         "input_page",
         "shared_clock",
-        "shared_page",
+        "clock_cells_page",
         "recorder",
         "contour",
         "contour_bounce",

@@ -905,8 +905,8 @@ scenario `mortar.scn`); here, by ear and by the probe:
 The clock, the cells, their pages, patches and the probe's `clock` and
 `cells` are tested on the host (`crates/oc-core/tests/shared_clock.rs`,
 `shared_cells.rs`, `shared_patches.rs`, `encoder_switches.rs`, `patch.rs`;
-Level 2; scenarios `shared*.scn`, `routing_clock.scn`,
-`internal_clock.scn`). With real signals:
+Level 2; scenarios `shared*.scn`, `clock_cells_page.scn`,
+`routing_clock.scn`, `internal_clock.scn`). With real signals:
 
 1. **An external clock**: `RATCHET`'s `CLOCK` on `CLKx4`, `BRST` on A into
    a scope; a 2 Hz square on `TR1`, the clock's `SOURCE` on `TR1`, `PPB` 1:

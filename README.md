@@ -194,7 +194,7 @@ round: a quick turn down lands on `OFF`, one up on the last free jack.
   its ratio, `RATIO x4`, comes under it, tied to it by an elbow, which the
   right encoder turns. The right click on either opens the clock's settings,
   and the left click there comes back to the line it left.
-* **Both kinds read the module's [cells](#the-shared-cells)**, `G1` to `G12`:
+* **Both kinds read the module's [cells](#the-cells)**, `G1` to `G12`:
   those in use before the ports, the first free one, `G3:NEW`, at the end.
   The right click on such a row opens the cell's page.
 * **Some inputs read something at `OFF`**, and the page says what: `OPEN`
@@ -209,7 +209,7 @@ encoder picks a line, round the page, the right click opens it, and the left
 click goes back to the app:
 
 * `CLOCK & CELLS`: the [module's clock](#the-modules-clock) and
-  its [cells](#the-shared-cells);
+  its [cells](#the-cells);
 * `PATCH SAVE/LOAD`: the module's [patches](#patches);
 * `PATCH RESET`: empties the patch playing;
 * `SETUP`: the [system settings](#system-settings);
@@ -242,7 +242,7 @@ A beat is a quarter note: `CLKx4` is a sixteenth. Each ratio gives exactly
 its pulses every beat, even when the source followed is uneven. When that
 source stops, the clock stops.
 
-### The shared cells
+### The cells
 
 Twelve cells, `G1` to `G12`, each a value or a small function that any app can
 read (journal/D-074): set once, heard everywhere it is read,
@@ -378,7 +378,7 @@ slots as `????`, and the firmware that wrote them still loads them.
 
 Each setting that takes an input has its own submenu (below, *Assigning an
 input*). It reads one of the four `CV` jacks or, past `CV4`, one of the
-module's [cells](#the-shared-cells) or an app's output port that carries a
+module's [cells](#the-cells) or an app's output port that carries a
 level (journal/D-048), read without a cable or a converter, whether that port
 goes to a jack or not.
 
@@ -409,7 +409,7 @@ submenu of the highlighted setting's input, a page of its own
 the right one turns it. Where the right click goes further, to a value or to a
 cell's page, an arrow says so before the value of that line. The lines are:
 
-* **`SRC`**, the source: a `CV`, another app's port, a [shared cell](#the-shared-cells).
+* **`SRC`**, the source: a `CV`, another app's port, a [cell](#the-cells).
   The right click opens the cell's page, if it is one;
 * **`MODE`**, what the input does to the panel's value: `SET`, as it starts
   (follows it, `=CVn` in place of the value), `ADD` (`+CVn`) or `MULT`
@@ -493,7 +493,7 @@ one, finds its settings gone: the module starts here on the defaults.
 The module keeps eight patches of its own (journal/D-060): what each slot
 runs, where its outputs go, what its inputs read, every setting, every CV
 assignment, an applet's own state (`MELODY`'s, `NOTES`' and `WEAVE`'s
-steps), the [clock](#the-modules-clock) and the [cells](#the-shared-cells),
+steps), the [clock](#the-modules-clock) and the [cells](#the-cells),
 under a name. `PATCH SAVE/LOAD`, on the global settings page, lists
 them: `1 NAME`, `2 ----` for an empty slot, or `3 ????` for a patch this
 firmware cannot read (one of another format, or damaged; see below).
@@ -523,7 +523,7 @@ is ten characters at most.
 `PATCH RESET`, under `PATCH SAVE/LOAD`, asks `SURE?` and on a second click
 puts the module back as it starts without a patch: every slot empty (`-`),
 the [clock](#the-modules-clock) on its own 120 beats a minute, every
-[cell](#the-shared-cells) free.
+[cell](#the-cells) free.
 It writes nothing: the stored patches stay,
 and so does the one the module loads at power-up.
 
@@ -674,7 +674,7 @@ start audio only after a click.
   the module's saved with `cargo probe save web/sim/demos/<id>.toml` or one
   written by hand, and an entry in `web/sim/demos/index.json`.
 
-  *Ambient* and *Electro* show what the [shared cells](#the-shared-cells) are
+  *Ambient* and *Electro* show what the [cells](#the-cells) are
   for. In *Ambient*, each `SUPERSAW` pad's `LEVEL` follows an envelope of
   seconds, started by a slow square `LFO` of its own, and its `NOTE` is an
   `S&H` of `NOTES` taken as that envelope starts again: a pad takes its next
