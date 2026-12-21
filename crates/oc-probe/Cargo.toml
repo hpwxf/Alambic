@@ -22,7 +22,10 @@ name = "oc-probe"
 required-features = ["cli"]
 
 [dependencies]
-oc-core.workspace = true
+# `formats-0.8`: a patch file of a layout before keeps a shaping
+# (`scale`, `shift`, `min`, `max`), read as operations by the core's own
+# conversion (`oc_core::formats::v0_8::Shaping`).
+oc-core = { workspace = true, features = ["formats-0.8"] }
 oc-protocol.workspace = true
 # The patch file (journal/D-050): its structure, `MELODY`'s steps decoded
 # from the module's bytes.

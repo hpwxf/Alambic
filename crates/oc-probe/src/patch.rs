@@ -15,6 +15,7 @@ use std::io::{Read, Write};
 
 use oc_core::apps::AppId;
 use oc_core::apps::melody::sequence::{MAX_STEPS, Steps};
+use oc_core::formats::v0_8::Shaping;
 use oc_core::modulation::Assign;
 use oc_core::modulation::ops::MAX_OPS;
 use oc_core::shared::cell::{CellId, CellKind, CellLine};
@@ -26,7 +27,6 @@ use crate::apps::{
     parse_input_source, parse_op, parse_output, parse_value, source_text,
 };
 use crate::client::{AppEntry, CellEntry, Client, InstanceEntry, ProbeError, SpecEntry};
-use crate::shaping::Shaping;
 use crate::shared::{
     Field, cell_fields, cell_named, clock_fields, rank, set_cell_fields, set_clock_fields,
 };

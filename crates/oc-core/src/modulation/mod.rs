@@ -38,6 +38,7 @@ use crate::gfx::{self, Point};
 use crate::platform::{CV_CHANNELS, CvChannel, MilliVolts};
 use crate::shared::cell::{CELLS, CellId};
 use crate::text::{self, Alignment, TextStyle};
+use crate::walk::Walk;
 
 /// What an input does to the value its parameter has on the panel
 /// (journal/D-035).
@@ -538,15 +539,14 @@ impl Assign {
 }
 
 /// The value `turns` places from `current` in `values`, stopping at both
-/// ends.
+/// ends, as every list of names the right encoder steps through
+/// (journal/D-069).
 fn step_through<T: Copy + PartialEq>(values: &[T], current: T, turns: i32) -> T {
-    let last = i32::try_from(values.len()).unwrap_or(1) - 1;
     let index = values
         .iter()
         .position(|&value| value == current)
         .unwrap_or(0);
-    let next = (i32::try_from(index).unwrap_or(0) + turns).clamp(0, last);
-    values[usize::try_from(next).unwrap_or(0)]
+    values[Walk::stopping(values.len()).moved(index, turns)]
 }
 
 /// Where the cursor is on the page of an assignment: the input, what it does,

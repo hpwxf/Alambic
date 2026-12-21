@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-054 |
-| **Date** | 2026-12-20 (last revision, [R10](#r10)) |
+| **Date** | 2026-12-21 (last revision, [R12](#r12)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | entry and implementation `5dd01b9` (branch `trigger-delay`); revisions: `1c7e63b` ([R1](#r1)), `4d52b0a` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): branch `left-ends`, with D-069; [R6](#r6): branch `screensaver`, with D-070; [R7](#r7): branch `shared-sources`, step 28; [R8](#r8): branch `shared-sources`, with D-075; [R9](#r9): branch `shared-sources`, with the end of the freeze (D-049); [R10](#r10): same branch, step 28 |
+| **Commits** | entry and implementation `5dd01b9` (branch `trigger-delay`); revisions: `1c7e63b` ([R1](#r1)), `4d52b0a` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): branch `left-ends`, with D-069; [R6](#r6): branch `screensaver`, with D-070; [R7](#r7): branch `shared-sources`, step 28; [R8](#r8): branch `shared-sources`, with D-075; [R9](#r9): branch `shared-sources`, with the end of the freeze (D-049); [R10](#r10): same branch, step 28; [R11](#r11): branch `panel-fixes`, with D-076; [R12](#r12): branch `panel-fixes` |
 | **Relations** | revises D-046 (the long press of `down`, reserved since its revision of 2026-11-26 for an applet's options page), D-026 (`SETUP` an entry of the menu) and D-021 (the two-column menu, category `SYSTEM`); the global trigger delay of D-053 (revision of 2026-12-04) is a line of `SETUP`; the page opens the patches of D-060 and the calibration wizard of D-027; and the module's shared sources (D-074) |
 
 ## 1. Context
@@ -75,22 +75,21 @@ it** ([R8](#r8)).
 
 ## 3. Decision
 
-**The gesture.** A long press of `down` opens the global settings page and closes it again, from an applet's screen
-as from its routing page. The menu chord closes it too. It opens at any time
-([R9](#r9)). An applet's options page will need another gesture.
+**The gesture.** A long press of `down` opens the global settings page from an applet's screen; the left click alone
+closes it, as every page ([R12](#r12), D-075). It opens at any time ([R9](#r9)). An applet's options page will need another gesture.
 
 **The page** (`GlobalPage`, `Screen::Global`), titled `GLOBAL`:
 
 * one line per entry, top to bottom: `CLOCK & PARAMETERS` ([R10](#r10)),
   `PATCH SAVE/LOAD` ([R1](#r1)), `PATCH RESET` (D-060, revision of 2026-12-05), `SETUP`, `CALIBRATE`
-  ([R2](#r2), [R3](#r3)), `SCREENSAVER` ([R6](#r6)); six lines, without scrolling;
+  ([R2](#r2), [R3](#r3)), `SCREENSAVER` ([R6](#r6)), `VERSION` ([R11](#r11),
+  D-076); seven lines, without scrolling;
 * the left encoder picks a line, going round, as on every list on one screen (D-069,
   [R5](#r5)); a click of the right encoder acts on it, the left one's leaves the page
   ([R8](#r8));
-* the left click and a long `down` go back to the applet, from any line;
-* `PATCH SAVE/LOAD` opens the page `PATCHES`, whose left click comes back here ([R1](#r1)); a long `down` and the menu
-  chord close `PATCHES` as they close this page;
-* `CLOCK & PARAMETERS` opens the page `SHARED PARAMETERS`, whose left click comes back
+* the left click goes back to the applet, from any line;
+* `PATCH SAVE/LOAD` opens the page `PATCHES`, whose left click comes back here ([R1](#r1));
+* `CLOCK & PARAMETERS` opens the page of the same name (D-074), whose left click comes back
   here (D-074) ([R7](#r7));
 * `SETUP` opens the system settings, whose `SAVE` goes back to the applet, and whose left click here
   ([R8](#r8));
@@ -246,3 +245,17 @@ no title.
   width beside names of five to fifteen letters, and everything on this page is shared already. The page it opens keeps
   its title, `SHARED PARAMETERS`.
 * The names start where the engine's other pages start theirs again: the pixel was lent to the longest name.
+
+<a id="r11"></a>
+
+### R11 — 2026-12-21: `VERSION`
+
+* A seventh line, last, opens the page of what runs and what is stored (D-076); its left click comes back
+  here.
+
+<a id="r12"></a>
+
+### R12 — 2026-12-21: a long `down` opens the page, and closes it no more
+
+* A long `down` no longer closes the page, nor `SHARED PARAMETERS`, `PATCHES` and `VERSION`, nor opens it from the
+  routing page; the menu chord closes none of them. The left click alone leaves (D-075, R5).

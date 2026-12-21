@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-001 |
-| **Date** | 2026-12-13 (last revision, [R8](#r8)) |
+| **Date** | 2026-12-21 (last revision, [R9](#r9)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | the commit opening the journal (D-001 to D-023); revisions: see [R1](#r1) to [R3](#r3); [R5](#r5): `c58d36c` (entry), `17a1a20` (`PLAN.md` slimmed), `6b190f6` (plans of finished steps removed), PR #65; `4469ca9` ([R6](#r6)), `543460b` ([R7](#r7)); [R8](#r8): the change adding `cargo xtask adr` |
+| **Commits** | the commit opening the journal (D-001 to D-023); revisions: see [R1](#r1) to [R3](#r3); [R5](#r5): `c58d36c` (entry), `17a1a20` (`PLAN.md` slimmed), `6b190f6` (plans of finished steps removed), PR #65; `4469ca9` ([R6](#r6)), `543460b` ([R7](#r7)); [R8](#r8): the change adding `cargo xtask adr`; [R9](#r9): branch `panel-fixes` |
 
 ## 1. Context
 
@@ -161,7 +161,11 @@ requests, diffs). `master` has priority: a
 line rebases onto it (onto `origin/master` when worked elsewhere) before landing and adopts its rules. On a line, a
 new entry is `D-new-<slug>` and a new revision of an entry on `master` is `R-new-<word>`, unique in the tree; once
 rebased, the line runs `cargo xtask adr land`, which numbers them after `master`'s and rewrites every citation, and
-`cargo xtask adr check`, a step of the definition of done (D-017), refuses them bound for `master`.
+`cargo xtask adr check`, a step of the definition of done (D-017), refuses them bound for `master`. A new entry may
+take revisions of its own while the line lives, its text in force kept the last; `adr land` drops them, their
+citations and the status `revised`, so that the entry lands as one decision, its `R0` kept true to it by the line;
+their states stay in the line's commits. `adr check` refuses a link to a revision's anchor its entry does not define
+([R9](#r9)).
 
 **Definition of done:** the lot's acceptance tests pass, it has been reviewed ([R6](#r6)), and the CI commands pass
 locally — **exactly what CI replays** (D-017). Any difference between the local command and the CI command is a
@@ -203,6 +207,10 @@ ADR revised in the same commit.
   renumbering by hand misses citations, and an abandoned line leaves a gap. A token unique in the tree is renumbered
   by plain substitution, once, by the line that lands. Reserving numbers would need a commit on `master` per entry;
   dates or slugs would need no step, but lose the short identifiers the code and documents cite.
+* **A new entry lands without its own revisions rather than with them** ([R9](#r9)). Its revisions
+  record the line's drafts, not changes to a decision `master` held: `master` never saw them, and the line's commits
+  keep them. Dropped by hand, a citation would be missed; `adr land` drops them all, and refuses a sentence it cannot
+  rewrite alone.
 * **The journal in English** ([R3](#r3)). The journal is read mostly next to the code and `AGENTS.md`, which are in
   English. English also costs a model fewer tokens than French for the same content.
 
@@ -323,3 +331,21 @@ ADR revised in the same commit.
 * The numbering is the line's last change, so a review outside a step goes in the commit before it, and in the pull
   request.
 * Prompted by `CONTOUR`'s line, whose revision of D-038 had to be renumbered by hand when `master` took its number.
+
+<a id="r9"></a>
+
+### R9 — 2026-12-21: a new entry lands without its own revisions
+
+* A new entry revised on its line (`R1`, `R2`…, while the line lived) lands with its text in force alone: `cargo xtask
+  adr land` drops what follows its first own revision, every citation of them (the links `[R2](#r2)` and
+  `D-new-<slug>.md#r2`, the mentions `D-new-<slug>, R2`, `'s R2`, `(R2)`), and the status `revised`, in the entry and
+  in its index row; it refuses a sentence it cannot rewrite alone (several revisions cited at once, a bare `R2` in
+  the entry), naming it. The line keeps `R0` true to the decision as it lands; the drafts stay in the
+  line's commits.
+* `cargo xtask adr check` refuses a link to a revision's anchor that its entry does not define, which a revision
+  dropped or renumbered by hand would leave.
+* Asked for on `panel-fixes`, whose page `VERSION` took two revisions before landing: they described the line's
+  drafts, not a decision `master` held.
+* Tests: `xtask/src/adr.rs` (`landing_drops_a_new_entrys_own_revisions_and_their_citations`,
+  `landing_refuses_a_citation_of_an_own_revision_it_cannot_drop`, `landing_reads_a_link_inside_another`,
+  `a_link_to_an_anchor_its_entry_does_not_define_is_a_breach`).

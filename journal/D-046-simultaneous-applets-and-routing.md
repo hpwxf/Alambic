@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-046 |
-| **Date** | 2026-12-20 (last revision, [R23](#r23)) |
+| **Date** | 2026-12-21 (last revision, [R24](#r24)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `dd8d0fd` (ADR and plan), `faee549` (13b), `e99e4c6` (13c), `527f0bc`, `f161c84` (13d), `c0fdc86` (13e), `8586de7` (13f), `8911df1`, `73739a5` (13g), adoption with `etape-13.md`; [R10](#r10) to [R15](#r15) later; [R16](#r16) recorded on consolidation; [R17](#r17): branch `shared-sources`, step 28; [R18](#r18): branch `shared-sources`, with D-075; [R19](#r19), [R20](#r20), [R21](#r21), [R22](#r22), [R23](#r23): branch `shared-sources` |
+| **Commits** | `dd8d0fd` (ADR and plan), `faee549` (13b), `e99e4c6` (13c), `527f0bc`, `f161c84` (13d), `c0fdc86` (13e), `8586de7` (13f), `8911df1`, `73739a5` (13g), adoption with `etape-13.md`; [R10](#r10) to [R15](#r15) later; [R16](#r16) recorded on consolidation; [R17](#r17): branch `shared-sources`, step 28; [R18](#r18): branch `shared-sources`, with D-075; [R19](#r19), [R20](#r20), [R21](#r21), [R22](#r22), [R23](#r23): branch `shared-sources`; [R24](#r24): branch `panel-fixes` |
 | **Relations** | step 3 of D-043's trajectory; revises D-021 (one resident per app, `up` / `down` on release without a timer), D-043 (`AppHost`, what the probe names), D-044 (one `Params` for the four outputs) and D-040 (a `Setup` per instance); moves D-029's probe hold after routing; prepares D-038's arena; reopens D-042 if `audio` nears half the period; internal routing in D-048; the patch saved by D-050 and D-060; the long press on `down` taken by D-054; `-` named by D-054; the module's clock read by the input ports (D-074) |
 
 ## 1. Context
@@ -117,8 +117,9 @@ D-024).
 
 * a short press on `up` / `down`: the instance to the left / right, wrapping round, on an applet's screen and on its
   routing page;
-* a long press (1 s, `LONG_PRESS_TICKS`) on `up` opens and closes the routing page;
-* a long press on `down` opens and closes the global settings page (D-054);
+* a long press (1 s, `LONG_PRESS_TICKS`) on `up` opens the routing page, whose left click closes it
+  ([R24](#r24));
+* a long press on `down` opens the global settings page (D-054), from the applet's screen only;
 * the chord opens the menu, which replaces the applet of the slot with the focus;
 * the apps lose `up` / `down`: `RATCHET`'s manual burst on the left encoder's click, outside its submenu, which that
   click closes (D-035).
@@ -416,3 +417,10 @@ page or patches.
 * `Port::unrouted` marks a port that starts at `OFF`: the next one takes the jack. Every port of `CATALYST` but its first
   lane's two is one, at the user's request (D-068, [R7](D-068-catalyst-applet.md#r7)); no
   other applet has any, and they start as before.
+
+<a id="r24"></a>
+
+### R24 — 2026-12-21: a long `up` opens the routing page, and closes it no more
+
+* A long `up` no longer closes the routing page, nor a long `down` there opens the global page: the left click alone
+  leaves a page (D-075, R5).

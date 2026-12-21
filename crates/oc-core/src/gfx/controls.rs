@@ -8,9 +8,9 @@
 use super::Point;
 use super::trig::{TURN, polar};
 use super::{Ink, Ratio, circle, dotted_vline, fill_rect, hline, line, pixel, rect, vline};
-use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
+use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, ROWS, WIDTH_I32};
 use crate::text::fonts::FONT_5X8;
-use crate::text::{self, Baseline, TextStyle};
+use crate::text::{self, Alignment, Baseline, TextStyle};
 
 /// Where a knob's pointer starts, at the bottom left (seven-thirty).
 const KNOB_START: i32 = TURN * 5 / 8;
@@ -146,9 +146,68 @@ pub fn bipolar_hbar(
     }
 }
 
-/// Where every applet's title starts on its top row: right of the column
-/// where the engine marks the instances running, a pixel apart, where a
-/// list's rows start (journal/D-046).
+/// A row of answers or actions across the screen (`REPLACE`'s, the name
+/// editor's): a cell of equal width each, its label centred and
+/// proportional, the one `picked` in inverse video over its cell less a
+/// pixel either side, so that two next to each other never touch.
+pub fn choice_row(frame: &mut FrameBuffer, top: i32, labels: &[&str], picked: Option<usize>) {
+    let cells = i32::try_from(labels.len()).unwrap_or(1).max(1);
+    let cell = WIDTH_I32 / cells;
+    for (index, (left, label)) in (0..).map(|at| at * cell).zip(labels).enumerate() {
+        let style = if picked == Some(index) {
+            fill_rect(frame, left + 1, top, cell - 2, ROW_HEIGHT, Ink::Lit);
+            TextStyle::dark(&FONT_5X8)
+        } else {
+            TextStyle::lit(&FONT_5X8)
+        };
+        text::draw(
+            frame,
+            label,
+            Point::new(left + cell / 2, top),
+            style.proportional().aligned(Alignment::Center),
+        );
+    }
+}
+
+/// The row of a framed page's top edge: its labels sit in gaps cut into it,
+/// over the rows above.
+pub const FRAME_TOP: i32 = 3;
+
+/// Clears the screen and draws the frame of a page that fills it (the
+/// assignment page, `VERSION`): `left` and `right` each in a gap of its top
+/// edge, a pixel clear either side; an empty one cuts no gap.
+pub fn titled_frame(frame: &mut FrameBuffer, left: &str, right: &str) {
+    use crate::framebuffer::HEIGHT_I32;
+    fill_rect(frame, 0, 0, WIDTH_I32, HEIGHT_I32, Ink::Dark);
+    rect(
+        frame,
+        0,
+        FRAME_TOP,
+        WIDTH_I32,
+        HEIGHT_I32 - FRAME_TOP,
+        Ink::Lit,
+    );
+    let edge = WIDTH_I32 - 6;
+    for (label, x) in [(left, 6), (right, edge - FONT_5X8.width_of(right))] {
+        if label.is_empty() {
+            continue;
+        }
+        fill_rect(
+            frame,
+            x - 2,
+            0,
+            FONT_5X8.width_of(label) + 4,
+            ROW_HEIGHT - 1,
+            Ink::Dark,
+        );
+        text::draw(frame, label, Point::new(x, 0), TextStyle::lit(&FONT_5X8));
+    }
+}
+
+/// Where every title starts on its top row, an applet's and a page's: right
+/// of the column where the engine marks the instances running, a pixel
+/// apart, where a list's rows start (journal/D-046), on the pages without
+/// those marks too (`SETUP`, the calibration wizard).
 pub const TITLE_LEFT: i32 = LIST_LEFT;
 
 /// How every title is drawn: lit, in 5x8, proportional, so that a name's
@@ -222,6 +281,92 @@ pub fn row_highlight(frame: &mut FrameBuffer, top: i32, height: i32, ink: Ink) {
     fill_rect(frame, LIST_LEFT, top, WIDTH_I32 - LIST_LEFT, height, ink);
 }
 
+/// Rows of a list under a page's title: the rest of the screen.
+pub const LIST_ROWS: usize = (ROWS - 1) as usize;
+
+/// The first of `lines` lines in view under a title, so that every line
+/// down to `last` is: the picked one, or one under it that goes with it.
+#[must_use]
+pub const fn first_in_view(last: usize, lines: usize) -> usize {
+    let first = last.saturating_sub(LIST_ROWS - 1);
+    let last_start = lines.saturating_sub(LIST_ROWS);
+    if first < last_start {
+        first
+    } else {
+        last_start
+    }
+}
+
+/// Draws the scroll bar of a list of `lines` lines under a page's title,
+/// its track alone if they all show, so that every line down to `last` is
+/// in view ([`first_in_view`]), and gives the top and the index of each
+/// line in view: one way for every list of the engine's pages.
+pub fn list_rows(frame: &mut FrameBuffer, last: usize, lines: usize) -> ListRows {
+    let shown = lines.min(LIST_ROWS);
+    let first = first_in_view(last, lines);
+    if lines > shown {
+        let height = i32::try_from(shown).unwrap_or(1) * ROW_HEIGHT;
+        scroll_window(
+            frame,
+            0,
+            ROW_HEIGHT,
+            SCROLL_WIDTH,
+            height,
+            first,
+            shown,
+            lines,
+        );
+    } else {
+        // An empty list keeps a row of track, in line with the others.
+        let height = i32::try_from(shown.max(1)).unwrap_or(1) * ROW_HEIGHT;
+        scroll_track(frame, 0, ROW_HEIGHT, SCROLL_WIDTH, height);
+    }
+    ListRows {
+        top: ROW_HEIGHT,
+        index: first,
+        end: first + shown,
+    }
+}
+
+/// The lines of a list in view, from [`list_rows`]: the top of each and its
+/// index in the list.
+#[derive(Debug, Clone)]
+pub struct ListRows {
+    /// The top of the next line.
+    top: i32,
+    /// The index of the next line.
+    index: usize,
+    /// The index past the last line in view.
+    end: usize,
+}
+
+impl Iterator for ListRows {
+    type Item = (i32, usize);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.index >= self.end {
+            return None;
+        }
+        let line = (self.top, self.index);
+        self.top += ROW_HEIGHT;
+        self.index += 1;
+        Some(line)
+    }
+}
+
+/// The style of a list's line at `top`, its band drawn in inverse video if
+/// `picked` ([`row_highlight`]). Kept out of line: inlined into each of the
+/// lists that call it, it cost the firmware some 340 bytes of ITCM.
+#[inline(never)]
+pub fn row_style(frame: &mut FrameBuffer, top: i32, picked: bool) -> TextStyle {
+    if picked {
+        row_highlight(frame, top, ROW_HEIGHT, Ink::Lit);
+        TextStyle::dark(&FONT_5X8)
+    } else {
+        TextStyle::lit(&FONT_5X8)
+    }
+}
+
 /// The track of a [`scroll_bar`] without its thumb: the place of one on a
 /// screen with a single page, so that it lines up with the screens that
 /// scroll.
@@ -279,4 +424,31 @@ pub fn scroll_window(
 /// The ink a text style draws with, for the shapes beside its text.
 const fn ink_of(style: TextStyle) -> Ink {
     style.color
+}
+
+#[cfg(test)]
+mod tests {
+    use super::choice_row;
+    use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
+
+    #[test]
+    fn a_choice_row_inverts_the_cell_picked_alone() {
+        let mut frame = FrameBuffer::new();
+        let top = 2 * ROW_HEIGHT;
+        choice_row(&mut frame, top, &["KEEP", "UNPLUG", "CANCEL"], Some(1));
+        let cell = WIDTH_I32 / 3;
+        // The picked cell's edges are lit, a pixel in; the others' dark.
+        assert!(frame.pixel(cell + 1, top) && frame.pixel(2 * cell - 2, top));
+        assert!(!frame.pixel(cell, top) && !frame.pixel(2 * cell - 1, top));
+        assert!(!frame.pixel(1, top) && !frame.pixel(2 * cell + 1, top));
+        // Each label centred in its cell: lit around the cell's middle.
+        for at in 0..3 {
+            let middle = at * cell + cell / 2;
+            let lit = (middle - 6..middle + 6)
+                .flat_map(|x| (top..top + ROW_HEIGHT).map(move |y| (x, y)))
+                .filter(|&(x, y)| frame.pixel(x, y) != (at == 1))
+                .count();
+            assert!(lit > 0, "label {at}");
+        }
+    }
 }

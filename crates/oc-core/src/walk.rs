@@ -2,7 +2,8 @@
 //! when the list is on one screen, scrolling or not, stopping at either end
 //! when the screen shows it a page at a time, so that a detent past the
 //! last page never swaps the whole screen for the first; stopping too for
-//! a view it scrolls without picking a line (`REPLACE`'s links).
+//! a view it scrolls without picking a line (`REPLACE`'s links), and for a
+//! list of names the right encoder steps through (`ENC CHORD`).
 
 /// What a detent past either end of a list does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,10 +34,11 @@ impl Walk {
         }
     }
 
-    /// A view the left encoder scrolls, picking no line (`REPLACE`'s links):
-    /// it stops at either end, since going round would swap the rows in view
-    /// for the first ones, with no highlight to follow, and a fast turn
-    /// would land anywhere.
+    /// A view the left encoder scrolls, picking no line (`REPLACE`'s links),
+    /// or a list of names the right encoder steps through: it stops at
+    /// either end, since going round would swap what is in view for the
+    /// first, with no highlight to follow, and a fast turn would land
+    /// anywhere.
     #[must_use]
     pub const fn stopping(len: usize) -> Self {
         Self {

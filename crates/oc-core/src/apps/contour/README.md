@@ -38,7 +38,9 @@ read them without a cable (journal/D-048):
 
 Holding the left encoder switch fires a manual gate (or a trigger under `MODE SPAN` or `SYNC`)
 for auditioning without a cable. Not while an input's submenu is open: there it
-closes the submenu.
+closes the submenu. To hold both encoders together, which opens the page `SETUP` names
+(journal/D-075), press the right one first: the left one first opens the gate until the
+right one comes.
 
 ## Settings
 

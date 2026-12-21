@@ -82,6 +82,8 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo clippy --package oc-firmware --package oc-board --package oc-realtime --target thumbv7em-none-eabihf -- -D warnings
 cargo clippy --package oc-websim --target wasm32-unknown-unknown -- -D warnings
 cargo test --all-features
+cargo test --package oc-core --no-default-features
+cargo clippy --package oc-core --all-targets --no-default-features -- -D warnings
 cargo xtask build
 cargo xtask size
 cargo xtask hex
@@ -140,7 +142,9 @@ rules: a worktree, another machine, a pull request.
     index row too); a new revision of an entry already on `master` is
     `R-new-<word>`, its anchor `r-new-<word>`, the word unique in the tree;
     a slug or a word is lowercase ASCII letters, digits and `-`; a new
-    entry's own revisions are `R1`, `R2`… as usual;
+    entry may take revisions of its own, `R1`, `R2`…, the text in force
+    being the last and its `R0` kept true to it: `adr land` drops them
+    and their citations, the drafts staying in the line's commits;
   * they are cited anywhere in the tree, never in a commit message, which is
     not rewritten: a message names the entry in words;
   * once rebased, the line runs `cargo xtask adr land` as its last change: it
@@ -290,8 +294,9 @@ Details per crate: `docs/agents/code-map.md`.
 * **A list the left encoder walks takes `oc_core::walk::Walk`**: a list
   shown a page at a time (an applet's settings past one page) stops at
   either end, a list on one screen, scrolling or not, goes round, a view
-  it scrolls without picking a line (`REPLACE`) stops (`Walk::stopping`;
-  journal/D-069).
+  it scrolls without picking a line (`REPLACE`) stops (`Walk::stopping`),
+  and so does a list of names the right encoder steps through
+  (journal/D-069).
 * **Each encoder keeps one role, on every page and in every applet**: the
   right one turned changes the value, clicked enters what is picked or does
   it; the left one turned picks, clicked leaves, and on an applet's own
@@ -303,6 +308,11 @@ Details per crate: `docs/agents/code-map.md`.
   four pages whose turns differ in journal/D-075).
 * **Holding `up`+`down` opens the app menu**, so `up` and `down` fire their
   own action on release (`crates/oc-core/src/buttons.rs`).
+* **Holding both encoder switches on an applet's screen opens the page
+  `SETUP` names** (`ENC CHORD`), so an applet acts on an encoder's click
+  at its release (`tapped`), never on its press (`pressed`), which the
+  engine's pages keep, but for the patch page's right switch
+  (`crates/oc-core/tests/encoder_chord.rs`, journal/D-075).
 
 ### Signals
 

@@ -1,9 +1,8 @@
 //! The routing page of the applet with the focus (journal/D-046): where each
 //! of its output ports goes, and which jack each input it reads by itself
-//! comes from. Opened by a long press of `up`, closed the same way or by
-//! the menu chord; a short press of `up` or `down` moves to the next
-//! applet's page. A long press of `down` is kept for the applet's
-//! options page, to come.
+//! comes from. Opened by a long press of `up` from the applet's screen,
+//! closed by the left click alone (journal/D-075); a short press of `up` or
+//! `down` moves to the next applet's page.
 //!
 //! Like the menu, a screen of the engine that owns the display without
 //! owning the outputs: every applet keeps running behind it. The left
@@ -34,26 +33,18 @@ use crate::apps::{
 };
 use crate::buttons::ButtonEvents;
 use crate::fmt::TextBuf;
-use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, ROWS};
-use crate::gfx::controls::{
-    LIST_LEFT, SCROLL_WIDTH, draw_title, row_highlight, scroll_track, scroll_window,
-};
+use crate::framebuffer::{FrameBuffer, ROW_HEIGHT};
+use crate::gfx::Point;
+use crate::gfx::controls::{LIST_LEFT, draw_title, first_in_view, list_rows, row_style};
 use crate::gfx::pictogram::Pictogram;
-use crate::gfx::{Ink, Point};
 use crate::modulation::Source;
 use crate::platform::{Button, CV_CHANNELS, CvChannel};
 use crate::shared::SharedId;
 use crate::shared::cell::CELLS;
 use crate::shared::clock::Ratio;
+use crate::text;
 use crate::text::fonts::FONT_5X8;
-use crate::text::{self, TextStyle};
 use crate::walk::Walk;
-
-/// First screen row of the list, right under the title.
-const FIRST_ROW: i32 = 1;
-
-/// Rows of the list under the title.
-const VISIBLE: usize = (ROWS - FIRST_ROW) as usize;
 
 /// Where a row's pictogram starts, right of the scroll bar.
 const PICTOGRAM_INSET: i32 = LIST_LEFT + 2;
@@ -290,17 +281,6 @@ impl RoutingPage {
         let _ = host.set_input(position, port, next);
     }
 
-    /// First of `len` lines shown, so that all down to `last` are on screen.
-    const fn first_visible(last: usize, len: usize) -> usize {
-        let last_start = len.saturating_sub(VISIBLE);
-        let first = last.saturating_sub(VISIBLE - 1);
-        if first < last_start {
-            first
-        } else {
-            last_start
-        }
-    }
-
     /// The pictogram of the signal the port of `row` carries; a ratio has
     /// the tie to the line over it, whose setting it is.
     fn pictogram(host: &AppHost, row: RouteRow) -> Pictogram {
@@ -368,29 +348,7 @@ impl RoutingPage {
         // The ratio under the row picked is shown with it: it says how the
         // clock just turned to is set.
         let last = picked + usize::from(Self::under(host, selected).is_some());
-        let first = Self::first_visible(last, len);
-        let rows = i32::try_from(VISIBLE).unwrap_or(1);
-        if len > VISIBLE {
-            scroll_window(
-                frame,
-                0,
-                FIRST_ROW * ROW_HEIGHT,
-                SCROLL_WIDTH,
-                rows * ROW_HEIGHT,
-                first,
-                VISIBLE,
-                len,
-            );
-        } else {
-            let shown = i32::try_from(len.max(1)).unwrap_or(1);
-            scroll_track(
-                frame,
-                0,
-                FIRST_ROW * ROW_HEIGHT,
-                SCROLL_WIDTH,
-                shown * ROW_HEIGHT,
-            );
-        }
+        let in_view = list_rows(frame, last, len);
         // The arrows and the jacks in two columns right of the longest name,
         // so that every row reads the same way whatever the names. A port's
         // name: a ratio has no arrow, and `RATIO` may run into that column.
@@ -404,15 +362,10 @@ impl RoutingPage {
             .unwrap_or(0);
         let arrow_column = TEXT_INSET + longest + COLUMN_GAP;
         let jack_column = arrow_column + ARROW_WIDTH + COLUMN_GAP;
-        let shown = Self::lines(host).skip(first).take(VISIBLE);
-        for (slot, row) in (FIRST_ROW..).zip(shown) {
-            let top = slot * ROW_HEIGHT;
-            let (style, ink) = if row == selected {
-                row_highlight(frame, top, ROW_HEIGHT, Ink::Lit);
-                (TextStyle::dark(&FONT_5X8), Ink::Dark)
-            } else {
-                (TextStyle::lit(&FONT_5X8), Ink::Lit)
-            };
+        let first = first_in_view(last, len);
+        for ((top, _), row) in in_view.zip(Self::lines(host).skip(first)) {
+            let style = row_style(frame, top, row == selected);
+            let ink = style.color;
             let pictogram = Self::pictogram(host, row);
             pictogram.draw(
                 frame,

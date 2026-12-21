@@ -8,11 +8,8 @@
 //! applet under it is one that answers a release: `RATCHET` opens its CV
 //! submenu on a right tap, `DIAGNOSTIC` changes mode on a left tap.
 //!
-//! The pages that close on no click are left out: the routing page and the
-//! global page from it close on a long press, whose release fires nothing,
-//! and the chord leaves every page with `up` and `down`, which it takes
-//! whole. A patch reset closes the global page on a click too, but on empty
-//! slots, with no applet to reach.
+//! A patch reset closes the global page on a click too, but on empty slots,
+//! with no applet to reach.
 //!
 //! Two hand-overs come from no click but find one held all the same: a host
 //! (the probe) launching an applet over the open menu, and the boot splash

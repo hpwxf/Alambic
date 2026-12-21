@@ -33,7 +33,7 @@ Its outputs, `A` to `D` on A to D by default, carry what `MODE` sets:
 | left encoder, click | the next `MODE`: `OFFS`, `RAMP`, `ZERO` |
 | left encoder, long press | zeroes the trigger counters |
 | right encoder, turn | the offset, by 100 mV, from −3 V to +6 V |
-| right encoder, click | the offset back to 0 V |
+| right encoder, click | the offset back to 0 V, at its release |
 
 `up` and `down` keep their usual role on the panel (journal/D-046). Every
 press of a button or an encoder is counted, for the probe and the tests.

@@ -3,10 +3,13 @@
 //!
 //! The left encoder picks a slot, round the list (journal/D-069); the right
 //! one picks what to do with it, shown at the right of its line: `LOAD`
-//! first, then `SAVE`, `DEL`, `RENAME`, `SAVE` alone on an empty slot, `SAVE`
-//! and `DEL` on one whose patch this firmware cannot read (`????`, another
-//! format's). The right encoder's click does it, the left one's leaves the
-//! page (journal/D-075). `DEL`, and a `SAVE` into a slot
+//! first, then `SAVE`, `DELETE`, `RENAME`, `SAVE` alone on an empty slot,
+//! `SAVE` and `DELETE` on one whose patch this firmware cannot read (`????`,
+//! another format's). The right encoder's click does it, the left one's leaves
+//! the page (journal/D-075), for the global page or, opened by the encoders'
+//! chord, the applet. The right switch acts on its tap: a load or a save
+//! cannot be taken back, and its press may be the first half of that chord.
+//! `DELETE`, and a `SAVE` into a slot
 //! that is not empty, ask first: the click turns the action into `SURE?`, a
 //! second click does it, a turn of either encoder thinks better of it. The
 //! page only asks; the backend, which owns the store, does it
@@ -21,8 +24,8 @@
 
 use crate::buttons::ButtonEvents;
 use crate::fmt::TextBuf;
-use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, ROWS, WIDTH_I32};
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, row_highlight, scroll_window};
+use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
+use crate::gfx::controls::{LIST_LEFT, choice_row, draw_title, list_rows, row_style};
 use crate::gfx::{self, Ink, Point, dotted_hline};
 use crate::patch::{
     NAME_LEN, NAME_SYMBOLS, PATCH_SLOTS, PatchDirectory, PatchName, PatchRequest, PatchSlot,
@@ -39,9 +42,6 @@ const TITLE: &str = "PATCHES";
 /// Where a line's text starts, right of the scroll track.
 const TEXT_INSET: i32 = LIST_LEFT + 2;
 
-/// Lines under the title.
-const VISIBLE_LINES: usize = (ROWS - 1) as usize;
-
 /// What the right encoder offers on a slot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PatchAction {
@@ -53,6 +53,9 @@ pub enum PatchAction {
     Delete,
     /// Give the slot's patch another name.
     Rename,
+    /// Load the slot's patch of an older format and write it back in this
+    /// firmware's (journal/D-060).
+    Migrate,
 }
 
 impl PatchAction {
@@ -67,13 +70,25 @@ impl PatchAction {
     /// to load or rename, only to write over or empty, both asking first.
     const ON_UNREADABLE: [Self; 2] = [Self::Save, Self::Delete];
 
+    /// What a slot offers whose patch is of an older format, read with the
+    /// feature of its release ([`crate::formats`]): migrating first, what
+    /// it is there for.
+    const ON_OLDER: [Self; 5] = [
+        Self::Migrate,
+        Self::Load,
+        Self::Save,
+        Self::Delete,
+        Self::Rename,
+    ];
+
     /// How the line names it.
     const fn label(self) -> &'static str {
         match self {
             Self::Save => "SAVE",
             Self::Load => "LOAD",
-            Self::Delete => "DEL",
+            Self::Delete => "DELETE",
             Self::Rename => "RENAME",
+            Self::Migrate => "MIGRATE",
         }
     }
 }
@@ -83,7 +98,8 @@ impl PatchAction {
 pub enum PatchPageOutcome {
     /// Pass this to the backend.
     Request(PatchRequest),
-    /// The page was left: back to the global page.
+    /// The page was left: back to where it was opened from, the global page
+    /// or the applet (journal/D-075).
     Close,
 }
 
@@ -101,6 +117,14 @@ pub enum NameAction {
 impl NameAction {
     /// Every action, in the left encoder's order.
     const ALL: [Self; 3] = [Self::Rename, Self::Cancel, Self::Delete];
+
+    /// Every label, in the order of [`Self::ALL`]: a constant, so that the
+    /// row is drawn from it as it is.
+    const LABELS: [&'static str; 3] = [
+        Self::ALL[0].label(),
+        Self::ALL[1].label(),
+        Self::ALL[2].label(),
+    ];
 
     /// How the editor names it.
     const fn label(self) -> &'static str {
@@ -223,7 +247,7 @@ impl NameEditor {
         if buttons.pressed(Button::LeftEncoder) {
             return Some(EditorOutcome::Cancel);
         }
-        if !buttons.pressed(Button::RightEncoder) {
+        if !buttons.tapped(Button::RightEncoder) {
             return None;
         }
         match self.focus() {
@@ -288,28 +312,10 @@ impl NameEditor {
             let dots = if place < self.name.len() { 1 } else { 2 };
             dotted_hline(frame, x, top + ROW_HEIGHT + 1, advance - 1, dots, Ink::Lit);
         }
-        let actions_top = 6 * ROW_HEIGHT;
-        for (index, action) in NameAction::ALL.into_iter().enumerate() {
-            let x = ACTION_LEFTS[index];
-            let picked = focus == NameFocus::Action(action);
-            let width = FONT_5X8.width_of(action.label());
-            if picked {
-                gfx::fill_rect(frame, x - 2, actions_top, width + 3, ROW_HEIGHT, Ink::Lit);
-                text::draw(
-                    frame,
-                    action.label(),
-                    Point::new(x, actions_top),
-                    TextStyle::dark(&FONT_5X8),
-                );
-            } else {
-                text::draw(
-                    frame,
-                    action.label(),
-                    Point::new(x, actions_top),
-                    TextStyle::lit(&FONT_5X8),
-                );
-            }
-        }
+        let picked = NameAction::ALL
+            .iter()
+            .position(|&action| focus == NameFocus::Action(action));
+        choice_row(frame, 6 * ROW_HEIGHT, &NameAction::LABELS, picked);
     }
 }
 
@@ -320,9 +326,6 @@ impl NameEditor {
     reason = "NAME_LEN is 10"
 )]
 const NAME_LEFT: i32 = (WIDTH_I32 - NAME_LEN as i32 * FONT_5X8.advance()) / 2;
-
-/// Where each of the editor's actions starts, spread over the bottom row.
-const ACTION_LEFTS: [i32; 3] = [6, 52, 100];
 
 /// The patch page.
 #[derive(Debug, Clone, Copy)]
@@ -399,6 +402,7 @@ impl PatchPage {
     /// What the slot picked offers.
     fn actions(&self) -> &'static [PatchAction] {
         match self.directory.content(self.slot()) {
+            SlotContent::Patch(_) if self.directory.older(self.slot()) => &PatchAction::ON_OLDER,
             SlotContent::Patch(_) => &PatchAction::ON_PATCH,
             SlotContent::Unreadable => &PatchAction::ON_UNREADABLE,
             SlotContent::Empty => &PatchAction::ON_EMPTY,
@@ -426,13 +430,19 @@ impl PatchPage {
             self.armed = false;
         }
         if deltas[1] != 0 {
-            self.action = step(self.action, deltas[1], self.actions().len());
+            // The actions, a list of names the right encoder steps through:
+            // stopping (journal/D-069).
+            let actions = Walk::stopping(self.actions().len());
+            self.action = actions.moved(self.action, i32::from(deltas[1]));
             self.armed = false;
         }
         if buttons.pressed(Button::LeftEncoder) {
             return Some(PatchPageOutcome::Close);
         }
-        if !buttons.pressed(Button::RightEncoder) {
+        // On the tap: a load or a save cannot be taken back, and the right
+        // switch may be the first of the encoders' chord, whose left press
+        // then leaves the page and takes it (journal/D-075).
+        if !buttons.tapped(Button::RightEncoder) {
             return None;
         }
         let slot = self.slot();
@@ -440,7 +450,8 @@ impl PatchPage {
         let held = content.name();
         let action = self.action()?;
         let asks_first = match action {
-            PatchAction::Delete => true,
+            // The record of the format before is written over.
+            PatchAction::Delete | PatchAction::Migrate => true,
             // Whatever the slot holds, read or not, is lost to a save.
             PatchAction::Save => content != SlotContent::Empty,
             PatchAction::Load | PatchAction::Rename => false,
@@ -456,19 +467,13 @@ impl PatchPage {
             }
             PatchAction::Load => PatchRequest::Load(slot),
             PatchAction::Delete => PatchRequest::Delete(slot),
+            PatchAction::Migrate => PatchRequest::Migrate(slot),
             PatchAction::Rename => {
                 self.editor = Some(NameEditor::new(slot, held.unwrap_or(PatchName::EMPTY)));
                 return None;
             }
         };
         Some(PatchPageOutcome::Request(request))
-    }
-
-    /// First line shown, so that the one picked stays on screen.
-    fn first_visible(&self) -> usize {
-        self.cursor
-            .saturating_sub(VISIBLE_LINES - 1)
-            .min(PATCH_SLOTS - VISIBLE_LINES)
     }
 
     /// Draws the title and the lines in view, the one picked in inverse
@@ -480,30 +485,10 @@ impl PatchPage {
         }
         frame.clear();
         draw_title(frame, TITLE);
-        let first = self.first_visible();
-        let rows = i32::try_from(VISIBLE_LINES).unwrap_or(1);
-        scroll_window(
-            frame,
-            0,
-            ROW_HEIGHT,
-            SCROLL_WIDTH,
-            rows * ROW_HEIGHT,
-            first,
-            VISIBLE_LINES,
-            PATCH_SLOTS,
-        );
-        let shown = PatchSlot::ALL.iter().enumerate().skip(first);
-        for (row, (index, &slot)) in (1..).zip(shown.take(VISIBLE_LINES)) {
-            let top = row * ROW_HEIGHT;
+        for (top, index) in list_rows(frame, self.cursor, PATCH_SLOTS) {
             let picked = index == self.cursor;
-            if picked {
-                row_highlight(frame, top, ROW_HEIGHT, Ink::Lit);
-            }
-            let style = if picked {
-                TextStyle::dark(&FONT_5X8)
-            } else {
-                TextStyle::lit(&FONT_5X8)
-            };
+            let style = row_style(frame, top, picked);
+            let slot = PatchSlot::ALL[index];
             draw_line(frame, top, slot, &self.directory, style);
             if picked && let Some(action) = self.action() {
                 let shown = if self.armed { "SURE?" } else { action.label() };
@@ -522,13 +507,6 @@ impl Default for PatchPage {
     fn default() -> Self {
         Self::new()
     }
-}
-
-/// `at` moved by `delta` within `0..len`, stopping at the ends.
-fn step(at: usize, delta: i8, len: usize) -> usize {
-    let last = i32::try_from(len).unwrap_or(1) - 1;
-    let moved = i32::try_from(at).unwrap_or(0) + i32::from(delta);
-    usize::try_from(moved.clamp(0, last.max(0))).unwrap_or(0)
 }
 
 /// Where a slot's name starts: after its number, one digit, and a space.
@@ -577,8 +555,9 @@ mod tests {
     };
     use crate::platform::Button;
 
+    /// A click of the right switch, which acts on its release.
     fn click() -> ButtonEvents {
-        crate::testing::press(Button::RightEncoder)
+        crate::testing::tap(Button::RightEncoder)
     }
 
     fn still() -> ButtonEvents {
@@ -599,6 +578,14 @@ mod tests {
         );
         page.set_directory(directory);
         page
+    }
+
+    /// The list has room for the whole word, at the right of a line; the
+    /// name editor, whose three actions share one line, keeps the short one.
+    #[test]
+    fn the_list_spells_delete_out_and_the_editor_keeps_del() {
+        assert_eq!(PatchAction::Delete.label(), "DELETE");
+        assert_eq!(NameAction::Delete.label(), "DEL");
     }
 
     #[test]
@@ -632,7 +619,7 @@ mod tests {
     }
 
     #[test]
-    fn a_slot_this_firmware_cannot_read_offers_save_and_del_both_asking() {
+    fn a_slot_this_firmware_cannot_read_offers_save_and_delete_both_asking() {
         let mut page = PatchPage::new();
         let mut directory = PatchDirectory::EMPTY;
         directory.set(PatchSlot::ALL[0], SlotContent::Unreadable);
@@ -655,6 +642,34 @@ mod tests {
                 PatchSlot::ALL[0]
             )))
         );
+    }
+
+    /// A slot of format 2, read with the feature `formats-0.8`, offers
+    /// `MIGRATE` first, asking first; without it, the slot is `????`.
+    #[test]
+    fn a_patch_of_an_older_format_offers_migrate_first_asking() {
+        let mut record = [0_u8; 32];
+        record[0] = crate::patch::FORMAT - 1;
+        postcard::to_slice(&PatchName::from_text("OLD"), &mut record[1..]).unwrap();
+        let mut directory = PatchDirectory::EMPTY;
+        directory.read(PatchSlot::ALL[0], Some(&record));
+        let mut page = PatchPage::new();
+        page.set_directory(directory);
+        if !cfg!(feature = "formats-0.8") {
+            assert_eq!(page.action(), Some(PatchAction::Save), "`????`");
+            return;
+        }
+        assert_eq!(page.action(), Some(PatchAction::Migrate));
+        assert_eq!(page.update(&click(), [0, 0]), None, "SURE?");
+        assert!(page.armed());
+        assert_eq!(
+            page.update(&click(), [0, 0]),
+            Some(PatchPageOutcome::Request(PatchRequest::Migrate(
+                PatchSlot::ALL[0]
+            )))
+        );
+        page.update(&still(), [0, 1]);
+        assert_eq!(page.action(), Some(PatchAction::Load), "then the rest");
     }
 
     #[test]

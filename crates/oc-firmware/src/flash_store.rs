@@ -110,6 +110,19 @@ pub(crate) enum FlashError {
     Rom(i32),
 }
 
+impl FlashError {
+    /// One word for the log, without the formatting machinery of `Debug`;
+    /// a ROM status is the log's to add.
+    pub(crate) const fn word(self) -> &'static str {
+        match self {
+            Self::OutOfBounds => "out of bounds",
+            Self::NotAligned => "not aligned",
+            Self::NoDriver => "no ROM driver",
+            Self::Rom(_) => "ROM status",
+        }
+    }
+}
+
 impl NorFlashError for FlashError {
     fn kind(&self) -> NorFlashErrorKind {
         match self {

@@ -436,7 +436,7 @@ impl RatchetApp {
         // By hand: the left switch, `up` and `down` being the panel's
         // (journal/D-046); in the submenu it closes it
         // (journal/D-075).
-        let by_hand = !self.assign_menu.is_open() && input.buttons.pressed(Button::LeftEncoder);
+        let by_hand = !self.assign_menu.is_open() && input.buttons.tapped(Button::LeftEncoder);
         self.follow_panel(input, assigned);
         let elapsed = input.elapsed_micros;
         self.pulse_a_micros = self.pulse_a_micros.saturating_sub(elapsed);

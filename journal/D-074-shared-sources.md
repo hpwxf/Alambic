@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-074 |
-| **Date** | 2026-12-20 (last revision, [R10](#r10)) |
+| **Date** | 2026-12-21 (last revision, [R11](#r11)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `shared-sources`, step 28 |
+| **Commits** | branch `shared-sources`, step 28; [R11](#r11): branch `panel-fixes` |
 | **Relations** | read through D-048's `Source` and `InputSource`, and D-035's `Assign`; the assignment submenu's state in the applet, its request to open a cell in the host's pool (D-056); the trigger delay applied once, at the reader's input (D-053), but for `S&H`, which pairs an edge with a CV converted after it (D-055); the page from `GLOBAL` (D-054); kept in the patch (D-060) and its file (D-050); the left encoder's lists (D-069); the switch that enters and the one that leaves (D-075) |
 
 ## 1. Context
@@ -163,11 +163,11 @@ it on this tick, itself and those after it on the previous one.
 
 **On the panel:**
 
-* the global page opens `SHARED PARAMETERS` from its first line: a line for the clock and one per cell, nine that scroll. The left encoder
+* the global page opens `CLOCK & PARAMETERS`, the page named as its first line ([R11](#r11)): a line for the clock and one per cell, nine that scroll. The left encoder
   picks, the right one turns the main value (`BPM`, a number, a level, an LFO's rate, an envelope's `HOLD`, or
   its `RELEASE` under a gate, the `SOURCE` of `S&H` and `VCA`); a free cell has none ([R2](#r2));
 * the **right click opens the source read** ([R5](#r5)), wherever `CLK` or a cell is named: in the assignment submenu, on
-  its source (D-035, [R7](#r7)), on a row of the routing page, on a cell's `IN` or `SOURCE`, on `SHARED PARAMETERS`. The
+  its source (D-035, [R7](#r7)), on a row of the routing page, on a cell's `IN` or `SOURCE`, on `CLOCK & PARAMETERS`. The
   left click closes it and goes back to the very place it was opened from, the submenu still open on its setting. A source opened from another goes back to it; one
   already on that way is gone back to rather than opened again, so two cells that read each other do not pile up
   ([R2](#r2));
@@ -382,3 +382,12 @@ setting has, in place of a second place on the row.
 
 Follows D-046's revision of the same day. Reported in use on `G3`: between `IN` and `ATTACK`, `RATIO` read as one more
 setting of the cell. An elbow now ties it to the line over it, and its name is set in from the others.
+
+<a id="r11"></a>
+
+### R11 — 2026-12-21: the page takes the name of the line that opens it
+
+* The page `SHARED PARAMETERS` is titled `CLOCK & PARAMETERS`, as the line of `GLOBAL` that opens it (D-054), so
+  that one name leads to one page. In `SETUP`'s `ENC CHORD` it reads `CLOCK&PARAMS`, the most of it the value column
+  holds, and the screensaver `SCREENSAVER` rather than `SCR SAVER`.
+* Asked for after an audit of the pages' names.

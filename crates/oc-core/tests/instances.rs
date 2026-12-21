@@ -179,8 +179,8 @@ fn a_long_up_opens_the_routing_page_where_a_port_goes_off() {
         "a long down opens the global page (journal/D-054)"
     );
     assert_eq!(engine.apps().focus(), 0, "not a move");
-    hold(&mut engine, Button::Down, long);
-    assert!(!engine.global_is_open(), "and closes it");
+    hold(&mut engine, Button::LeftEncoder, 5);
+    assert!(!engine.global_is_open(), "the left switch closes it");
     hold(&mut engine, Button::Up, long);
     assert!(engine.routing_is_open());
     // SUB is the third row: two detents of the left encoder, one of the
@@ -194,8 +194,8 @@ fn a_long_up_opens_the_routing_page_where_a_port_goes_off() {
         engine.params().as_supersaw().unwrap().parts[2].is_none(),
         "and no longer prepared"
     );
-    hold(&mut engine, Button::Up, long);
-    assert!(!engine.routing_is_open(), "a long press closes it");
+    hold(&mut engine, Button::LeftEncoder, 5);
+    assert!(!engine.routing_is_open(), "the left switch closes it");
     assert_eq!(engine.apps().occupied(), [true, false, false, false]);
 }
 

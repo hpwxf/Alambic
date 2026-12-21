@@ -99,7 +99,7 @@ use static_cell::{ConstStaticCell, StaticCell};
 use crate::clock::SystemClock;
 use crate::cv_in::CvInputs;
 use crate::delay::CycleDelay;
-use crate::flash_store::{Region, RomFlash};
+use crate::flash_store::{FlashError, Region, RomFlash};
 use crate::framed_spi::FramedSpi;
 use crate::usb::Usb;
 
@@ -239,9 +239,9 @@ fn boot() -> Running {
     let cv_pads = pins.cv.claim(&adc1);
     let (cv_inputs, chain) = CvInputs::new(adc1, cv_pads, &mut pit);
     log::info!(
-        "adc chain: {:?}, {} us a chain, every {} us ({} of {} chains seen), \
+        "adc chain: {}, {} us a chain, every {} us ({} of {} chains seen), \
          codes at most {} us old",
-        chain.mode,
+        chain.mode.word(),
         chain.chain_micros,
         chain.period_micros,
         chain.chains_seen,
@@ -322,7 +322,7 @@ fn boot() -> Running {
     // The result is logged so a blank screen is no longer silent on USB.
     match display.init(&mut delay) {
         Ok(()) => log::info!("oled init ok ({})", board::OLED_CONTROLLER.name()),
-        Err(e) => log::error!("oled init failed: {e:?}"),
+        Err(e) => log::error!("oled init failed: {}", e.word()),
     }
     usb.poll();
 
@@ -350,6 +350,7 @@ fn boot() -> Running {
         .profile_mut()
         .set_expected_period_micros(board::TICK_PERIOD_MICROS);
     engine.set_build_id(env!("OC_BUILD_ID"));
+    engine.set_protocol_version(oc_protocol::VERSION);
 
     // ---- settings: calibration and preferences, from the flash -------------
     // Loaded before the first tick, so the splash already uses the stored
@@ -713,7 +714,7 @@ fn serve_flash(
                 SaveOutcome::Stored
             }
             Some(Err(error)) => {
-                log::warn!("settings NOT saved: {error:?}");
+                log::warn!("settings NOT saved: {}", error.word());
                 SaveOutcome::Failed
             }
             None => {
@@ -763,16 +764,31 @@ fn settings_in_static(
         Ok(flash) => {
             let patches = flash.sibling(Region::PATCHES);
             let store = SETTINGS.init_with(|| SettingsStore::new(flash));
-            let (settings, outcome) = store.load_or_default();
-            log::info!("settings: {outcome:?}");
-            engine.apply_settings(match outcome {
-                LoadOutcome::Loaded | LoadOutcome::FactoryCalibration => settings,
-                LoadOutcome::Empty | LoadOutcome::Failed(_) => module_defaults(),
-            });
+            let outcome = oc_core::settings::start(engine, store, module_defaults());
+            // Words, not `Debug`: its formatting would cost the ITCM for
+            // the log alone (`cargo xtask size` refuses it).
+            match outcome {
+                LoadOutcome::Unread(format) => {
+                    log::info!("settings: format {format} {}", outcome.word());
+                }
+                LoadOutcome::Failed(error) => {
+                    log::info!("settings: {} ({})", outcome.word(), error.word());
+                }
+                _ => log::info!("settings: {}", outcome.word()),
+            }
             (Some(store), Some(patches))
         }
         Err(error) => {
-            log::warn!("settings flash unavailable ({error:?}): defaults, nothing saved");
+            match error {
+                FlashError::Rom(status) => log::warn!(
+                    "settings flash unavailable ({} {status}): defaults, nothing saved",
+                    error.word()
+                ),
+                _ => log::warn!(
+                    "settings flash unavailable ({}): defaults, nothing saved",
+                    error.word()
+                ),
+            }
             engine.apply_settings(module_defaults());
             (None, None)
         }
@@ -794,7 +810,7 @@ fn patches_in_static(
         Started::Loaded(slot, outcome) => {
             log::info!("patch {} {}", slot.number(), outcome.word());
         }
-        Started::Failed(error) => log::warn!("patch store unreadable: {error:?}"),
+        Started::Failed(error) => log::warn!("patch store unreadable: {}", error.word()),
     }
     store
 }

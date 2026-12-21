@@ -33,8 +33,9 @@ pub const NAME_LEN: usize = 10;
 
 /// The version of a patch's layout, its first byte: raised on a change a
 /// reader of the last one would misread, which then says it cannot read the
-/// patch. The only one this firmware reads: the probe reads a patch's file of
-/// the ones before (journal/D-050, D-060).
+/// patch. The formats of the releases before are read behind a feature each
+/// ([`reads`], journal/D-077); the probe reads a patch's file
+/// of the ones before (journal/D-050, D-060).
 ///
 /// After the slots and the module's shared sources the stream is open: what a
 /// later version of this format adds goes there, and a patch that ends before
@@ -42,6 +43,14 @@ pub const NAME_LEN: usize = 10;
 /// length ([`record`]), so that a setting or a kind added to them
 /// needs no new format (journal/D-074).
 pub const FORMAT: u8 = 3;
+
+/// Whether this build reads a patch of `format`: [`FORMAT`], and those of
+/// the releases whose feature it has, converted ([`crate::formats`]; with
+/// `formats-0.8`, formats 1 and 2).
+#[must_use]
+pub const fn reads(format: u8) -> bool {
+    format == FORMAT || crate::formats::reads_patch(format)
+}
 
 /// The symbols a name is spelt with, in the order the right encoder runs
 /// through them: what the screen's font draws, the space first.
@@ -305,13 +314,42 @@ impl SlotContent {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PatchDirectory {
     slots: [SlotContent; PATCH_SLOTS],
+    /// The format each slot's record starts with, `None` for an empty one:
+    /// what the page `VERSION` compares with [`FORMAT`]
+    /// (journal/D-076).
+    formats: [Option<u8>; PATCH_SLOTS],
 }
 
 impl PatchDirectory {
     /// Every slot empty.
     pub const EMPTY: Self = Self {
         slots: [SlotContent::Empty; PATCH_SLOTS],
+        formats: [None; PATCH_SLOTS],
     };
+
+    /// Records what `record`, the bytes of `slot` as the store hands them,
+    /// holds, and its format: none for a first byte of 0, which no format
+    /// has ever been, a damaged record rather than an older one.
+    pub fn read(&mut self, slot: PatchSlot, record: Option<&[u8]>) {
+        self.slots[slot.index()] = SlotContent::of(record);
+        self.formats[slot.index()] = record
+            .and_then(|bytes| bytes.first().copied())
+            .filter(|&format| format != 0);
+    }
+
+    /// Whether `slot` holds a record of a format before [`FORMAT`]: one
+    /// this build reads with the feature of its release
+    /// ([`crate::formats`]), for `MIGRATE` (journal/D-060).
+    #[must_use]
+    pub const fn older(&self, slot: PatchSlot) -> bool {
+        matches!(self.formats[slot.index()], Some(format) if format < FORMAT)
+    }
+
+    /// The oldest format among the slots, `None` when they are all empty.
+    #[must_use]
+    pub fn oldest_format(&self) -> Option<u8> {
+        self.formats.iter().flatten().copied().min()
+    }
 
     /// What `slot` holds.
     #[must_use]
@@ -325,9 +363,22 @@ impl PatchDirectory {
         self.content(slot).name()
     }
 
-    /// Records what `slot` now holds.
+    /// Records that the patch in `slot` is now named `name`, renamed in
+    /// place: of the format it had, an older one too (journal/D-060).
+    pub const fn rename(&mut self, slot: PatchSlot, name: PatchName) {
+        self.slots[slot.index()] = SlotContent::Patch(name);
+    }
+
+    /// Records what `slot` now holds: a patch written by this firmware, in
+    /// [`FORMAT`], or nothing. A record it cannot read keeps the format it
+    /// was read with ([`Self::read`]).
     pub const fn set(&mut self, slot: PatchSlot, content: SlotContent) {
         self.slots[slot.index()] = content;
+        match content {
+            SlotContent::Patch(_) => self.formats[slot.index()] = Some(FORMAT),
+            SlotContent::Empty => self.formats[slot.index()] = None,
+            SlotContent::Unreadable => {}
+        }
     }
 }
 
@@ -348,6 +399,10 @@ pub enum PatchRequest {
     Delete(PatchSlot),
     /// Give the patch in the slot a new name, nothing else changed.
     Rename(PatchSlot, PatchName),
+    /// Write the patch in the slot, of a format before, back there in
+    /// [`FORMAT`], converted by the feature of its release
+    /// ([`crate::formats`]); nothing playing changes (journal/D-060).
+    Migrate(PatchSlot),
 }
 
 /// How a request went, as a toast says it, and as the probe hears it.
@@ -419,6 +474,15 @@ pub struct Overflow;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Malformed;
 
+/// A record rewritten from another (a format before converted) that does
+/// not fit: the bytes it came from are no patch this firmware can hold.
+#[cfg(feature = "converters")]
+impl From<Overflow> for Malformed {
+    fn from(_: Overflow) -> Self {
+        Self
+    }
+}
+
 /// What a load passed over: names this firmware does not know, values it
 /// refused. Zero for a patch loaded whole.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -475,6 +539,18 @@ impl<'a> Writer<'a> {
         }
     }
 
+    /// Appends `bytes` as they are, nothing before them.
+    #[cfg(feature = "converters")]
+    pub(crate) fn put_raw(&mut self, bytes: &[u8]) -> Result<(), Overflow> {
+        let end = self.used + bytes.len();
+        self.out
+            .get_mut(self.used..end)
+            .ok_or(Overflow)?
+            .copy_from_slice(bytes);
+        self.used = end;
+        Ok(())
+    }
+
     /// How many bytes are written.
     pub(crate) const fn used(&self) -> usize {
         self.used
@@ -499,6 +575,12 @@ impl<'a> Reader<'a> {
         let (value, rest) = postcard::take_from_bytes(self.rest).map_err(|_| Malformed)?;
         self.rest = rest;
         Ok(value)
+    }
+
+    /// What is left, not read.
+    #[cfg(feature = "converters")]
+    pub(crate) const fn rest(&self) -> &'a [u8] {
+        self.rest
     }
 
     /// Whether nothing is left.
@@ -568,6 +650,12 @@ pub(crate) struct List<'a, T> {
 }
 
 impl<T: DeserializeOwned> List<'_, T> {
+    /// How many entries it holds.
+    #[cfg(feature = "converters")]
+    pub(crate) const fn count(&self) -> u8 {
+        self.count
+    }
+
     /// Its entries, in order.
     pub(crate) fn iter(&self) -> impl Iterator<Item = T> + '_ {
         let mut reader = self.reader;
@@ -579,7 +667,7 @@ impl<T: DeserializeOwned> List<'_, T> {
 #[must_use]
 pub fn name_of(bytes: &[u8]) -> Option<PatchName> {
     let mut reader = Reader::new(bytes);
-    (reader.take::<u8>().ok()? == FORMAT)
+    reads(reader.take::<u8>().ok()?)
         .then(|| reader.take::<PatchName>().ok())
         .flatten()
 }
@@ -638,7 +726,9 @@ mod tests {
         assert_eq!(name_of(&bytes).unwrap().as_str(), "NEW ONE");
         for another in [super::FORMAT - 1, super::FORMAT + 1] {
             bytes[0] = another;
-            assert_eq!(name_of(&bytes), None, "format {another}");
+            // The format before reads with the feature `formats-0.8`.
+            let reads = cfg!(feature = "formats-0.8") && another < super::FORMAT;
+            assert_eq!(name_of(&bytes).is_some(), reads, "format {another}");
         }
     }
 

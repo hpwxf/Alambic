@@ -9,8 +9,7 @@
 //! owning the outputs: every applet keeps running behind it. The left
 //! encoder scrolls the list, the right one picks a choice, stopping at the
 //! ends, and its click confirms it, as it confirmed the menu's entry; the
-//! left one's click cancels, as the menu chord does
-//! (journal/D-075).
+//! left one's click cancels, as it leaves every page (journal/D-075).
 
 use core::fmt::Write as _;
 
@@ -18,7 +17,9 @@ use crate::apps::{AppHost, AppId, Other, Wire};
 use crate::buttons::ButtonEvents;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, scroll_track, scroll_window};
+use crate::gfx::controls::{
+    LIST_LEFT, SCROLL_WIDTH, choice_row, draw_title, scroll_track, scroll_window,
+};
 use crate::gfx::{Ink, Point, fill_rect};
 use crate::platform::Button;
 use crate::text::fonts::FONT_5X8;
@@ -52,9 +53,6 @@ const COLUMN_GAP: i32 = 4;
 /// The arrow between a link's ends.
 const ARROW_WIDTH: i32 = 10;
 
-/// The width of a choice's cell: a third of the screen.
-const CELL: i32 = WIDTH_I32 / 3;
-
 /// What the page may do, left to right on its last row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Choice {
@@ -70,6 +68,14 @@ pub enum Choice {
 impl Choice {
     /// Every choice, in screen order.
     pub const ALL: [Self; 3] = [Self::Keep, Self::Unplug, Self::Cancel];
+
+    /// Every label, in the order of [`Self::ALL`]: a constant, so that the
+    /// row is drawn from it as it is.
+    const LABELS: [&'static str; 3] = [
+        Self::ALL[0].label(),
+        Self::ALL[1].label(),
+        Self::ALL[2].label(),
+    ];
 
     /// Its name on the page.
     const fn label(self) -> &'static str {
@@ -187,7 +193,8 @@ impl ReplacePage {
         // (journal/D-069).
         let last = rows(host, host.focus()).count().saturating_sub(LIST_ROWS);
         self.first = Walk::stopping(last + 1).moved(self.first, i32::from(deltas[0]));
-        self.choice = Choice::ALL[step(self.choice.index(), deltas[1], Choice::ALL.len() - 1)];
+        let choices = Walk::stopping(Choice::ALL.len());
+        self.choice = Choice::ALL[choices.moved(self.choice.index(), i32::from(deltas[1]))];
         if buttons.pressed(Button::LeftEncoder) {
             return Some(Choice::Cancel);
         }
@@ -218,22 +225,12 @@ impl ReplacePage {
                 .proportional()
                 .aligned(Alignment::Center),
         );
-        for (cell, choice) in (0..).zip(Choice::ALL) {
-            let left = cell * CELL;
-            let top = CHOICE_ROW * ROW_HEIGHT;
-            let style = if choice == self.choice {
-                fill_rect(frame, left + 1, top, CELL - 2, ROW_HEIGHT, Ink::Lit);
-                TextStyle::dark(&FONT_5X8)
-            } else {
-                TextStyle::lit(&FONT_5X8)
-            };
-            text::draw(
-                frame,
-                choice.label(),
-                Point::new(left + CELL / 2, top),
-                style.proportional().aligned(Alignment::Center),
-            );
-        }
+        choice_row(
+            frame,
+            CHOICE_ROW * ROW_HEIGHT,
+            &Choice::LABELS,
+            Some(self.choice.index()),
+        );
     }
 
     /// Draws the list's scroll bar and the rows in view.
@@ -327,13 +324,6 @@ fn title(current: AppId, target: AppId) -> TextBuf<32> {
 /// Where the badge's band starts: its text and padding from the right edge.
 fn badge_left() -> i32 {
     WIDTH_I32 - FONT_5X8.proportional_width_of(BADGE) - 2 * BADGE_PAD
-}
-
-/// `index` moved by `delta`, kept between 0 and `last`.
-fn step(index: usize, delta: i8, last: usize) -> usize {
-    let last = i32::try_from(last).unwrap_or(0);
-    let moved = i32::try_from(index).unwrap_or(0) + i32::from(delta);
-    usize::try_from(moved.clamp(0, last)).unwrap_or(0)
 }
 
 #[cfg(test)]

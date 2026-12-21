@@ -48,7 +48,9 @@ repository = "https://github.com/hpwxf/Alambic"
 authors = ["Pascal Havé"]
 
 [workspace.dependencies]
-oc-core = { path = "crates/oc-core", version = "0.8.0" }
+# Without its default features, the formats of a release before (journal/
+# D-077): each backend asks for those it reads.
+oc-core = { path = "crates/oc-core", version = "0.8.0", default-features = false }
 oc-drivers = { path = "crates/oc-drivers", version = "0.8.0" }
 oc-dsp = { path = "crates/oc-dsp", version = "0.8.0" }
 oc-protocol = { path = "crates/oc-protocol", version = "0.8.0" }

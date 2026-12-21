@@ -24,7 +24,7 @@ use oc_core::platform::{
     BUTTONS, Button, CV_CHANNELS, CvChannel, MilliVolts, TRIGGER_CHANNELS, TriggerChannel,
 };
 use oc_core::playback::{Patch, Player};
-use oc_core::settings::{LoadOutcome, SettingsStore};
+use oc_core::settings::{LoadOutcome, Settings, SettingsStore};
 use oc_core::testing::{
     BareMockEngine, MEMORY_FLASH_BYTES, MemoryFlash, PATCH_MEMORY_FLASH_BYTES, PatchMemoryFlash,
     bare_mock_engine_at_boot,
@@ -288,8 +288,7 @@ impl Simulator {
     ) -> Result<LoadOutcome, WrongSize> {
         let flash: MemoryFlash = flash_of(image)?;
         let mut store = SettingsStore::new(flash);
-        let (settings, outcome) = store.load_or_default();
-        self.engine.apply_settings(settings);
+        let outcome = oc_core::settings::start(&mut self.engine, &mut store, Settings::DEFAULT);
         self.settings = Some(KeptSettings { keeper, store });
         Ok(outcome)
     }
@@ -509,6 +508,13 @@ impl Simulator {
     pub fn chord(&mut self) {
         self.press(Button::Up);
         self.press(Button::Down);
+    }
+
+    /// Presses both encoder switches in the same tick: their chord, which
+    /// opens the page `SETUP` names on an applet's screen (journal/D-075).
+    pub fn encoder_chord(&mut self) {
+        self.press(Button::LeftEncoder);
+        self.press(Button::RightEncoder);
     }
 
     /// Raises a trigger for [`PRESS_TICKS`] ticks, then lowers it.
@@ -751,6 +757,13 @@ impl Simulator {
         self.engine.global_is_open()
     }
 
+    /// Whether the page `VERSION` currently owns the screen
+    /// (journal/D-076).
+    #[must_use]
+    pub const fn version_is_open(&self) -> bool {
+        self.engine.version_is_open()
+    }
+
     /// Whether the shared sources' page currently owns the screen
     /// (journal/D-074).
     #[must_use]
@@ -829,7 +842,7 @@ mod tests {
     use oc_core::platform::{Button, CvChannel, TriggerChannel};
     use oc_core::testing::adc_reading;
 
-    use super::{PRESS_TICKS, Simulator};
+    use super::{PRESS_TICKS, SETTLE_TICKS, Simulator};
     use crate::scenario::{Event, Scenario};
 
     /// A simulator past its splash screen, running the diagnostic applet
@@ -904,11 +917,11 @@ mod tests {
         assert_ne!(simulator.app::<DiagnosticApp>().offset(), 0);
 
         simulator.press(Button::RightEncoder);
-        simulator.step_many(u64::from(PRESS_TICKS) + 2);
+        simulator.step_many(u64::from(SETTLE_TICKS));
         assert_eq!(
             simulator.app::<DiagnosticApp>().offset(),
             0,
-            "the press must have registered"
+            "the press must have registered, at its release"
         );
     }
 

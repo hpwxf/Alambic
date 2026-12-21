@@ -133,8 +133,8 @@ Covers, from `crates/oc-core/tests/`:
   byte-for-byte reproducibility of the rendered screen for a fixed input
   sequence.
 * `menu.rs` — behavioural tests of the app menu, likewise through
-  `Engine::tick`: the `up`+`down` chord opens and closes it without either
-  button firing its own action, navigation with the buttons (across the
+  `Engine::tick`: the `up`+`down` chord opens it without either button firing
+  its own action, and closes nothing, navigation with the buttons (across the
   categories), the left encoder (the category) and the right one (the app in
   it), launching from the right encoder press and closing from the left one, the
   running applet keeping its
@@ -522,6 +522,8 @@ decimal bytes, addresses in hexadecimal. The checks include, among others:
   (`xtask::stack_check`);
 * `float-formatting`: no float formatting from `core` in the image, the
   function that brings it named (`xtask::symbol_check`, journal/D-038);
+* `debug-formatting`: no `Debug` formatting in the image, which a `{:?}` in
+  a log line brings, the largest functions named (`xtask::symbol_check`);
 * `panic-formatting`: the panic handler does not format its message, and
   `host-paths`: no path of the build machine (home, workspace, toolchain) in
   the loaded sections (`xtask::panic_check`, journal/D-018).
@@ -1361,7 +1363,7 @@ Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
 
 1. Hold `down` one second: the global page lists
    `CLOCK & PARAMETERS`, `PATCH SAVE/LOAD`,
-   `PATCH RESET`, `SETUP`, `CALIBRATE` and `SCREENSAVER`, no `EXIT`,
+   `PATCH RESET`, `SETUP`, `CALIBRATE`, `SCREENSAVER` and `VERSION`, no `EXIT`,
    and `SETUP` no longer has a `CALIBRATE` line. The left encoder's click
    goes back to the applet from any line. Click
    `PATCH SAVE/LOAD` with the right encoder: eight lines `1 ----` to `8 ----`;
@@ -1375,7 +1377,7 @@ Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
    first, click: back to the applet, the screens, the routing pages and the
    sound as before, the steps included.
 4. `SAVE` on slot 1 again: `SURE?`; a turn of either encoder cancels it, a
-   second click writes. `DEL` asks the same way and empties the line.
+   second click writes. `DELETE` asks the same way and empties the line.
 5. `RENAME`: the editor shows `PATCH 1` with its first letter in inverse
    video; turn the right encoder and click it to write letters; its click does
    the actions too: `DEL` takes the last letter off, `RENAME` stores the name,
@@ -1660,7 +1662,7 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `TRG1`), accents on `TR2`.
    comes back to `RATCHET`'s routing page, the same row picked, and another to
    its screen, no burst fired. The same page from a long `down`,
    `CLOCK & PARAMETERS`, a right click on `CLK`: its left click goes
-   back to `SHARED PARAMETERS`, then to the global page.
+   back to `CLOCK & PARAMETERS`, then to the global page.
 3. An external clock: a square wave at 2 Hz on `TR1`, `SOURCE` on `TR1`,
    `PPB` 1: the scope shows four bursts a period, the first on the edge.
    The wave unplugged: A stops within four periods; plugged back, it starts
@@ -1676,7 +1678,7 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `TRG1`), accents on `TR2`.
 6. A number shared: `MELODY` and `WEAVE` in slots 1 and 2, both on `CLKx4`,
    `LENGTH` of each set to `G1:NEW` in its submenu, the right click there,
    `KIND` on `NUM`, `VALUE` 16, the left click. Both loop over 16 steps;
-   `G1` turned to 12 from `SHARED PARAMETERS`: both over 12.
+   `G1` turned to 12 from `CLOCK & PARAMETERS`: both over 12.
 7. A gate's length: `ACIDITY`'s `GATE` on `G2`, an `ENV` in `MODE TRIG`, `IN`
    on `CLKx4`, `ATTACK` and `DECAY` at 0: `HOLD` turned from 20 to 100 ms
    lengthens each note, heard, and seen on its port `OUT` with a scope. At
@@ -1703,7 +1705,7 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `TRG1`), accents on `TR2`.
    g1 value=8` changes both sequencers of step 6 at once. The web page's
    *Clock and cells*: the same values, one changed there heard at once, its
    `KIND` changing the settings beside it. A patch saved on the module by
-   version 0.8.0 reads `????`, `LOAD` not offered, and stays in its slot; the
+   version 0.8.0 is listed by its name, `MIGRATE` first (9.3w); the
    file that version's `cargo probe save` made of it loads with this one's,
    its names changed and `RECORDER`'s two inputs written as `README.md`
    ("Patches") says, with nothing skipped but what it names.
@@ -1714,6 +1716,45 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `TRG1`), accents on `TR2`.
    `LFO` on `CLK`, an `ENV`, an `S&H` and a `VCA` among them;
    `cargo probe stats` again. The longest tick stays under 1 ms, no tick late,
    no audio dropout; note the difference.
+
+### 9.3w — Version and older formats (journal/D-076)
+
+1. On a module whose settings were saved by a firmware of format 5, flash
+   this one: after the splash, a notice `OLDER FORMAT` shows the table
+   `SAVED` / `LATEST`, `SETTINGS` `5` and `6` in inverse video, `LATER` at
+   the left, `VERSION` at the right. The applet plays behind it.
+2. Click the left encoder: the applet's screen, nothing saved. Power off and
+   on: the notice again.
+3. Click the right encoder: the page `VERSION` in a frame, `O&C Alambic` at
+   the left of its top edge and `v` with the version `cargo probe` reports
+   at the right; `COMMIT` as the splash shows it, `USB PROTOCOL` as `cargo
+   probe` reports; the table: `SETTINGS` `5` / `6` in inverse video,
+   `PATCHES` `-` / `3`, or `1` / `3` in inverse video with a patch of format
+   1 (journal/D-060) in a slot; at the bottom, `PRESS RIGHT ENC TO MIGRATE`.
+4. Click the right encoder: `SETTINGS SAVED`, the row `6` / `6` in plain
+   video; the bottom line gone, or, with an older patch,
+   `MIGRATE IN PATCH SAVE/LOAD`;
+   the boot log at the next start reads `settings: Loaded`, and no notice
+   shows unless a patch is older; it shows until that slot is saved over,
+   deleted or migrated. The left encoder's click goes to the applet, which does nothing
+   with it; nor with the turns and clicks made on the page or the notice.
+5. Hold `down`, pick `VERSION`, the last line: the same page; its left click
+   goes back to the global page, on `VERSION`. Pick `SETUP`: its title reads
+   `SETUP` alone.
+6. With a patch of format 1 or 2 in slot 1 (journal/D-060), flash this
+   firmware: `PATCHES` lists slot 1 by its name, `MIGRATE` first; a click
+   asks `SURE?`, a second shows `PATCH SAVED`, the patch playing unchanged;
+   the action is now `LOAD`, and `VERSION` reads `PATCHES` `3` / `3` once no
+   other slot is older. `LOAD` plays it as the firmware that wrote it did,
+   but for the names `README.md` ("Patches") lists.
+7. Formats too old (journal/D-077), on a module whose settings
+   are of format 5 and a slot of format 1 again (flash v0.8.0, save the
+   settings in `SETUP` and a patch, as before step 1): flash the firmware
+   built with `cargo xtask flash --no-default-features`: the notice, then `VERSION` with
+   `SETTINGS` `5` / `6` and `PATCHES` `1` / `3` in inverse video, and
+   `TOO OLD: SAVE IN SETUP` at the bottom; the right click does nothing, the
+   module runs on the defaults; the slot reads `????`. Flash this firmware
+   again, without saving: the settings and the patch come back.
 
 ### 9.4 — Calibration
 
@@ -1748,7 +1789,7 @@ its sleeve, so the sign reads directly.
 2. Turn the right encoder: the offset must change by 100 mV per detent and
    saturate at the output limits rather than wrapping (Level 1:
    `the_offset_saturates_at_the_output_limits`).
-3. Press the right encoder: offset returns to exactly 0 V.
+3. Click the right encoder: offset returns to exactly 0 V, at the release.
 4. Tap the left encoder: mode cycles `OFFS → RAMP → ZERO → OFFS`; hold it
    one second instead: the trigger counters reset. `up`/`down` are counted
    but leave the mode alone (journal/D-046).
@@ -1761,12 +1802,23 @@ its sleeve, so the sign reads directly.
    the global page, and leave each with the left encoder, held half a second as
    it closes the page: A stays at rest. Pressed again on `CONTOUR`'s screen, it
    opens the gate.
+7. The encoders' chord (journal/D-075). `RATCHET` in a slot: hold the
+   left encoder, then the right one too, then let both go: the global page
+   opens, and no burst fires; the left click goes back to `RATCHET`. The
+   right one first: the same. A click of the left one alone fires the burst
+   at its release. In `SETUP`, `ENC CHORD` walks `ROUTING`, `GLOBAL`,
+   `CLOCK&PARAMS`, `SCREENSAVER`, `PATCHES`: saved on each, the chord opens that page
+   (the screensaver at once), and the left click leaves it for the app. The
+   chord made again on that page, either switch first, opens nothing and
+   leaves it as the left click does, or wakes the screensaver: no burst, no
+   submenu on `RATCHET`. On `PATCHES`, a slot holding a patch picked, the
+   right one first loads nothing.
 
 ### 9.5b — System settings
 
 1. Hold `down` one second: the global settings page opens (journal/D-054),
-   the app still playing; hold it again, it closes; the app menu no longer
-   lists `SETUP`. Open the page again and click the right encoder on
+   the app still playing; hold it again, it stays open, and the left click
+   closes it (journal/D-075); the app menu no longer lists `SETUP`. Open the page again and click the right encoder on
    `SETUP`: the settings screen opens and the app keeps playing behind it
    (journal/D-026, revision of 2026-12-04). `SAVE` may cut the outputs for
    a few milliseconds while it writes the flash, no more.
@@ -1791,8 +1843,10 @@ its sleeve, so the sign reads directly.
    menu does not open.
 
 5. A module never set up starts with `TRIG DELAY` at `1.0ms` (journal/D-055).
-   Only settings in format 5 are read (journal/D-028, revision of
-   2026-12-05): a module last saved by an older firmware starts on the
+   Settings in format 6 are read, and those of format 5, `ENC CHORD` at
+   `GLOBAL`, by default (journal/D-028, D-077): a module
+   updated from v0.8.0 keeps its calibration, and the boot log reads
+   `settings: Loaded`; one last saved by an older firmware starts on the
    defaults, calibration included, until calibrated and saved again.
 
 6. **Encoder acceleration** (journal/D-059). In `TONE`, `NOTE` (85
@@ -1923,7 +1977,7 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
   in Rack (it showed in Rack's module browser, `8bdd9bc`), but there is no
   recorded check of patching cables to it. There is no automated way to do
   that; treat the panel layout, the knob-as-encoder interaction and the
-  "Open/close app menu" context entry in `Alambic.cpp` as unverified until
+  "Open app menu" context entry in `Alambic.cpp` as unverified until
   someone has. `TONE` played at Rack's sample rate through `oc_engine_audio`
   (journal/D-033) has not been heard in Rack either. The plugin's side of
   Rack's two threads (journal/D-015, R4) is not tested: the C++ is built in
@@ -1939,6 +1993,11 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
   check it by hand after a change to the firmware's boot or to
   `stress.rs`:
   `cargo clippy -p oc-firmware --target thumbv7em-none-eabihf --features settings-stress -- -D warnings`.
+* **The firmware without its default features.** No CI step compiles it
+  (9.3w step 7); its core is tested (`cargo test --package oc-core
+  --no-default-features`). Check it by hand after a change to
+  `oc_core::formats` or to the stores:
+  `cargo clippy -p oc-firmware --target thumbv7em-none-eabihf --no-default-features -- -D warnings`.
 * **Choosing the module's port on Windows.** `serialport` 4.10.1 reports a
   port without USB identifiers there for a COM port known only from the
   registry and for a composite device's interface (`MI_xx`) whose parent

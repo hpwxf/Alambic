@@ -44,6 +44,7 @@ pub mod encoder;
 pub mod engine;
 pub use oc_dsp::fixed;
 pub mod fmt;
+pub mod formats;
 pub mod framebuffer;
 pub mod gfx;
 pub mod global;
@@ -68,6 +69,7 @@ pub mod tempo;
 pub mod testing;
 pub mod text;
 pub mod toast;
+pub mod version;
 pub mod walk;
 pub mod wizard;
 

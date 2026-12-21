@@ -58,6 +58,31 @@ pub fn press(button: Button) -> ButtonEvents {
     }
     panic!("{button:?} never fired");
 }
+
+/// Button events with `button`'s tap on this tick: pressed and released
+/// through a reader, as a page whose switch acts on its release reads it.
+///
+/// # Panics
+///
+/// If the button never taps, which would be a bug in the reader.
+#[must_use]
+pub fn tap(button: Button) -> ButtonEvents {
+    let mut reader = ButtonReader::new();
+    let mut controls = ControlEvents {
+        encoder_delta: [0; ENCODERS],
+        button_down: [false; BUTTONS],
+    };
+    for down in [true, false] {
+        controls.button_down[button.index()] = down;
+        for _ in 0..8 {
+            let events = reader.update(&controls);
+            if events.tapped(button) {
+                return events;
+            }
+        }
+    }
+    panic!("{button:?} never tapped");
+}
 use crate::settings::{FLASH_BYTES, SECTOR_BYTES};
 
 /// CV inputs backed by a plain array of levels.

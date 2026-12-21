@@ -102,7 +102,10 @@ pub(crate) fn run(
             .and_then(|()| store.load())
             .map(|loaded| loaded == Some(expected));
         if verdict != Ok(true) {
-            log::warn!("stress: save {index} failed: {verdict:?}");
+            match verdict {
+                Ok(_) => log::warn!("stress: save {index} failed: read back different"),
+                Err(error) => log::warn!("stress: save {index} failed: {}", error.word()),
+            }
             report.ok = false;
             break;
         }

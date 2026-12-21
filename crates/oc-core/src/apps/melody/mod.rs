@@ -859,7 +859,7 @@ impl MelodyApp {
             return;
         }
         let assigned = &assigned.as_ref();
-        if input.buttons.pressed(Button::LeftEncoder) {
+        if input.buttons.tapped(Button::LeftEncoder) {
             self.editing = match self.editing {
                 Some(_) => None,
                 None => Some(self.playing.min(usize::from(self.sequence.length()) - 1)),

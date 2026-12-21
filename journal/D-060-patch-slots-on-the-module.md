@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-060 |
-| **Date** | 2026-12-20 (last revision, [R11](#r11)) |
+| **Date** | 2026-12-21 (last revision, [R14](#r14)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `patch-slots`: the entry `62b9be9`, then the code `1c7e63b`; revisions: `7c52af2` ([R1](#r1)), `a7c643c` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): the entry `3c81241`, the code `25947f5` (branch `module-feedback`); `969b724` ([R6](#r6)); [R7](#r7): branch `probe-slots`; [R8](#r8): branch `shared-sources`, step 28; [R9](#r9): branch `shared-sources`, with D-075; [R10](#r10), [R11](#r11): branch `shared-sources`, step 28 |
+| **Commits** | branch `patch-slots`: the entry `62b9be9`, then the code `1c7e63b`; revisions: `7c52af2` ([R1](#r1)), `a7c643c` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): the entry `3c81241`, the code `25947f5` (branch `module-feedback`); `969b724` ([R6](#r6)); [R7](#r7): branch `probe-slots`; [R8](#r8): branch `shared-sources`, step 28; [R9](#r9): branch `shared-sources`, with D-075; [R10](#r10), [R11](#r11): branch `shared-sources`, step 28; [R12](#r12), [R13](#r13): branch `panel-fixes`; [R14](#r14): branch `panel-fixes` |
 | **Relations** | carries out the reserve of D-050 (field 5: the patch saved on the module); a line of the page `GLOBAL` (D-054); the persistence of D-028 (a second flash region, `Settings` format 5); removes `START APP` from `SETUP` (D-026); the applets' own state of D-050; the assignments of D-056's pool |
 
 ## 1. Context
@@ -31,7 +31,9 @@ Needs that appeared since:
 * an assignment on a port that changes meaning (D-048), in patches already saved, and the module's clock and cells
   (D-074), which a patch that reads them means nothing without ([R8](#r8));
 * one click that leaves every page, from any of its lines (D-075), which leaves nothing for the `EXIT`
-  line of the request to do ([R9](#r9)).
+  line of the request to do ([R9](#r9));
+* patches of the formats before still in a module's slots, which the page `VERSION` shows (D-076), to be
+  written again in the current format on the module itself ([R14](#r14)).
 
 ## 2. Options considered
 
@@ -52,7 +54,7 @@ Needs that appeared since:
 **Confirmation:** `DELETE` and a `SAVE` over an occupied slot at once; **a second click**.
 
 **A slot whose record does not read** ([R6](#r6)): shown empty, `SAVE` writing over it at once; **shown apart
-(`????`), `SAVE` and `DEL` offered, both asking first**.
+(`????`), `SAVE` and `DELETE` offered, both asking first**.
 
 **A bank from Rack whose patch of this format has a name that does not read** ([R6](#r6)): imported as it is;
 **refused whole, as a bank cut short is**.
@@ -98,9 +100,14 @@ does not have is passed over, one the patch does not have takes its default, and
 the cell free and counts as passed over (`PARTIAL`): a kind or a setting added later asks for no new format. A source a
 patch names is kept even when its port is gone, as an assignment's is; one the module cannot have becomes `OFF`.
 
-**The formats before are not read** ([R11](#r11)): a patch of format 1 (version 0.8.0) or 2
-stays in its slot, listed `????`, and is neither loaded nor renamed; the firmware that wrote it still reads it. Such a patch
-moves to this firmware through a file: loaded on the module by the firmware that wrote it, saved with that version's
+**The formats before are read behind a feature of their release** ([R14](#r14),
+D-077): `formats-0.8`, on by default, reads a patch of format 1 (version 0.8.0) or 2 and converts it, in
+memory, into a record of the current format (`formats::v0_8::convert_patch`: the shaping of each assignment made
+operations, a missing clock the clock as it starts), and only those are ever restored; the core keeps no structure of
+the formats before. Such a slot is listed by name; `LOAD` converts, then loads; the page offers `MIGRATE` first, with
+`SURE?`, which stores the record converted in its slot, nothing playing changed (`PatchRequest::Migrate`, the toast of
+a save). A format this firmware does not read ([R11](#r11)) stays in its slot, listed `????`, and is neither loaded
+nor renamed; the firmware that wrote it still reads it. Such a patch also moves to this firmware through a file: loaded on the module by the firmware that wrote it, saved with that version's
 `cargo probe save`, then loaded with this version's, which reads the files of every format (D-050). The names changed since
 are not translated (D-048, [R9](D-048-internal-routing.md#r9); D-058): `README.md` lists those to write over in the file.
 
@@ -116,14 +123,18 @@ are not translated (D-048, [R9](D-048-internal-routing.md#r9); D-058): `README.m
   (`set_patch_directory`).
 
 **Screen:** page `PATCHES`, opened by the line `PATCH SAVE/LOAD` of `GLOBAL`. Eight slots; the chosen
-line's action at the right: on a slot holding a patch `LOAD`, `SAVE`, `DEL`, `RENAME`, `LOAD` shown first
-([R4](#r4)); `SAVE` alone on an empty slot; `SURE?` at the first click of `DEL` and of a `SAVE` that overwrites, a turn
+line's action at the right: on a slot holding a patch `LOAD`, `SAVE`, `DELETE`, `RENAME`, `LOAD` shown first
+([R4](#r4)), `DELETE` spelt out ([R12](#r12)); `SAVE` alone on an empty slot; `SURE?` at the first
+click of `DELETE` and of a `SAVE` that overwrites, a turn
 cancelling. A slot whose record this firmware does not read (`SlotContent::Unreadable`: another format, or a name
-it could not have written) reads `????` and offers `SAVE` and `DEL`, both with `SURE?` ([R6](#r6)). The right encoder's click does what is picked: a slot's
-action, a letter or an action (`RENAME`, `CANCEL`, `DEL`) of the name editor; the left one's leaves, the page for
-`GLOBAL`, the editor as `CANCEL` does (D-075, [R9](#r9)). A `LOAD` that succeeds goes back to the applet. A toast tells the outcome.
+it could not have written) reads `????` and offers `SAVE` and `DELETE`, both with `SURE?` ([R6](#r6)); a slot of a
+format before that it reads offers `MIGRATE`, `LOAD`, `SAVE`, `DELETE`, `RENAME`, `MIGRATE` first and asking first
+([R14](#r14)). The right encoder's click does what is picked: a slot's
+action, a letter or an action (`RENAME`, `CANCEL`, `DEL`) of the name editor, at its release
+([R13](#r13)); the left one's leaves, the page for where it was opened from, `GLOBAL` or the applet by
+the encoders' chord, the editor as `CANCEL` does (D-075, [R9](#r9)). A `LOAD` that succeeds goes back to the applet. A toast tells the outcome.
 
-**`PATCH RESET`** ([R1](#r1)): a line of `GLOBAL` under `PATCH SAVE/LOAD`, with `SURE?` as `DEL`.
+**`PATCH RESET`** ([R1](#r1)): a line of `GLOBAL` under `PATCH SAVE/LOAD`, with `SURE?` as `DELETE`.
 `AppHost::reset_patch` puts the module back as it starts without a patch. Nothing is written to flash: the saved
 patches and the last one loaded or saved stay, and a power cycle reloads it.
 
@@ -171,6 +182,11 @@ The page's controls and the name editor are in the main `README.md` and in `crat
 * **The clock and the cells with their length rather than as values of fixed shape** ([R8](#r8)). Kinds of
   cells are the likeliest thing to be added; each would otherwise make every patch saved since unreadable to the
   firmware before, and need a format of its own.
+* **The formats before converted behind a feature of their release rather than read always, or never**
+  ([R14](#r14)): D-077.
+* **Converted into a record of the current format before the restore rather than restored as they are**
+  ([R14](#r14)). The core then restores one format, its structures those of today; what
+  is old stays in one module, which a format retired takes away whole.
 * **The formats before left to the probe's file rather than read on the module too**
   ([R11](#r11)). Reading them took 2 KiB of ITCM, the older state of `WEAVE` included, under its alert by then (D-038), for patches that
   can be brought over once, on a computer. [R8](#r8) had kept format 1 when it cost a few lines.
@@ -181,7 +197,7 @@ The page's controls and the name editor are in the main `README.md` and in `crat
 * **Eight slots rather than 4 or 16.** Chosen at review; the reason is not recorded.
 * **11 sectors rather than 8.** A full patch takes a page; with eight full patches, the spare pages let the map
   recycle.
-* **A second click rather than an immediate `DEL` or overwrite.** Chosen at review; the reason is not recorded.
+* **A second click rather than an immediate `DELETE` or overwrite.** Chosen at review; the reason is not recorded.
 * **An unreadable slot shown apart and asked for rather than shown empty** ([R6](#r6)). Shown empty, it is written
   over without a word: a patch saved by a later firmware, after a downgrade, or the first patch of a new `FORMAT`,
   would be lost to a click.
@@ -362,3 +378,32 @@ What the decision left implicit, read in `sequential-storage` 8.0.2 (`map.rs`):
   [R18](D-058-notes-and-rhythm.md#r18)).
 * The records of formats 1 and 2 stay as fixtures, of patches kept in their slot and not read
   (`a_patch_of_an_older_format_is_kept_but_not_read`, `crates/oc-core/tests/patch.rs`).
+
+<a id="r12"></a>
+
+### R12 — 2026-12-20: `DELETE` spelt out
+
+* Asked for: the page's action that empties a slot reads `DELETE`, which has room at the right of a line, as `RENAME`
+  does. The name editor keeps `DEL` for the action that takes the last letter off, its three actions sharing one line.
+
+<a id="r13"></a>
+
+### R13 — 2026-12-20: the right click on its release, the page opened by the chord
+
+* With D-075's encoders' chord: the page may be opened from the applet's screen, and its left click goes back there.
+* The right click acts at its release. Pressed first for the chord made again to leave the page, it loaded or saved at
+  once, neither asking; the chord's left press now leaves the page and takes the right switch with it.
+
+<a id="r14"></a>
+
+### R14 — 2026-12-21: the formats before, behind a feature of their release, and `MIGRATE`
+
+* Asked for, with the page `VERSION` (D-076): the reading [R11](#r11) removed comes back behind the
+  feature `formats-0.8`, v0.8.0's formats and those after it, on by default (D-077); [R11](#r11)
+  holds without it.
+* With it, a record of a format before is converted in memory into one of the current format before anything is
+  restored, rather than restored by readers of its own: asked for, so that the core keeps no structure of the formats
+  before. `MIGRATE` stores the record converted; nothing playing changes. No new `PatchOutcome`: it travels to the
+  probe (protocol 15).
+* `WEAVE`'s steps saved before the accents are not read back: no patch of a module's slot holds them (R11, the
+  acid-jam demo converted then).

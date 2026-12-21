@@ -21,6 +21,7 @@ use oc_core::framebuffer::{FrameBuffer, ROW_HEIGHT, ROWS, WIDTH_I32};
 use oc_core::gfx::controls::LIST_LEFT;
 use oc_core::gfx::pictogram::Pictogram;
 use oc_core::global::GlobalLine;
+use oc_core::menu::MenuEntry;
 use oc_core::modulation::{Assign, AssignLine, Source};
 use oc_core::patch::{PatchBuffers, PatchName, PatchRequest, PatchSlot, PatchStore, serve};
 use oc_core::patches::NameFocus;
@@ -112,6 +113,8 @@ fn on_the_applet(engine: &MockEngine) -> bool {
         || engine.replace_is_open()
         || engine.routing_is_open()
         || engine.global_is_open()
+        || engine.version_is_open()
+        || engine.notice_is_open()
         || engine.shared_is_open()
         || engine.patches_is_open()
         || engine.system_is_open()
@@ -138,11 +141,12 @@ fn the_left_switch_leaves_the_menu_the_routing_page_and_the_global_page() {
 #[test]
 fn the_right_switch_opens_each_page_of_the_global_page_and_the_left_one_comes_back() {
     type IsOpen = fn(&MockEngine) -> bool;
-    let pages: [(GlobalLine, IsOpen); 4] = [
+    let pages: [(GlobalLine, IsOpen); 5] = [
         (GlobalLine::Shared, |engine| engine.shared_is_open()),
         (GlobalLine::Patches, |engine| engine.patches_is_open()),
         (GlobalLine::Setup, |engine| engine.system_is_open()),
         (GlobalLine::Calibrate, |engine| engine.calibration_is_open()),
+        (GlobalLine::Version, |engine| engine.version_is_open()),
     ];
     for (line, is_open) in pages {
         let mut engine = running(AppId::Ratchet);
@@ -173,7 +177,7 @@ fn no_page_ends_on_a_line_that_only_leaves() {
     open_global(&mut engine, GlobalLine::Shared);
     turn(&mut engine, 0, -1);
     right(&mut engine);
-    assert!(engine.screensaver_is_on(), "GLOBAL: SCREENSAVER");
+    assert!(engine.version_is_open(), "GLOBAL: VERSION");
 
     let engine = open(GlobalLine::Shared);
     let last = SharedId::Cell(CellId::ALL[CellId::ALL.len() - 1]);
@@ -561,10 +565,14 @@ fn the_click_that_leaves_reaches_no_applet() {
     // Held a while, as a hand does, short of a long press.
     const HELD: u32 = 300;
     type Open = fn(&mut MockEngine);
-    let pages: [(&str, Open); 4] = [
+    let pages: [(&str, Open); 5] = [
         ("menu", open_menu),
         ("routing", open_routing),
         ("global", |engine| open_global(engine, GlobalLine::Setup)),
+        ("version", |engine| {
+            open_global(engine, GlobalLine::Version);
+            right(engine);
+        }),
         ("submenu", right),
     ];
     for (name, open) in pages {
@@ -805,17 +813,125 @@ fn a_page_opened_at_power_up_is_left_for_the_applet() {
     }
 }
 
-#[test]
-fn a_long_down_leaves_neither_setup_nor_the_wizard() {
-    // What they would drop is dropped by a click or the chord, not by the
-    // gesture that closes the other pages of GLOBAL.
-    for line in [GlobalLine::Setup, GlobalLine::Calibrate] {
-        let mut engine = running(AppId::Ratchet);
-        open_global(&mut engine, line);
-        right(&mut engine);
-        press(&mut engine, Button::Down, LONG_PRESS_TICKS + 5);
-        assert!(engine.system_is_open() || engine.calibration_is_open());
+/// Holds `up` and `down` together, then lets them go: the menu's chord.
+fn chord(engine: &mut MockEngine) {
+    for down in [true, false] {
+        engine.parts_mut().3.hold(Button::Up, down);
+        engine.parts_mut().3.hold(Button::Down, down);
+        run(engine, CLICK_TICKS);
     }
+}
+
+/// Opens the page of the global page's line `line`.
+fn through_global(engine: &mut MockEngine, line: GlobalLine) {
+    open_global(engine, line);
+    right(engine);
+}
+
+#[test]
+fn no_gesture_but_the_left_switch_closes_a_page() {
+    // The buttons open pages from the applet's screen; on a page, the left
+    // switch alone leaves it: neither the menu's chord nor a long `up` or
+    // `down`, whatever page it is.
+    type Open = fn(&mut MockEngine);
+    type IsOpen = fn(&MockEngine) -> bool;
+    type Gesture = fn(&mut MockEngine);
+    type Opened = fn() -> MockEngine;
+    let pages: [(&str, Open, IsOpen); 8] = [
+        ("menu", open_menu, |engine| engine.menu_is_open()),
+        ("routing", open_routing, |engine| engine.routing_is_open()),
+        (
+            "global",
+            |engine| open_global(engine, GlobalLine::Setup),
+            |engine| engine.global_is_open(),
+        ),
+        (
+            "shared",
+            |engine| through_global(engine, GlobalLine::Shared),
+            |engine| engine.shared_is_open(),
+        ),
+        (
+            "patches",
+            |engine| through_global(engine, GlobalLine::Patches),
+            |engine| engine.patches_is_open(),
+        ),
+        (
+            "setup",
+            |engine| through_global(engine, GlobalLine::Setup),
+            |engine| engine.system_is_open(),
+        ),
+        (
+            "calibrate",
+            |engine| through_global(engine, GlobalLine::Calibrate),
+            |engine| engine.calibration_is_open(),
+        ),
+        (
+            "version",
+            |engine| through_global(engine, GlobalLine::Version),
+            |engine| engine.version_is_open(),
+        ),
+    ];
+    let gestures: [(&str, Gesture); 3] = [
+        ("chord", chord),
+        ("long up", |engine| {
+            press(engine, Button::Up, LONG_PRESS_TICKS + 5);
+        }),
+        ("long down", |engine| {
+            press(engine, Button::Down, LONG_PRESS_TICKS + 5);
+        }),
+    ];
+    for (page, open, is_open) in pages {
+        for (gesture, make) in gestures {
+            let mut engine = running(AppId::Ratchet);
+            open(&mut engine);
+            assert!(is_open(&engine), "{page}");
+            make(&mut engine);
+            assert!(is_open(&engine), "{page}: closed by a {gesture}");
+        }
+    }
+    // Two pages that need more than the applet's screen to open: `REPLACE`,
+    // for a slot another reads, and the notice of older formats at boot.
+    let built: [(&str, Opened, IsOpen); 2] = [
+        ("replace", replacing, |engine| engine.replace_is_open()),
+        ("notice", noticing, |engine| engine.notice_is_open()),
+    ];
+    for (page, opened, is_open) in built {
+        for (gesture, make) in gestures {
+            let mut engine = opened();
+            assert!(is_open(&engine), "{page}");
+            make(&mut engine);
+            assert!(is_open(&engine), "{page}: closed by a {gesture}");
+        }
+    }
+}
+
+/// `RATCHET` in slot 1 read by `MELODY` in slot 2, the menu picking `TONE`
+/// for slot 1: the page `REPLACE` asks first.
+fn replacing() -> MockEngine {
+    let mut engine = running(AppId::Ratchet);
+    assert!(engine.select_app_at(1, AppId::Melody));
+    let lane = InputSource::Lane { slot: 0, port: 1 };
+    engine.apps_mut().set_input(1, 0, lane).unwrap();
+    assert!(engine.apps_mut().set_focus(0));
+    run(&mut engine, 1);
+    open_menu(&mut engine);
+    for _ in 0..AppId::ALL.len() {
+        if engine.menu_selection() == MenuEntry::App(AppId::Tone) {
+            break;
+        }
+        press(&mut engine, Button::Down, CLICK_TICKS);
+    }
+    right(&mut engine);
+    engine
+}
+
+/// A module whose settings are of a format before, past its splash: the
+/// notice of older formats.
+fn noticing() -> MockEngine {
+    let mut engine = mock_engine_at_boot(0);
+    engine.set_stored_settings_format(Some(oc_core::settings::FORMAT - 1));
+    run(&mut engine, oc_core::splash::DURATION_MICROS / 1_000 + 10);
+    engine
 }
 
 #[test]

@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-069 |
-| **Date** | 2026-12-19 (last revision, [R1](#r1)) |
+| **Date** | 2026-12-21 (last revision, [R2](#r2)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `left-ends`: this entry, the tests and the code in one commit; `Walk::stopping` for `REPLACE` in a later one; [R1](#r1): branch `shared-sources`, step 28 |
+| **Commits** | branch `left-ends`: this entry, the tests and the code in one commit; `Walk::stopping` for `REPLACE` in a later one; [R1](#r1): branch `shared-sources`, step 28; [R2](#r2): branch `panel-fixes` |
 | **Relations** | revises D-054 (the global page stopped at its ends, [R5](D-054-global-settings-page.md#r5)); keeps D-046's routing page going round, and D-026's `SETUP`; holds for every applet's settings (D-032, D-033, D-037, D-047, D-051, D-058, D-061, D-062, D-066, D-068) |
 
 ## 1. Context
@@ -60,12 +60,19 @@ since ([R1](#r1)).
 * Out of the rule:
   * what goes round by nature: a step of a loop in the sequence editors, a value of the right encoder such as
     `ROOT`;
+  * a list of names the right encoder steps through, which stops at its ends through `Walk::stopping`
+    ([R2](#r2)): `REPLACE`'s choice, `PATCHES`' action, the input and the effect of the assignment
+    submenu, `SETUP`'s `ENC CHORD`;
   * `GFX DEMO`, whose left encoder turns its five pages themselves, round;
   * `REPLACE`, whose left encoder scrolls a view of the links and picks no line: it stops at the ends, through
     `Walk::stopping`.
 
 ## 4. Why
 
+* **A list of names the right encoder steps through stopping rather than going round**
+  ([R2](#r2)). Its value is set, not picked by a highlight that stays in view: past the last, the
+  first would come back unannounced, and a fast turn lands at the end it went to. Three such lists stopped already,
+  each by a copy of its own; `ENC CHORD` went round.
 * **Stopping rather than round across pages.** A detent past the last page showing the first changes the whole
   screen: the eye loses the line it was on, and a fast turn lands anywhere. Stopping keeps a fast turn at the end it
   went to.
@@ -98,3 +105,12 @@ since ([R1](#r1)).
 
 * `EXIT` goes from every page (D-075). The rule stands; what a detent back from the first line finds is
   now `SAVE` in `SETUP`, and the last slot in `PATCHES`.
+
+<a id="r2"></a>
+
+### R2 — 2026-12-21: a list of names the right encoder steps through stops
+
+* `SETUP`'s `ENC CHORD`, which went round, stops at `ROUTING` and `PATCHES`. `REPLACE`'s choice, `PATCHES`' action and
+  the assignment submenu's input and effect, which stopped each through a copy of its own, take `Walk::stopping`.
+* Asked for after an audit of the pages.
+* Test: `setup_walks_the_pages_the_chord_may_open` (`crates/oc-core/tests/encoder_chord.rs`).

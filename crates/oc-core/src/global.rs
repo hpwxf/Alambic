@@ -1,6 +1,6 @@
 //! The global settings page (journal/D-054): what belongs to the module, not
-//! to an applet. Opened by a long press of `down`, closed the same way or by
-//! the menu chord, like the routing page by `up`.
+//! to an applet. Opened by a long press of `down` from an applet's screen,
+//! like the routing page by `up`, and closed by the left click alone.
 //!
 //! A screen of the engine that owns the display without owning the outputs:
 //! every applet keeps running behind it. The left encoder picks a line, going
@@ -11,17 +11,17 @@
 //! (revision of 2026-12-06), on `SETUP` opens the system
 //! settings, which left the app menu for this page, on `CALIBRATE` the
 //! calibration wizard, which left `SETUP` for it (revision of 2026-12-05),
-//! on `SCREENSAVER` starts the screensaver (journal/D-070). The left
-//! encoder's click closes the page from any line, quicker than a long `down`
-//! (journal/D-075).
+//! on `SCREENSAVER` starts the screensaver (journal/D-070), on `VERSION`
+//! opens the page of what runs and what is stored
+//! (journal/D-076). The left
+//! encoder's click closes the page from any line (journal/D-075).
 
 use crate::buttons::ButtonEvents;
-use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, row_highlight, scroll_track};
-use crate::gfx::{Ink, Point};
+use crate::framebuffer::{FrameBuffer, WIDTH_I32};
+use crate::gfx::Point;
+use crate::gfx::controls::{LIST_LEFT, draw_title, list_rows, row_style};
 use crate::platform::Button;
-use crate::text::fonts::FONT_5X8;
-use crate::text::{self, Alignment, TextStyle};
+use crate::text::{self, Alignment};
 use crate::walk::Walk;
 
 /// Title, at the left of the top row.
@@ -49,17 +49,21 @@ pub enum GlobalLine {
     Calibrate,
     /// Starts the screensaver (journal/D-070).
     Screensaver,
+    /// Opens the page that says what runs and what is stored
+    /// (journal/D-076).
+    Version,
 }
 
 impl GlobalLine {
     /// Every line, in screen order.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Shared,
         Self::Patches,
         Self::Reset,
         Self::Setup,
         Self::Calibrate,
         Self::Screensaver,
+        Self::Version,
     ];
 
     /// Its name on the page.
@@ -71,6 +75,7 @@ impl GlobalLine {
             Self::Setup => "SETUP",
             Self::Calibrate => "CALIBRATE",
             Self::Screensaver => "SCREENSAVER",
+            Self::Version => "VERSION",
         }
     }
 }
@@ -91,6 +96,8 @@ pub enum GlobalOutcome {
     OpenCalibration,
     /// `SCREENSAVER` was clicked: start the screensaver.
     StartScreensaver,
+    /// `VERSION` was clicked: open its page.
+    OpenVersion,
     /// The page was left: back to the applet.
     Close,
 }
@@ -133,7 +140,7 @@ impl GlobalPage {
 
     /// Feeds one tick of panel input: the left encoder picks a line, its
     /// click leaves, the right one's acts on the line. `PATCH RESET` asks first, as the patch
-    /// page's `DEL` does: a turn of either encoder thinks better of it.
+    /// page's `DELETE` does: a turn of either encoder thinks better of it.
     pub fn update(&mut self, buttons: &ButtonEvents, deltas: [i8; 2]) -> Option<GlobalOutcome> {
         if deltas != [0, 0] {
             self.armed = false;
@@ -160,6 +167,7 @@ impl GlobalPage {
             GlobalLine::Setup => Some(GlobalOutcome::OpenSetup),
             GlobalLine::Calibrate => Some(GlobalOutcome::OpenCalibration),
             GlobalLine::Screensaver => Some(GlobalOutcome::StartScreensaver),
+            GlobalLine::Version => Some(GlobalOutcome::OpenVersion),
         }
     }
 
@@ -168,19 +176,10 @@ impl GlobalPage {
     pub fn render(&self, frame: &mut FrameBuffer) {
         frame.clear();
         draw_title(frame, TITLE);
-        let lines = i32::try_from(GlobalLine::ALL.len()).unwrap_or(1);
-        scroll_track(frame, 0, ROW_HEIGHT, SCROLL_WIDTH, lines * ROW_HEIGHT);
-        for (row, (index, line)) in (1..).zip(GlobalLine::ALL.into_iter().enumerate()) {
-            let top = row * ROW_HEIGHT;
+        for (top, index) in list_rows(frame, self.cursor, GlobalLine::ALL.len()) {
             let picked = index == self.cursor;
-            if picked {
-                row_highlight(frame, top, ROW_HEIGHT, Ink::Lit);
-            }
-            let style = if picked {
-                TextStyle::dark(&FONT_5X8)
-            } else {
-                TextStyle::lit(&FONT_5X8)
-            };
+            let style = row_style(frame, top, picked);
+            let line = GlobalLine::ALL[index];
             text::draw(
                 frame,
                 line.label(),
@@ -212,12 +211,12 @@ mod tests {
         assert_eq!(page.update(&ButtonEvents::default(), [-1, 2]), None);
         assert_eq!(
             page.line(),
-            GlobalLine::Screensaver,
+            GlobalLine::Version,
             "back from the first, the last"
         );
         page.update(&ButtonEvents::default(), [1, 0]);
         assert_eq!(page.line(), GlobalLine::Shared, "past the last, the first");
-        page.update(&ButtonEvents::default(), [7, 0]);
+        page.update(&ButtonEvents::default(), [8, 0]);
         assert_eq!(page.line(), GlobalLine::Patches, "round once more");
     }
 
@@ -257,14 +256,23 @@ mod tests {
     #[test]
     fn screensaver_starts_on_a_click() {
         let mut page = GlobalPage::new();
-        page.update(&ButtonEvents::default(), [-1, 0]);
-        assert_eq!(page.line(), GlobalLine::Screensaver, "the last");
+        page.update(&ButtonEvents::default(), [-2, 0]);
+        assert_eq!(page.line(), GlobalLine::Screensaver, "before the last");
         assert_eq!(
             page.update(
                 &crate::testing::press(crate::platform::Button::RightEncoder),
                 [0, 0]
             ),
             Some(GlobalOutcome::StartScreensaver)
+        );
+        page.update(&ButtonEvents::default(), [1, 0]);
+        assert_eq!(page.line(), GlobalLine::Version, "the last");
+        assert_eq!(
+            page.update(
+                &crate::testing::press(crate::platform::Button::RightEncoder),
+                [0, 0]
+            ),
+            Some(GlobalOutcome::OpenVersion)
         );
     }
 

@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-025 |
-| **Date** | 2026-12-06 (last revision, [R3](#r3)) |
+| **Date** | 2026-12-21 (last revision, [R4](#r4)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `b2565ff` (this entry), `e8d5f85` (implementation), `0a684ce` (the `ls-files` fix); revisions: `3fbe809`, `526b33d` ([R1](#r1)), `3855d77`, `496cc7a` ([R2](#r2)) |
+| **Commits** | `b2565ff` (this entry), `e8d5f85` (implementation), `0a684ce` (the `ls-files` fix); revisions: `3fbe809`, `526b33d` ([R1](#r1)), `3855d77`, `496cc7a` ([R2](#r2)); [R4](#r4): branch `panel-fixes` |
 | **Relations** | revises D-003 (one more crate); serves D-016 (knowing which image runs); drawn by the boot screen of D-020 and the system screen of D-026; reported by the probe of D-029 |
 
 ## 1. Context
@@ -65,8 +65,9 @@ The version and identifier were later wanted in the system screen's title too ([
   in a worktree). Never a directory a build writes into, or every build would retrigger the next.
 * `oc-core` has no `build.rs`. `Engine` holds the identifier once (`Engine::set_build_id`, kept by `Engine::reset`)
   and passes it to each render that draws it ([R2](#r2)). An empty string draws nothing.
-* The boot screen draws it under the version (D-020). The system screen's title shows `SETUP` on the left and
-  `v<version> <identifier>` on the right; in safe mode, `SAFE MODE` takes the right side ([R2](#r2)).
+* The boot screen draws it under the version (D-020), and the page `VERSION` beside `COMMIT` (D-076).
+  The system screen's title shows `SETUP` alone, `SAFE MODE` at its right in safe mode
+  ([R4](#r4)).
 * Each backend sets it at start-up: the firmware's `main.rs` (and its USB log), the simulator's interactive session,
   `oc_engine_new` for VCV Rack. `Simulator::new` and the headless replay do not: the reference scenarios stay
   independent of the commit ([R3](#r3)).
@@ -143,3 +144,11 @@ The version and identifier were later wanted in the system screen's title too ([
 * The probe's identity carries the identifier since the probe was served (D-029, `fcd683d`, 2026-11-16); this entry
   did not say so.
 * The text said the simulator's headless `replay` sets the identifier; it never did (`e8d5f85`). Corrected in field 3.
+
+<a id="r4"></a>
+
+### R4 — 2026-12-21: `SETUP`'s title without the version
+
+* The page `VERSION` (D-076) shows the version, the commit and more, on a page of their own: `SETUP`'s
+  title no longer repeats the version and the identifier ([R2](#r2)'s right side); `SAFE MODE` keeps its place.
+  `SystemScreen::render` takes no identifier.

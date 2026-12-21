@@ -4,14 +4,14 @@ use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 
-use crate::{FIRMWARE_PACKAGE, FIRMWARE_TARGET, Profile, paths};
+use crate::{BuildArgs, FIRMWARE_PACKAGE, FIRMWARE_TARGET, paths};
 
 /// Cross-compiles the firmware package for the Teensy 4.0 target.
 ///
-/// `features` is forwarded as Cargo's `--features` (comma-joined), so callers
-/// can select `oc-firmware` flags such as `ssd1306` / `ssd1309` without leaving
-/// the xtask gate.
-pub(crate) fn build_firmware(profile: Profile, features: &[String]) -> Result<()> {
+/// The features are forwarded as Cargo's `--features` (comma-joined), so
+/// callers can select `oc-firmware` flags such as `ssd1306` / `ssd1309`
+/// without leaving the xtask gate, and its default ones dropped.
+pub(crate) fn build_firmware(build: &BuildArgs) -> Result<()> {
     // Set at all, even empty: cargo then uses it in place of the target's flags.
     refuse_rustflags(
         std::env::var_os("RUSTFLAGS").is_some()
@@ -20,7 +20,7 @@ pub(crate) fn build_firmware(profile: Profile, features: &[String]) -> Result<()
     let mut command = Command::new(cargo_binary());
     command
         .current_dir(paths::workspace_root())
-        .args(firmware_build_args(profile, features));
+        .args(firmware_build_args(build));
 
     run(command)
 }
@@ -42,7 +42,7 @@ fn refuse_rustflags(set: bool) -> Result<()> {
 ///
 /// Kept pure so the feature-forwarding shape can be unit-tested without
 /// spawning Cargo.
-pub(crate) fn firmware_build_args(profile: Profile, features: &[String]) -> Vec<String> {
+pub(crate) fn firmware_build_args(build: &BuildArgs) -> Vec<String> {
     let mut args = vec![
         "build".to_owned(),
         "--package".to_owned(),
@@ -51,13 +51,17 @@ pub(crate) fn firmware_build_args(profile: Profile, features: &[String]) -> Vec<
         FIRMWARE_TARGET.to_owned(),
     ];
 
-    if let Some(flag) = profile.cargo_flag() {
+    if let Some(flag) = build.profile.cargo_flag() {
         args.push(flag.to_owned());
     }
 
-    if !features.is_empty() {
+    if !build.features.is_empty() {
         args.push("--features".to_owned());
-        args.push(features.join(","));
+        args.push(build.features.join(","));
+    }
+
+    if build.no_default_features {
+        args.push("--no-default-features".to_owned());
     }
 
     args
@@ -120,6 +124,17 @@ fn render(command: &Command) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Profile;
+
+    /// What `cargo xtask build` gets for `profile` and `features`, the
+    /// default features kept.
+    fn args(profile: Profile, features: &[&str]) -> BuildArgs {
+        BuildArgs {
+            profile,
+            features: features.iter().map(|&name| name.to_owned()).collect(),
+            no_default_features: false,
+        }
+    }
 
     #[test]
     fn rustflags_in_the_environment_stop_the_build() {
@@ -130,7 +145,7 @@ mod tests {
     #[test]
     fn release_build_without_features_matches_cargo_defaults() {
         assert_eq!(
-            firmware_build_args(Profile::Release, &[]),
+            firmware_build_args(&args(Profile::Release, &[])),
             [
                 "build",
                 "--package",
@@ -145,7 +160,7 @@ mod tests {
     #[test]
     fn debug_build_omits_release_flag() {
         assert_eq!(
-            firmware_build_args(Profile::Debug, &[]),
+            firmware_build_args(&args(Profile::Debug, &[])),
             [
                 "build",
                 "--package",
@@ -158,9 +173,8 @@ mod tests {
 
     #[test]
     fn features_are_forwarded_comma_joined() {
-        let features = ["ssd1306".to_owned(), "extra".to_owned()];
         assert_eq!(
-            firmware_build_args(Profile::Release, &features),
+            firmware_build_args(&args(Profile::Release, &["ssd1306", "extra"])),
             [
                 "build",
                 "--package",
@@ -176,8 +190,20 @@ mod tests {
 
     #[test]
     fn single_oled_feature_is_forwarded() {
-        let features = ["ssd1309".to_owned()];
-        let args = firmware_build_args(Profile::Release, &features);
-        assert!(args.windows(2).any(|w| w == ["--features", "ssd1309"]));
+        let built = firmware_build_args(&args(Profile::Release, &["ssd1309"]));
+        assert!(built.windows(2).any(|w| w == ["--features", "ssd1309"]));
+    }
+
+    #[test]
+    fn the_default_features_are_dropped_on_demand() {
+        // The firmware reading the current formats alone
+        // (journal/D-077).
+        let mut current = args(Profile::Release, &[]);
+        assert!(!firmware_build_args(&current).contains(&"--no-default-features".to_owned()));
+        current.no_default_features = true;
+        assert_eq!(
+            firmware_build_args(&current).last().map(String::as_str),
+            Some("--no-default-features")
+        );
     }
 }

@@ -38,12 +38,13 @@ use crate::render_cache::RenderCache;
 use crate::replace::{Choice, ReplacePage};
 use crate::routing::{RoutingOutcome, RoutingPage};
 use crate::screensaver::Screensaver;
-use crate::settings::Settings;
+use crate::settings::{ChordPage, Settings};
 use crate::shared::SharedId;
 use crate::shared::page::{Origin, SharedPage};
 use crate::splash::SplashScreen;
 use crate::system::{Line, SystemOutcome, SystemScreen};
 use crate::toast::{Notice, SaveOutcome, Toast};
+use crate::version::{self, About, NoticeOutcome, StoredFormats, VersionOutcome};
 use crate::wizard::{CalibrationWizard, WizardOutcome};
 
 /// Upper bound reported for a tick duration, in microseconds.
@@ -159,6 +160,12 @@ enum Screen {
     /// The calibration wizard; the applet is paused and the wizard drives
     /// the outputs.
     Calibration,
+    /// What runs and what is stored, from the global page or the notice
+    /// (journal/D-076).
+    Version,
+    /// After the splash, what is stored in an older format than this
+    /// firmware's, until a click (journal/D-076).
+    Notice,
     /// The screensaver, from the global page, until a button is pressed or
     /// an encoder turned; the applets play on behind it. Its state lives
     /// here, so that nothing of it is kept while it is off (journal/D-070).
@@ -180,6 +187,12 @@ pub struct Engine<A, O, D, C, K, S> {
     /// Short commit hash, `-dirty` if the tree differed, empty until a
     /// backend sets it: drawn by the splash and the settings screens.
     build_id: &'static str,
+    /// The probe's protocol, set by a backend that speaks it: drawn by the
+    /// page `VERSION`.
+    protocol: Option<u16>,
+    /// The format of the settings the backend found in its store, `None`
+    /// for none; this firmware's once saved (journal/D-076).
+    stored_settings: Option<u8>,
     menu: Menu,
     replace: ReplacePage,
     routing: RoutingPage,
@@ -188,9 +201,9 @@ pub struct Engine<A, O, D, C, K, S> {
     patches: PatchPage,
     system: SystemScreen,
     wizard: CalibrationWizard,
-    /// What the settings screen and the wizard are left for, nothing kept: the
-    /// global page they were opened from, its line still picked, or the applet
-    /// after a power-up gesture.
+    /// What the settings screen, the wizard and the patch page are left for,
+    /// nothing kept: the global page they were opened from, its line still
+    /// picked, or the applet, after a power-up gesture or the encoders' chord.
     opened_from: Screen,
     /// Raw ADC code of each input on the last tick, for the wizard.
     raw_codes: [u16; CV_CHANNELS],
@@ -319,6 +332,8 @@ where
             apps: AppHost::EMPTY,
             splash: SplashScreen::new(),
             build_id: "",
+            protocol: None,
+            stored_settings: None,
             menu: Menu::new(),
             replace: ReplacePage::new(),
             routing: RoutingPage::new(),
@@ -535,21 +550,13 @@ where
     /// then the levels a probe holds: written into the engine's patch,
     /// which counts what changed (journal/D-040).
     fn update_params(&mut self, snapshot: &InputSnapshot, memory: &mut [i16]) {
-        let parts = match self.screen {
-            Screen::Calibration => alone(Params::levels([self.wizard.output_level(); CV_CHANNELS])),
-            // The applets play on behind the settings screen too: none of its
-            // lines touches the outputs (journal/D-026, revision of
-            // 2026-12-04).
-            Screen::App
-            | Screen::Menu
-            | Screen::Replace
-            | Screen::Routing
-            | Screen::Global
-            | Screen::Shared
-            | Screen::Patches
-            | Screen::System
-            | Screen::Screensaver(_)
-            | Screen::Splash => self.apps.update_with_memory(snapshot, memory),
+        // The applets play on behind every page but the wizard, the settings
+        // screen included: none of its lines touches the outputs
+        // (journal/D-026, revision of 2026-12-04).
+        let parts = if self.screen == Screen::Calibration {
+            alone(Params::levels([self.wizard.output_level(); CV_CHANNELS]))
+        } else {
+            self.apps.update_with_memory(snapshot, memory)
         };
         self.patch.set_parts(&parts);
         // The wizard measures the outputs it drives: a forced level would
@@ -718,6 +725,40 @@ where
         self.build_id
     }
 
+    /// Sets the probe's protocol version, for the page `VERSION`: only the
+    /// module speaks it (journal/D-076). It survives
+    /// [`Self::reset`].
+    pub const fn set_protocol_version(&mut self, version: u16) {
+        self.protocol = Some(version);
+    }
+
+    /// Sets the format of the settings the backend found in its store,
+    /// `None` for none: older than [`crate::settings::FORMAT`], the notice
+    /// shows after the splash. It survives [`Self::reset`].
+    pub const fn set_stored_settings_format(&mut self, format: Option<u8>) {
+        self.stored_settings = format;
+    }
+
+    /// The formats of what the store holds: the settings', as the backend
+    /// last told, and the oldest of the patches'.
+    #[must_use]
+    pub fn stored_formats(&self) -> StoredFormats {
+        StoredFormats {
+            settings: self.stored_settings,
+            patches: self.patches.directory().oldest_format(),
+        }
+    }
+
+    /// What the page `VERSION` shows.
+    #[must_use]
+    pub fn about(&self) -> About {
+        About {
+            build_id: self.build_id,
+            protocol: self.protocol,
+            stored: self.stored_formats(),
+        }
+    }
+
     /// Skips straight past the boot splash screen, as if it had already run
     /// its course.
     ///
@@ -730,39 +771,14 @@ where
 
     /// Opens, closes and drives the app menu from this tick's panel input.
     ///
-    /// The chord is handled before navigation, and never both in one tick: the
-    /// tick that opens the menu must not also move its highlight or close it
-    /// again.
-    ///
-    /// On the settings screen the chord leaves without keeping the draft,
-    /// rather than opening the menu over it.
+    /// The chord opens the menu from the applet's screen, and is handled
+    /// before navigation: the tick that opens the menu must not also move its
+    /// highlight. On a page it does nothing: the left switch alone leaves a
+    /// page (journal/D-075).
     fn route_panel(&mut self, snapshot: &InputSnapshot, wired: [i8; 2]) {
-        if snapshot.buttons.menu_chord() {
-            match self.screen {
-                Screen::Menu
-                | Screen::Replace
-                | Screen::Routing
-                | Screen::Global
-                | Screen::Shared
-                | Screen::Patches
-                | Screen::Screensaver(_) => {
-                    self.screen = Screen::App;
-                }
-                Screen::System => {
-                    self.settings = *self.system.original();
-                    self.screen = Screen::App;
-                }
-                Screen::Calibration => {
-                    if let WizardOutcome::Discard(settings) = self.wizard.discard() {
-                        self.settings = settings;
-                    }
-                    self.screen = Screen::App;
-                }
-                Screen::App | Screen::Splash => {
-                    self.menu.open(self.apps.current());
-                    self.screen = Screen::Menu;
-                }
-            }
+        if snapshot.buttons.menu_chord() && matches!(self.screen, Screen::App | Screen::Splash) {
+            self.menu.open(self.apps.current());
+            self.screen = Screen::Menu;
             return;
         }
 
@@ -795,19 +811,22 @@ where
             // A short `up` or `down` moves the focus to the applet left or
             // right, from the last round to the first and back, on the
             // applet's screen as on its routing page; a long `up` opens that
-            // page, and closes it again (journal/D-046, revision of
-            // 2026-11-26). A long `down` opens the global settings page,
-            // and closes it again (journal/D-054).
+            // page (journal/D-046), a long `down` the global settings page
+            // (journal/D-054), the encoders' chord the page `SETUP` names;
+            // the left switch alone closes each (journal/D-075).
             Screen::App => {
                 self.move_focus(&snapshot.buttons);
                 if snapshot.buttons.long_pressed(Button::Up) {
-                    self.routing.open();
-                    self.screen = Screen::Routing;
+                    self.open_page(ChordPage::Routing, Screen::App);
                 } else if snapshot.buttons.long_pressed(Button::Down) {
                     self.open_global();
+                } else if snapshot.buttons.encoder_chord() {
+                    self.open_by_chord();
                 }
             }
             Screen::Global => self.route_global(snapshot),
+            Screen::Version => self.route_version(snapshot),
+            Screen::Notice => self.route_notice(snapshot),
             Screen::Shared => self.route_shared(snapshot),
             Screen::Patches => self.route_patches(snapshot),
             // Any button or a turn of either encoder wakes the screen, and
@@ -828,11 +847,7 @@ where
                 }
             }
             Screen::Routing => {
-                if snapshot.buttons.long_pressed(Button::Up) {
-                    self.screen = Screen::App;
-                } else if snapshot.buttons.long_pressed(Button::Down) {
-                    self.open_global();
-                } else if self.move_focus(&snapshot.buttons) {
+                if self.move_focus(&snapshot.buttons) {
                     self.routing.open();
                 } else {
                     self.route_routing(snapshot);
@@ -921,9 +936,17 @@ where
                 instance_marks(frame, self.apps.occupied(), self.apps.focus());
             }
             Screen::Global => self.global.render(self.display.frame_mut()),
+            Screen::Version => {
+                let about = self.about();
+                version::render_page(self.display.frame_mut(), &about);
+            }
+            Screen::Notice => {
+                let stored = self.stored_formats();
+                version::render_notice(self.display.frame_mut(), stored);
+            }
             Screen::Shared => self.shared.render(self.display.frame_mut(), &self.apps),
             Screen::Patches => self.patches.render(self.display.frame_mut()),
-            Screen::System => self.system.render(self.display.frame_mut(), self.build_id),
+            Screen::System => self.system.render(self.display.frame_mut()),
             Screen::Calibration => self.wizard.render(self.display.frame_mut()),
             Screen::Screensaver(ref mut saver) => {
                 return saver.render(self.display.frame_mut(), self.render_cache.screensaver());
@@ -938,23 +961,12 @@ where
         true
     }
 
-    /// Whether a page of the engine has the panel: the menu, the routing
-    /// page, the global page, the patch page or the settings screen, with
-    /// the applets playing on behind them, or the calibration wizard, which
-    /// pauses them. Leaving one for the applet swallows the click that left.
+    /// Whether a page of the engine has the panel: any screen but the
+    /// applet's and the splash, a page added later included, the applets
+    /// playing on behind it but for the calibration wizard. Leaving one for
+    /// the applet swallows the click that left.
     const fn panel_taken(&self) -> bool {
-        matches!(
-            self.screen,
-            Screen::Menu
-                | Screen::Replace
-                | Screen::Routing
-                | Screen::Global
-                | Screen::Shared
-                | Screen::Patches
-                | Screen::System
-                | Screen::Calibration
-                | Screen::Screensaver(_)
-        )
+        !matches!(self.screen, Screen::App | Screen::Splash)
     }
 
     /// Drives the page `REPLACE`: its choice confirmed, the applet the menu
@@ -995,13 +1007,9 @@ where
         }
     }
 
-    /// Drives the global settings page: a long `down` or the left switch
-    /// closes it, the right one opens the page of its line (journal/D-054).
+    /// Drives the global settings page: the left switch closes it, the right
+    /// one opens the page of its line (journal/D-054).
     fn route_global(&mut self, snapshot: &InputSnapshot) {
-        if snapshot.buttons.long_pressed(Button::Down) {
-            self.screen = Screen::App;
-            return;
-        }
         match self
             .global
             .update(&snapshot.buttons, snapshot.controls.encoder_delta)
@@ -1023,55 +1031,108 @@ where
                 self.toast = Some(Toast::new(Notice::Patch(PatchOutcome::Reset)));
                 self.screen = Screen::App;
             }
-            Some(GlobalOutcome::OpenShared) => {
-                self.shared.open();
-                self.screen = Screen::Shared;
-            }
-            Some(GlobalOutcome::OpenPatches) => {
-                self.patches.open();
-                self.screen = Screen::Patches;
-            }
+            Some(GlobalOutcome::OpenShared) => self.open_page(ChordPage::Shared, Screen::Global),
+            Some(GlobalOutcome::OpenPatches) => self.open_page(ChordPage::Patches, Screen::Global),
             Some(GlobalOutcome::StartScreensaver) => {
-                self.screen = Screen::Screensaver(Screensaver::new());
+                self.open_page(ChordPage::Screensaver, Screen::Global);
+            }
+            Some(GlobalOutcome::OpenVersion) => {
+                self.opened_from = Screen::Global;
+                self.screen = Screen::Version;
             }
             Some(GlobalOutcome::Close) => self.screen = Screen::App,
             None => {}
         }
     }
 
-    /// Drives the shared sources' page: a long `down` closes it as it does
-    /// the global page, the left switch goes back to where it was opened
-    /// from (journal/D-074).
-    fn route_shared(&mut self, snapshot: &InputSnapshot) {
-        if snapshot.buttons.long_pressed(Button::Down) {
-            self.screen = Screen::App;
-            return;
-        }
-        match self.shared.update(snapshot, &mut self.apps) {
-            Some(Origin::Global) => self.screen = Screen::Global,
-            // Not opened again: the row picked is the one it was left on.
-            Some(Origin::Routing) => self.screen = Screen::Routing,
-            // The submenu stayed open behind the page.
-            Some(Origin::Submenu) => self.screen = Screen::App,
+    /// Drives the notice of older formats: its right click opens the page
+    /// `VERSION`, whose left click then goes on to the applet; its left one
+    /// goes to the applet (journal/D-076).
+    fn route_notice(&mut self, snapshot: &InputSnapshot) {
+        match version::update_notice(&snapshot.buttons) {
+            Some(NoticeOutcome::OpenVersion) => {
+                self.opened_from = Screen::App;
+                self.screen = Screen::Version;
+            }
+            Some(NoticeOutcome::Close) => self.screen = Screen::App,
             None => {}
         }
     }
 
-    /// Drives the patch page: a long `down` closes it as it does the global
-    /// page it opened from, the left switch goes back to that page
-    /// (journal/D-060).
-    fn route_patches(&mut self, snapshot: &InputSnapshot) {
-        if snapshot.buttons.long_pressed(Button::Down) {
-            self.screen = Screen::App;
-            return;
+    /// Drives the page `VERSION`: the left switch goes back to where it was
+    /// opened from,
+    /// the right one saves settings stored in an older format
+    /// (journal/D-076).
+    fn route_version(&mut self, snapshot: &InputSnapshot) {
+        match version::update_page(&snapshot.buttons, self.stored_formats()) {
+            Some(VersionOutcome::MigrateSettings) => self.save_requested = true,
+            Some(VersionOutcome::Close) => self.screen = self.opened_from,
+            None => {}
         }
+    }
+
+    /// Drives the shared sources' page: the left switch goes back to where
+    /// it was opened from (journal/D-074).
+    fn route_shared(&mut self, snapshot: &InputSnapshot) {
+        match self.shared.update(snapshot, &mut self.apps) {
+            Some(Origin::Global) => self.screen = Screen::Global,
+            // Not opened again: the row picked is the one it was left on.
+            Some(Origin::Routing) => self.screen = Screen::Routing,
+            // The applet, by the encoders' chord, or its submenu, which
+            // stayed open behind the page.
+            Some(Origin::App | Origin::Submenu) => self.screen = Screen::App,
+            None => {}
+        }
+    }
+
+    /// Drives the patch page: the left switch goes back to where it was
+    /// opened from, the global page or the applet's screen, by the encoders'
+    /// chord (journal/D-060, D-075).
+    fn route_patches(&mut self, snapshot: &InputSnapshot) {
         match self
             .patches
             .update(&snapshot.buttons, snapshot.controls.encoder_delta)
         {
             Some(PatchPageOutcome::Request(request)) => self.request_patch(request),
-            Some(PatchPageOutcome::Close) => self.screen = Screen::Global,
+            Some(PatchPageOutcome::Close) => self.screen = self.opened_from,
             None => {}
+        }
+    }
+
+    /// Opens the page the encoders' chord is set to, from the applet's
+    /// screen, which its left switch goes back to (journal/D-075).
+    fn open_by_chord(&mut self) {
+        self.open_page(self.settings.encoder_chord, Screen::App);
+    }
+
+    /// Opens `page` from `from`, the applet's screen or the global page, which
+    /// its left switch goes back to: the one way to open each page, by the
+    /// encoders' chord as from its line (journal/D-054, D-075).
+    fn open_page(&mut self, page: ChordPage, from: Screen) {
+        match page {
+            ChordPage::Routing => {
+                self.routing.open();
+                self.screen = Screen::Routing;
+            }
+            ChordPage::Global => self.open_global(),
+            ChordPage::Shared => {
+                let origin = if from == Screen::Global {
+                    Origin::Global
+                } else {
+                    Origin::App
+                };
+                self.shared.open_from(origin);
+                self.screen = Screen::Shared;
+            }
+            ChordPage::Screensaver => self.screen = Screen::Screensaver(Screensaver::new()),
+            ChordPage::Patches => {
+                self.patches.open();
+                self.opened_from = from;
+                self.screen = Screen::Patches;
+                // The patch page acts on the right switch's tap: the release
+                // of the click that opened it is not one.
+                self.buttons.swallow();
+            }
         }
     }
 
@@ -1152,6 +1213,8 @@ where
         } else if held.held(Button::LeftEncoder) {
             self.wizard.open(self.settings, self.settings);
             Screen::Calibration
+        } else if self.stored_formats().any_older() {
+            Screen::Notice
         } else {
             Screen::App
         }
@@ -1418,6 +1481,19 @@ where
         &self.global
     }
 
+    /// Whether the page `VERSION` owns the screen
+    /// (journal/D-076).
+    #[must_use]
+    pub const fn version_is_open(&self) -> bool {
+        matches!(self.screen, Screen::Version)
+    }
+
+    /// Whether the notice of an older format is shown, after the splash.
+    #[must_use]
+    pub const fn notice_is_open(&self) -> bool {
+        matches!(self.screen, Screen::Notice)
+    }
+
     /// Whether the global settings page owns the screen (journal/D-054).
     #[must_use]
     pub const fn global_is_open(&self) -> bool {
@@ -1496,6 +1572,9 @@ where
     /// whatever is on screen, for [`crate::toast::DURATION_MICROS`]: the
     /// backend saved, so only it can tell.
     pub const fn report_save(&mut self, outcome: SaveOutcome) {
+        if matches!(outcome, SaveOutcome::Stored | SaveOutcome::WithDocument) {
+            self.stored_settings = Some(crate::settings::FORMAT);
+        }
         self.toast = Some(Toast::new(Notice::Settings(outcome)));
         if core::mem::replace(&mut self.host_save, false) {
             self.host_outcome = Some(Stored::Settings(outcome));

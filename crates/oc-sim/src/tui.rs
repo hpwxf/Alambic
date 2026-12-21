@@ -106,7 +106,11 @@ fn help_lines(layout: KeyLayout) -> Vec<String> {
         ),
         (
             "m".to_owned(),
-            "up+down together: open / close the app menu".to_owned(),
+            "up+down together: open the app menu".to_owned(),
+        ),
+        (
+            "u".to_owned(),
+            "both encoders together: the page SETUP names".to_owned(),
         ),
         (
             "Shift+up/down".to_owned(),
@@ -322,6 +326,8 @@ impl Tui {
             KeyCode::Up => self.press(Button::Up),
             KeyCode::Down => self.press(Button::Down),
             KeyCode::Char('m') => self.chord(),
+            // Both encoder switches in one keystroke, for the same reason.
+            KeyCode::Char('u') => self.encoder_chord(),
 
             // Row 1 (top letter row), six keys in a row, skipping quit (`q`)
             // and `p` (left free): press-turn-turn for the left encoder,
@@ -455,6 +461,12 @@ impl Tui {
     fn chord(&mut self) {
         self.simulator.chord();
         "up+down: app menu".clone_into(&mut self.status);
+    }
+
+    /// Presses both encoder switches in the same tick: their chord.
+    fn encoder_chord(&mut self) {
+        self.simulator.encoder_chord();
+        "both encoders: the page SETUP names".clone_into(&mut self.status);
     }
 
     /// Toggles a button between held down and released.
@@ -845,7 +857,7 @@ mod tests {
     }
 
     #[test]
-    fn m_opens_and_closes_the_app_menu() {
+    fn m_opens_the_app_menu_and_does_not_close_it() {
         let mut tui = Tui::new();
         tui.simulator.skip_splash();
         tui.simulator.select_app(AppId::Diagnostic);
@@ -857,7 +869,23 @@ mod tests {
         );
 
         press_and_settle(&mut tui, 'm');
-        assert!(!tui.simulator.menu_is_open(), "the chord toggles the menu");
+        assert!(
+            tui.simulator.menu_is_open(),
+            "the left switch alone closes a page (journal/D-075)"
+        );
+    }
+
+    #[test]
+    fn u_opens_the_page_the_encoders_chord_is_set_to() {
+        let mut tui = Tui::new();
+        tui.simulator.skip_splash();
+        tui.simulator.select_app(AppId::Diagnostic);
+
+        press_and_settle(&mut tui, 'u');
+        assert!(
+            tui.simulator.global_is_open(),
+            "u forms the chord in one keystroke, GLOBAL by default"
+        );
     }
 
     #[test]

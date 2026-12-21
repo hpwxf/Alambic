@@ -11,6 +11,7 @@ usage: `README.md`.
 # Firmware variants and flashing (journal/D-016, D-033)
 cargo xtask build|hex --features ssd1306      # OLED override (default SH1106); ssd1309 also available
 cargo xtask flash --features oled-spi-8mhz    # OLED at 8 MHz, DAC at 22 MHz (TESTING.md 9.3d)
+cargo xtask flash --no-default-features      # reads the current formats alone, not v0.8.0's (journal/D-077)
 cargo xtask flash --features settings-stress  # test firmware: 300 settings saves at power-up (TESTING.md 9.5c), never for a module in use
 cargo xtask flash --dry-run                   # validate only, upload nothing
 cargo xtask flash                             # validate, show SHA-256 digest, confirm, upload
@@ -45,7 +46,7 @@ cargo probe save web/sim/demos/<id>.toml       # a demo of the simulator's page:
 cargo xtask deps                              # licences, sources, path dependencies, deny.toml's exceptions dated
 cargo xtask deps --dates                      # the exceptions' revisit dates against today
 cargo xtask adr check                         # the journal's numbers and a line's provisional identifiers
-cargo xtask adr land                          # numbers a line's provisional identifiers, once rebased on master
+cargo xtask adr land                          # numbers a line's provisional identifiers, once rebased on master; drops a new entry's own revisions
 cargo install --locked cargo-deny@0.20.2      # once: the version advisories.yml pins
 cargo deny check advisories                   # RustSec advisories, fetched from the network
 

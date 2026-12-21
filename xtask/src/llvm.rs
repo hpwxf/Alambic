@@ -68,6 +68,9 @@ pub(crate) fn report_size(elf: &Path) -> Result<()> {
     ));
     report
         .items
+        .push(symbol_check::check_debug_formatting(&symbols));
+    report
+        .items
         .push(panic_check::check_panic_formatting(&symbols));
     report.items.push(host_paths(elf)?);
     let map = dtcm_map::dtcm_map(&sections, &dtcm_map::parse_nm_data(&nm));

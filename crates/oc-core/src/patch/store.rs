@@ -29,8 +29,8 @@ use sequential_storage::cache::{Cache, Uncached};
 use sequential_storage::map::{MapConfig, MapStorage};
 
 use super::{
-    FORMAT, Overflow, PATCH_SLOTS, PatchDirectory, PatchName, PatchOutcome, PatchRequest,
-    PatchSlot, SlotContent, name_of, rename_in,
+    Overflow, PATCH_SLOTS, PatchDirectory, PatchName, PatchOutcome, PatchRequest, PatchSlot,
+    SlotContent, name_of, reads, rename_in,
 };
 use crate::engine::Engine;
 use crate::platform::{AnalogIn, AnalogOut, Clock, Controls, DigitalIn, Display};
@@ -128,7 +128,7 @@ impl<F: NorFlash, B: DerefMut<Target = PatchBuffers>> PatchStore<F, B> {
     pub fn directory(&mut self) -> Result<PatchDirectory, StoreError> {
         let mut directory = PatchDirectory::EMPTY;
         for slot in PatchSlot::ALL {
-            directory.set(slot, SlotContent::of(self.load(slot)?));
+            directory.read(slot, self.load(slot)?);
         }
         Ok(directory)
     }
@@ -159,11 +159,51 @@ impl<F: NorFlash, B: DerefMut<Target = PatchBuffers>> PatchStore<F, B> {
     ///
     /// When the flash fails or holds what the store cannot make sense of.
     pub fn load(&mut self, slot: PatchSlot) -> Result<Option<&[u8]>, StoreError> {
-        let fetched = embassy_futures::block_on(
-            self.map
-                .fetch_item::<&[u8]>(&mut self.buffers.buffer, &slot.key()),
-        )?;
-        Ok(fetched.filter(|bytes| !bytes.is_empty()))
+        fetch(&mut self.map, &mut self.buffers.buffer, slot)
+    }
+
+    /// The patch in `slot` in this firmware's format, `None` for an empty
+    /// slot or one that does not convert: a record of a release before that
+    /// this build reads is converted in the record buffer first
+    /// ([`crate::formats::convert_patch`]; journal/D-077).
+    ///
+    /// # Errors
+    ///
+    /// When the flash fails or holds what the store cannot make sense of.
+    pub fn load_current(&mut self, slot: PatchSlot) -> Result<Option<&[u8]>, StoreError> {
+        let PatchBuffers { record, buffer } = &mut *self.buffers;
+        let Some(bytes) = fetch(&mut self.map, buffer, slot)? else {
+            return Ok(None);
+        };
+        if !is_before(bytes) {
+            return Ok(Some(bytes));
+        }
+        Ok(converted(bytes, record).and_then(|len| record.get(..len)))
+    }
+
+    /// Stores the patch in `slot`, of a release before, again in this
+    /// firmware's format, converted ([`crate::formats::convert_patch`]):
+    /// `false` for an empty slot, one of this format or of a format this
+    /// build does not read, or one that does not convert into a record that
+    /// loads; nothing is written then.
+    ///
+    /// # Errors
+    ///
+    /// What the flash reported.
+    pub fn migrate(&mut self, slot: PatchSlot) -> Result<bool, StoreError> {
+        let PatchBuffers { record, buffer } = &mut *self.buffers;
+        let Some(len) =
+            fetch(&mut self.map, buffer, slot)?.and_then(|bytes| converted(bytes, record))
+        else {
+            return Ok(false);
+        };
+        let bytes: &[u8] = record.get(..len).ok_or(StoreError::Full)?;
+        // The record it replaces is lost: never for one that would not load.
+        if !crate::apps::snapshot::reads_whole(bytes) {
+            return Ok(false);
+        }
+        embassy_futures::block_on(self.map.store_item(buffer, &slot.key(), &bytes))?;
+        Ok(true)
     }
 
     /// Empties `slot`.
@@ -191,8 +231,7 @@ impl<F: NorFlash, B: DerefMut<Target = PatchBuffers>> PatchStore<F, B> {
         // The patch read is borrowed from the map's buffer, behind its
         // key: copied whole into the record, which the save then writes.
         let PatchBuffers { record, buffer } = &mut *self.buffers;
-        let fetched = embassy_futures::block_on(self.map.fetch_item::<&[u8]>(buffer, &slot.key()))?;
-        let Some(bytes) = fetched.filter(|bytes| !bytes.is_empty()) else {
+        let Some(bytes) = fetch(&mut self.map, buffer, slot)? else {
             return Ok(false);
         };
         let len = bytes.len();
@@ -213,13 +252,16 @@ impl<F: NorFlash, B: DerefMut<Target = PatchBuffers>> PatchStore<F, B> {
     ///
     /// When the flash fails or holds what the store cannot make sense of.
     pub fn last(&mut self) -> Result<Option<PatchSlot>, StoreError> {
+        // As bytes, which the map reads for every key already: `[1, slot]`,
+        // `[0]` for none, as a typed `Option<u8>` was written.
         let fetched = embassy_futures::block_on(
             self.map
-                .fetch_item::<Option<u8>>(&mut self.buffers.buffer, &LAST_KEY),
+                .fetch_item::<&[u8]>(&mut self.buffers.buffer, &LAST_KEY),
         )?;
-        Ok(fetched
-            .flatten()
-            .and_then(|index| PatchSlot::new(index.into())))
+        Ok(match fetched {
+            Some(&[tag, index, ..]) if tag != 0 => PatchSlot::new(index.into()),
+            _ => None,
+        })
     }
 
     /// Remembers `slot` as the one to load when the module starts, or none.
@@ -228,7 +270,14 @@ impl<F: NorFlash, B: DerefMut<Target = PatchBuffers>> PatchStore<F, B> {
     ///
     /// What the flash reported.
     pub fn set_last(&mut self, slot: Option<PatchSlot>) -> Result<(), StoreError> {
-        let value = slot.map(PatchSlot::key);
+        let some;
+        let value: &[u8] = match slot {
+            Some(slot) => {
+                some = [1, slot.key()];
+                &some
+            }
+            None => &[0],
+        };
         embassy_futures::block_on(self.map.store_item(
             &mut self.buffers.buffer,
             &LAST_KEY,
@@ -269,10 +318,10 @@ impl<F: NorFlash, B: DerefMut<Target = PatchBuffers>> PatchStore<F, B> {
     }
 
     /// Replaces every patch by those [`Self::export`] wrote: `false`, and
-    /// the store then empty, for bytes it did not write. A patch of this
-    /// firmware's [`FORMAT`] must have a name that reads too, or the bank is
-    /// not one it wrote; a patch of another format is kept as it is, for the
-    /// firmware that wrote it, and listed as unreadable.
+    /// the store then empty, for bytes it did not write. A patch of a
+    /// format this firmware [`reads`] must have a name that reads too, or the
+    /// bank is not one it wrote; a patch of another format is kept as it is,
+    /// for the firmware that wrote it, and listed as unreadable.
     ///
     /// # Errors
     ///
@@ -291,7 +340,7 @@ impl<F: NorFlash, B: DerefMut<Target = PatchBuffers>> PatchStore<F, B> {
                 return self.clear_after_import();
             }
             let (patch, after) = after.split_at(len);
-            if patch.first() == Some(&FORMAT) && name_of(patch).is_none() {
+            if patch.first().is_some_and(|&format| reads(format)) && name_of(patch).is_none() {
                 return self.clear_after_import();
             }
             if !patch.is_empty() {
@@ -388,9 +437,10 @@ where
             }
             Err(_) => PatchOutcome::Failed,
         },
+        PatchRequest::Migrate(slot) => migrate(store, slot, &mut directory),
         PatchRequest::Rename(slot, name) => match store.rename(slot, &name) {
             Ok(true) => {
-                directory.set(slot, SlotContent::Patch(name));
+                directory.rename(slot, name);
                 PatchOutcome::Renamed
             }
             Ok(false) => PatchOutcome::Unreadable,
@@ -399,6 +449,60 @@ where
     };
     engine.set_patch_directory(directory);
     outcome
+}
+
+/// Stores the patch in `slot`, of a release before, again in this
+/// firmware's format; nothing playing changes. [`PatchOutcome::Saved`] once
+/// done, [`PatchOutcome::Unreadable`] for a slot with nothing this build can
+/// migrate (journal/D-060, D-077).
+fn migrate<F, B>(
+    store: &mut PatchStore<F, B>,
+    slot: PatchSlot,
+    directory: &mut PatchDirectory,
+) -> PatchOutcome
+where
+    F: NorFlash,
+    B: DerefMut<Target = PatchBuffers>,
+{
+    let Some(name) = directory.name(slot) else {
+        return PatchOutcome::Unreadable;
+    };
+    match store.migrate(slot) {
+        Ok(true) => {
+            directory.set(slot, SlotContent::Patch(name));
+            PatchOutcome::Saved
+        }
+        Ok(false) => PatchOutcome::Unreadable,
+        Err(_) => PatchOutcome::Failed,
+    }
+}
+
+/// The bytes of the patch in `slot`, read into `buffer`; `None` for an empty
+/// slot. The one read of a slot, whatever is done with it then.
+fn fetch<'b, F: NorFlash>(
+    map: &mut MapStorage<u8, F, NoCache>,
+    buffer: &'b mut [u8],
+    slot: PatchSlot,
+) -> Result<Option<&'b [u8]>, StoreError> {
+    let fetched = embassy_futures::block_on(map.fetch_item::<&[u8]>(buffer, &slot.key()))?;
+    Ok(fetched.filter(|bytes| !bytes.is_empty()))
+}
+
+/// `bytes` converted into `record` when they are a record of a release
+/// before that this build reads: its length; `None` for any other, or one
+/// that does not convert. What loading and migrating share.
+fn converted(bytes: &[u8], record: &mut [u8]) -> Option<usize> {
+    is_before(bytes)
+        .then(|| crate::formats::convert_patch(bytes, record).ok())
+        .flatten()
+}
+
+/// Whether `bytes` are a record of a format before this firmware's that it
+/// reads, converted before anything restores it.
+fn is_before(bytes: &[u8]) -> bool {
+    bytes
+        .first()
+        .is_some_and(|&format| crate::formats::reads_patch(format))
 }
 
 /// What [`start`] found.
@@ -458,7 +562,7 @@ where
     F: NorFlash,
     B: DerefMut<Target = PatchBuffers>,
 {
-    match store.load(slot) {
+    match store.load_current(slot) {
         Ok(Some(bytes)) => match engine.restore_patch(bytes) {
             Ok(restored) if restored.skipped == 0 => PatchOutcome::Loaded,
             Ok(_) => PatchOutcome::Partial,
@@ -466,5 +570,42 @@ where
         },
         Ok(None) => PatchOutcome::Unreadable,
         Err(_) => PatchOutcome::Failed,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+    use std::boxed::Box;
+
+    use super::{LAST_KEY, PatchBuffers, PatchSlot, PatchStore};
+    use crate::testing::PatchMemoryFlash;
+
+    /// The last slot reads as the firmware before wrote it, a typed
+    /// `Option<u8>` (`[1, slot]`, `[0]` for none), and is written the same:
+    /// a module keeps it across the update.
+    #[test]
+    fn the_last_slot_keeps_the_bytes_the_firmware_before_wrote() {
+        let mut store = PatchStore::new(PatchMemoryFlash::erased(), Box::<PatchBuffers>::default());
+        let slot = PatchSlot::ALL[2];
+        for written in [Some(slot.key()), None] {
+            embassy_futures::block_on(store.map.store_item(
+                &mut store.buffers.buffer,
+                &LAST_KEY,
+                &written,
+            ))
+            .unwrap();
+            assert_eq!(store.last().unwrap().map(PatchSlot::key), written);
+        }
+        for slot in [Some(slot), None] {
+            store.set_last(slot).unwrap();
+            let read = embassy_futures::block_on(
+                store
+                    .map
+                    .fetch_item::<Option<u8>>(&mut store.buffers.buffer, &LAST_KEY),
+            )
+            .unwrap();
+            assert_eq!(read, Some(slot.map(PatchSlot::key)));
+        }
     }
 }

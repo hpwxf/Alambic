@@ -85,14 +85,19 @@ gesture of their own: `RATCHET` fires a burst, `CONTOUR` holds its gate,
 | Gesture | What it does |
 |---|---|
 | `up` or `down`, short | shows the slot to the left or right, empty ones included, round from the last to the first (on the routing page too) |
-| `up` + `down` held together | opens or closes the **app menu** |
-| `up`, long (one second) | opens or closes the shown app's **routing page** |
-| `down`, long | opens or closes the **global page** |
+| `up` + `down` held together | on an app's screen, opens the **app menu** |
+| both encoders held together | on an app's screen, opens the page `SETUP`'s `ENC CHORD` names: the routing page, the global page (by default), the shared sources, the screensaver or the patches; the left click comes back to the app |
+| `up`, long (one second) | on an app's screen, opens its **routing page** |
+| `down`, long | on an app's screen, opens the **global page** |
+| left encoder's click | closes any page, back to where it was opened from: the one way out (journal/D-075) |
 | right encoder, long | in the step editor of `MELODY`, `NOTES` or `WEAVE`, draws the step anew; on an app's other screens, nothing |
 
-On an app's screen the right click acts on its release, so that a long press
-never also opens a submenu; in `DIAGNOSTIC`, which counts the presses, it acts
-at once, however long. On a page it does too. The left encoder goes round a list on one screen,
+On an app's screen both clicks act on their release, so that a long press
+never also opens a submenu, and the first switch of the encoders' chord does
+nothing; `CONTOUR`'s gate by hand follows the left switch held, so press the
+right one first there. On a page a click acts at once, however long, but for the right one on the
+patches, which waits for its release too. Held together on a page, the two
+encoders act as that page's left click alone. The left encoder goes round a list on one screen,
 scrolling or not, and stops at the first and the last line of an app's
 settings shown a page at a time (journal/D-069).
 
@@ -100,7 +105,8 @@ Apps do not use `up` and `down` themselves. Both fire on **release**, and not
 at all when the chord formed while they were down: otherwise the first of
 the two presses would act before the chord could be seen. In the simulator
 the chord is `m`; in VCV Rack, right-click the module and choose
-*Open/close app menu*.
+*Open app menu*. The encoders' chord is `u` in the simulator (holding
+`a` and `y` in the browser), *Open the page SETUP names* in Rack.
 
 A column of marks left of the title, as wide as a scroll bar, shows the
 slots on an app's screen, its routing page and the app menu: a dot for each
@@ -124,7 +130,9 @@ does.
 * The left encoder picks the category, the right one the app; `up` and
   `down` step to the previous or next app across the categories.
 * A right click puts the highlighted app in the shown slot, started afresh;
-  a left click, or the chord again, closes the menu and changes nothing.
+  a left click closes the menu and changes nothing, as it closes every page:
+  the chord, a long `up` or `down` open their page from an app's screen and
+  close none (journal/D-075).
 * A new app takes the outputs no other app uses, in order (`RATCHET` beside
   `SUPERSAW` gets D); `CATALYST` takes two at most, for the first of its
   lanes. `-` frees the slot's outputs, which go to 0 V.
@@ -157,8 +165,7 @@ GATE      <- BRST          ACIDITY's GATE reads RATCHET's BRST
 * `UNPLUG` replaces the app and unplugs what the others read of it: their
   inputs go to `OFF`, their settings' inputs to none, as the submenu's none
   (the operations kept for a jack picked again).
-* `CANCEL`, picked when the page opens, the left click or the chord changes
-  nothing.
+* `CANCEL`, picked when the page opens, or the left click changes nothing.
 * What the replaced app read itself goes with it whichever the choice: the
   new one starts with its own inputs. When nothing reads the app, `KEEP` and
   `UNPLUG` do the same, and the hint says `ITS INPUTS GO WITH IT`.
@@ -205,7 +212,8 @@ click goes back to the app:
 * `PATCH RESET`: empties the patch playing;
 * `SETUP`: the [system settings](#system-settings);
 * `CALIBRATE`: the [calibration wizard](#calibration-wizard);
-* `SCREENSAVER`: the [screensaver](#screensaver).
+* `SCREENSAVER`: the [screensaver](#screensaver);
+* `VERSION`: [what runs and what is stored](#version).
 
 ### The module's clock
 
@@ -301,6 +309,63 @@ the glass, in a loop of 24 seconds, until a button is pressed or an encoder
 turned. The apps play on behind it, their inputs and outputs live. The press
 or the turn that stops it does nothing else: the app's screen comes back as
 it was. No pixel stays lit over the loop, which spares the OLED.
+
+### Version
+
+`VERSION` on the global page (journal/D-076) shows, in a frame
+titled with the firmware's name, `O&C Alambic`, and its version, `v` then
+`x.y.z`:
+
+* `COMMIT`: the commit it was built from, `-dirty` if the tree differed;
+* `USB PROTOCOL`: the version the probe must speak (`-` in the simulators
+  and VCV Rack, which have none);
+* a table of the formats, `SETTINGS` and `PATCHES`: under `SAVED` the one
+  stored, for the patches the oldest among the slots, `-` for nothing
+  stored; under `LATEST` this firmware's.
+
+A format older than this firmware's is shown in inverse video, and the
+bottom line says what to do, the settings first:
+
+* `PRESS RIGHT ENC TO MIGRATE`: settings this firmware reads, the right
+  click saving them again in its format;
+* `TOO OLD: SAVE IN SETUP`: settings in a format it no longer reads
+  ([below](#formats-by-version)); the module runs on the defaults until
+  calibrated and saved again;
+* `MIGRATE IN PATCH SAVE/LOAD`: a patch it reads, which `MIGRATE` writes
+  again ([below](#patches));
+* `TOO OLD: SEE PATCH SAVE/LOAD`: a patch it no longer reads, shown `????`.
+
+The left click goes back. `SETUP`'s title reads `SETUP` alone.
+
+After the splash, while anything stored is older, a notice shows the same
+table: its
+right click opens `VERSION`, its left one (`LATER`) goes on to the app. It
+comes back at each start until nothing is older: for a patch, until its
+slot is saved over, deleted or migrated (`PATCHES`, [below](#patches)).
+VCV Rack writes its document in this firmware's format whenever it saves
+its patch: migrating matters on the module and in the simulators.
+
+### Formats by version
+
+The firmware reads the settings and patches its own release writes, and by
+default those of the release before (journal/D-077); what it
+reads, it converts to its own format when loading, and migrates when asked
+([above](#version)). The formats of each release before are a Cargo feature,
+`formats-X.Y`; they add up: build with more to read further back (`cargo
+xtask flash --features formats-0.y`), or with `--no-default-features` to read
+the current formats alone. VCV Rack and the simulators read every release's
+formats. The formats of v0.7.0 and before have no feature: no build reads
+them.
+
+| Firmware | Settings written | Patches written | USB protocol | Reads by default |
+|----------|------------------|-----------------|--------------|------------------|
+| v0.7.0   | 1                | none            | 10           | settings 1 |
+| v0.8.0   | 5                | 1               | 14           | settings 5; patches 1 |
+| next     | 6                | 3               | 23           | settings 6, 5; patches 3, 2, 1 (`formats-0.8`) |
+
+A format older than every one read is shown too old on `VERSION`: its
+settings are not loaded, the defaults in use; its patches stay in their
+slots as `????`, and the firmware that wrote them still loads them.
 
 ### An app's CV inputs
 
@@ -623,7 +688,9 @@ free one elsewhere first. `cargo probe assign` is refused the same way
 `SETUP`, on the global settings page (a long press of `down`), opens the
 system settings: the screen contrast, a 180° rotation for a module mounted
 upside down, a horizontal picture shift, the direction of each encoder, the
-right encoder's acceleration and the trigger delay. `CALIBRATE`, the line
+right encoder's acceleration, the page both encoders held together open
+(`ENC CHORD`: `ROUTING`, `GLOBAL`, `CLOCK&PARAMS`, `SCREENSAVER` or `PATCHES`,
+`GLOBAL` by default) and the trigger delay. `CALIBRATE`, the line
 under it, opens the calibration wizard (below). `ENC ACCEL`, `OFF` or 1
 to 4 (2 by default, journal/D-059), enlarges the right encoder's steps when
 it turns fast, on numeric settings with at least 32 values only, and more
@@ -643,7 +710,7 @@ the left encoder move between lines, the right encoder changes the
 highlighted value, and pressing it runs `SAVE`.
 Changes show at once; `SAVE` keeps and stores them (the screen confirms with
 `SETTINGS SAVED`, or `SAVE FAILED!`); pressing the left
-encoder on any line, or `up` + `down`, leaves and puts back what was in force,
+encoder on any line leaves and puts back what was in force,
 without asking. The apps play on behind the screen, so a changed
 `TRIG DELAY` is heard at once; `SAVE` may cut the sound for a few
 milliseconds while it writes the flash. The screen always reads the encoders as
@@ -668,16 +735,18 @@ under a name. `PATCH SAVE/LOAD`, on the global settings page, lists
 them: `1 NAME`, `2 ----` for an empty slot, or `3 ????` for a patch this
 firmware cannot read (one of another format, or damaged; see below).
 The left encoder picks a slot, round the list, and its click goes back to the
-global page; the right encoder picks what to do with it, shown at the right
-of the line, `LOAD` first on a slot holding a patch, and its click does it (a
-`????` slot offers `SAVE` and `DEL` alone):
+global page, or to the app when both encoders held together opened the page;
+the right encoder picks what to do with it, shown at the right of the line,
+`LOAD` first on a slot holding a patch, and its click does it, at its release
+(a `????` slot offers `SAVE` and `DELETE` alone):
 
 | Action   | What it does |
 |----------|--------------|
 | `LOAD`   | puts the slot's patch in the place of the one playing, and goes back to the app |
 | `SAVE`   | writes the patch playing into the slot, as `PATCH n` on an empty or a `????` slot, keeping the name of a patch it replaces; over either it asks `SURE?` first, and a second click writes |
-| `DEL`    | empties the slot, after `SURE?` |
+| `DELETE` | empties the slot, after `SURE?` |
 | `RENAME` | opens the name editor |
+| `MIGRATE` | on a patch of an older format this firmware reads: writes it back in the current one, after `SURE?` ([below](#patches)) |
 
 Turning either encoder after a `SURE?` thinks better of it. In the name
 editor the left encoder walks the letters, the place after the last, then
@@ -703,8 +772,14 @@ passed over, the output left at `OFF`, and the message says `IN PART`. The calib
 settings are never part of a patch. A save or a load rests the outputs for a few milliseconds while the flash is written.
 
 An update that changes the format of the patches, as the one after version
-0.8.0 does, shows those saved before as `????`. They stay in their slots: the
-firmware that wrote them still loads them. To bring one over:
+0.8.0 does, still reads those of the release before
+([Formats by version](#formats-by-version)): it lists them by name, `LOAD`
+converts one then loads it, and `MIGRATE`, the first action on such a slot,
+asks `SURE?` then writes it back in the current format, the patch playing
+left as it is. The names changed since are passed over, as below.
+
+A patch of a format the firmware no longer reads shows as `????`. It stays
+in its slot: the firmware that wrote it still loads it. To bring one over:
 
 1. before the update, load it on the module and save it to a file with the
    `cargo probe save` of that version;
@@ -727,11 +802,10 @@ firmware that wrote them still loads them. To bring one over:
    reads the files of every format and lists what it passed over. From
    `RHYTHM`, that is its beats and its `SKEW`: `WEAVE` draws beats of its own.
 
-VCV Rack and the simulators keep the patches of 0.8.0 in the same way, shown
-as `????`, and start empty if the last one is among them; that version has no
-command to turn them into files. For a patches image of a simulator, the
-`cargo xtask patches export` of commit `8e5a2c2` is the last that reads them;
-this one says `left out (unreadable)`.
+VCV Rack and the simulators read the patches of 0.8.0 in the same way:
+listed by name, loaded converted, and written again by `MIGRATE`; `cargo
+xtask patches export` converts them too. Only a format no build reads stays
+`????` there.
 
 The module keeps its patches in the eleven 4 KiB sectors above its settings
 (`0x601F_4000`), the simulator in a file (`--patches`), VCV Rack in its
@@ -751,8 +825,7 @@ encoder switch at power-up. The steps are those of the Phazerville firmware, so 
 `up`/`down` go to the previous/next step, the right encoder adjusts or
 chooses, pressing it toggles coarse steps on a DAC point or captures on an ADC
 step. Pressing the left encoder abandons the wizard; once something was
-measured it asks first, `PUSH L AGAIN TO LEAVE`. `up` + `down` abandons it at
-once.
+measured it asks first, `PUSH L AGAIN TO LEAVE`.
 
 1. **Start fresh?** `YES` starts from the factory calibration.
 2. **DAC A to D**, two points each: every output is driven to −3 V, then to
@@ -883,7 +956,8 @@ one:
 | `x` `c` `v`    | pulse triggers 2 to 4                             |
 | `X` `C` `V`    | hold triggers 2 to 4 high or low                  |
 | `↑` / `↓`      | the module's up / down: the slot on the left / right (on release) |
-| `m`            | press up and down together: open or close the app menu |
+| `m`            | press up and down together: open the app menu      |
+| `u`            | press both encoders together: the page `SETUP`'s `ENC CHORD` names |
 | `Shift+↑` / `Shift+↓` | hold up / down, again to release: held a second, a long press (see below) |
 | `a`            | press the left encoder                            |
 | `e`            | turn the left encoder clockwise (`Shift` for ten detents) |
@@ -905,8 +979,8 @@ one-keystroke way to do it; to hold them by hand instead, press `Shift+↑` then
 `Shift+↓` (in either order), and `Shift+↑`/`Shift+↓` again to release them.
 A long press is formed the same way, as a terminal sends no key release and
 holding a key down would only repeat it: `Shift+↑`, a second of real time,
-then `Shift+↑` again opens the shown app's routing page, and closes it. In
-the app menu, `m` closes it; the routing page has no meaning there. The encoders' presses and turns do
+then `Shift+↑` again opens the shown app's routing page; the left encoder's
+click closes it, as every page. The encoders' presses and turns do
 what each app gives them; the panel's gestures are under *Apps and the app
 menu*.
 
@@ -1276,9 +1350,10 @@ a Rack SDK path.
 **Opening the app menu in Rack.** The module's buttons are Rack's momentary
 push buttons, and a mouse has one pointer, so the hardware's up + down chord
 cannot be played on the panel. Right-click the module and choose
-**Open/close app menu** instead; it holds both buttons down for ten engine
+**Open app menu** instead; it holds both buttons down for ten engine
 ticks, which is the same gesture the engine sees from two thumbs. Everything
 after that — moving the highlight, launching — works from the panel as usual.
+**Open the page SETUP names** does the same for both encoder switches.
 
 The plugin builds and links against a real Rack SDK (2.6.x) and loads in
 Rack, but it has not been checked systematically there, nor its audio

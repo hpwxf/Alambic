@@ -20,15 +20,12 @@ use super::{Assign, AssignLine, Source};
 use crate::apps::InputSnapshot;
 use crate::fmt::{TextBuf, write_volts};
 use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT, WIDTH_I32};
-use crate::gfx::controls::scroll_window;
+use crate::gfx::controls::{self, scroll_window};
 use crate::gfx::{self, Ink, Point};
 use crate::platform::{Button, MilliVolts};
 use crate::text::fonts::{FONT_4X6, FONT_5X8, FONT_9X15};
 use crate::text::{self, Alignment, TextStyle};
 use crate::walk::Walk;
-
-/// The top edge of the page's frame, through the middle of its title.
-const FRAME_TOP: i32 = 3;
 
 /// Top of the first line, under the title.
 const LINES_TOP: i32 = 8;
@@ -320,7 +317,7 @@ impl AssignEditor {
         port_name: Option<&str>,
         param: &Param,
     ) {
-        render_frame(frame, param.name, param.now.as_str());
+        controls::titled_frame(frame, param.name, param.now.as_str());
         let source = input_text(assign, port_name);
         let line = |row: i32, name, value, picked, goes_on| Line {
             at: Point::new(LEFT, LINES_TOP + row * LINE_PITCH),
@@ -558,18 +555,4 @@ pub(crate) fn render_full(frame: &mut FrameBuffer) {
         Point::new(right, top),
         TextStyle::dark(&FONT_5X8).aligned(Alignment::Right),
     );
-}
-
-/// Clears the screen and draws the page's frame, `label` and `now` each in a
-/// gap of its top edge, a pixel clear either side.
-fn render_frame(frame: &mut FrameBuffer, label: &str, now: &str) {
-    gfx::fill_rect(frame, 0, 0, WIDTH_I32, HEIGHT_I32, Ink::Dark);
-    let height = HEIGHT_I32 - FRAME_TOP;
-    gfx::rect(frame, 0, FRAME_TOP, WIDTH_I32, height, Ink::Lit);
-    let right = WIDTH_I32 - 6;
-    for (text, left) in [(label, 6), (now, right - FONT_5X8.width_of(now))] {
-        let width = FONT_5X8.width_of(text) + 4;
-        gfx::fill_rect(frame, left - 2, 0, width, ROW_HEIGHT - 1, Ink::Dark);
-        text::draw(frame, text, Point::new(left, 0), TextStyle::lit(&FONT_5X8));
-    }
 }

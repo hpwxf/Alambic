@@ -793,7 +793,7 @@ impl RecorderApp {
     }
 
     fn follow_panel(&mut self, input: &InputSnapshot) {
-        if input.buttons.pressed(Button::LeftEncoder) {
+        if input.buttons.tapped(Button::LeftEncoder) {
             self.editing = !self.editing && !self.take.is_empty();
         }
         if self.editing {

@@ -27,30 +27,30 @@ use serde::{Deserialize, Serialize};
 
 /// An output port and the jack it goes to.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-struct OutputEntry {
+pub(crate) struct OutputEntry {
     port: NameKey,
     jack: Option<CvChannel>,
 }
 
 /// An input port and what it reads.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-struct InputEntry {
+pub(crate) struct InputEntry {
     port: NameKey,
     source: InputSource,
 }
 
 /// A setting and its value.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-struct ParamEntry {
+pub(crate) struct ParamEntry {
     param: NameKey,
     value: ParamValue,
 }
 
 /// A setting and the input it takes.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-struct AssignEntry {
-    param: NameKey,
-    assign: Assign,
+pub(crate) struct AssignEntry {
+    pub(crate) param: NameKey,
+    pub(crate) assign: Assign,
 }
 
 /// One slot of a patch, read and checked, its lists walked as often as the
@@ -77,6 +77,44 @@ impl<'a> SlotView<'a> {
             state: reader.take_bytes()?,
         })
     }
+}
+
+/// A patch of [`FORMAT`], read and checked whole, nothing restored yet.
+#[derive(Debug, Clone, Copy)]
+struct Views<'a> {
+    focus: usize,
+    slots: [SlotView<'a>; MAX_INSTANCES],
+    shared: SharedView<'a>,
+}
+
+impl<'a> Views<'a> {
+    /// What `bytes` hold.
+    fn read(bytes: &'a [u8]) -> Result<Self, Malformed> {
+        let mut reader = Reader::new(bytes);
+        if reader.take::<u8>()? != FORMAT {
+            return Err(Malformed);
+        }
+        let _name: PatchName = reader.take()?;
+        let focus = usize::from(reader.take::<u8>()?);
+        let first = SlotView::read(&mut reader)?;
+        let mut slots = [first; MAX_INSTANCES];
+        for slot in slots.iter_mut().skip(1) {
+            *slot = SlotView::read(&mut reader)?;
+        }
+        let shared = SharedView::read(&mut reader)?;
+        Ok(Self {
+            focus,
+            slots,
+            shared,
+        })
+    }
+}
+
+/// Whether `bytes` are a patch of [`FORMAT`] that [`AppHost::restore`]
+/// would read: what `MIGRATE` checks before it writes a record converted
+/// over the one it came from (journal/D-060).
+pub(crate) fn reads_whole(bytes: &[u8]) -> bool {
+    Views::read(bytes).is_ok()
 }
 
 /// The module's clock and cells of a patch, their records found but not read.
@@ -274,19 +312,12 @@ impl AppHost {
     /// [`Malformed`] for bytes that are not a patch of [`FORMAT`]; nothing has
     /// changed then.
     pub fn restore(&mut self, bytes: &[u8]) -> Result<Restored, Malformed> {
-        let mut reader = Reader::new(bytes);
-        if reader.take::<u8>()? != FORMAT {
-            return Err(Malformed);
-        }
-        let _name: PatchName = reader.take()?;
-        let focus = usize::from(reader.take::<u8>()?);
         // Every slot read and checked before anything changes.
-        let first = SlotView::read(&mut reader)?;
-        let mut views = [first; MAX_INSTANCES];
-        for view in views.iter_mut().skip(1) {
-            *view = SlotView::read(&mut reader)?;
-        }
-        let shared = SharedView::read(&mut reader)?;
+        let Views {
+            focus,
+            slots: views,
+            shared,
+        } = Views::read(bytes)?;
         let mut skipped = 0;
 
         for (position, view) in views.iter().enumerate() {

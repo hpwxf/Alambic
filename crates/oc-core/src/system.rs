@@ -10,7 +10,7 @@
 //! with the draft while the screen is open, so a contrast, rotation or shift
 //! change shows at once, and either keeps it (`SAVE`, which also asks the
 //! backend to store it) or goes back to what was in force on entry (the left
-//! encoder's click or the `up` + `down` chord).
+//! encoder's click).
 //!
 //! The interaction follows the reference firmware's setup screens: `up` and
 //! `down` (or the left encoder) move between lines, the right encoder adjusts
@@ -20,15 +20,15 @@
 //! setting, so that a wrong setting cannot make the very screen that fixes it
 //! unusable.
 
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_STYLE, row_highlight, scroll_window};
+use crate::gfx::controls::{LIST_LEFT, draw_title, list_rows, row_style};
 use crate::gfx::{self, Ink, Point};
 
 use crate::acceleration::MAX_ACCELERATION;
 use crate::buttons::ButtonEvents;
 use crate::fmt::TextBuf;
-use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, ROWS, WIDTH_I32};
+use crate::framebuffer::{FrameBuffer, WIDTH_I32};
 use crate::platform::Button;
-use crate::settings::{DisplaySettings, MAX_TRIGGER_DELAY_MICROS, Settings};
+use crate::settings::{ChordPage, DisplaySettings, MAX_TRIGGER_DELAY_MICROS, Settings};
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, TextStyle};
 use crate::walk::Walk;
@@ -48,13 +48,6 @@ const VALUE_COLUMN: i32 = 68;
 /// Horizontal padding of a line, so text does not touch the highlight edge.
 const TEXT_INSET: i32 = LIST_LEFT + 2;
 
-/// Room for the build label: `v`, the version, a space and the identifier
-/// (a short hash, `-dirty` included, fits with room to spare).
-const BUILD_LABEL_CAPACITY: usize = 32;
-
-/// Screen rows available for lines, below the title.
-const VISIBLE_LINES: usize = (ROWS - 1) as usize;
-
 /// One line of the settings screen, top to bottom.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Line {
@@ -71,6 +64,9 @@ pub enum Line {
     /// How much a fast turn enlarges the right encoder's steps
     /// (journal/D-059).
     Acceleration,
+    /// The page the encoders' chord opens on an applet's screen
+    /// (journal/D-075).
+    Chord,
     /// How late every applet sees its trigger inputs (journal/D-053).
     TriggerDelay,
     /// Keep the draft and store it.
@@ -79,13 +75,14 @@ pub enum Line {
 
 impl Line {
     /// Every line, in screen order.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Contrast,
         Self::Rotate,
         Self::Shift,
         Self::LeftEncoder,
         Self::RightEncoder,
         Self::Acceleration,
+        Self::Chord,
         Self::TriggerDelay,
         Self::Save,
     ];
@@ -99,6 +96,7 @@ impl Line {
             Self::LeftEncoder => "ENC LEFT",
             Self::RightEncoder => "ENC RIGHT",
             Self::Acceleration => "ENC ACCEL",
+            Self::Chord => "ENC CHORD",
             Self::TriggerDelay => "TRIG DELAY",
             Self::Save => "SAVE",
         }
@@ -141,6 +139,26 @@ const _: () = {
         assert!(
             TEXT_INSET + chars * FONT_5X8.advance() < VALUE_COLUMN,
             "a setting's label runs into its value"
+        );
+        index += 1;
+    }
+};
+
+/// Every page the chord may open is named within the value column, with a
+/// blank column to spare at the right of the screen: the last column of
+/// each glyph of [`FONT_5X8`] is blank, so a name may reach the edge.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    reason = "a name is a handful of ASCII characters, so its length fits an `i32`"
+)]
+const _: () = {
+    let mut index = 0;
+    while index < ChordPage::ALL.len() {
+        let chars = ChordPage::ALL[index].label().len() as i32;
+        assert!(
+            VALUE_COLUMN + chars * FONT_5X8.advance() <= WIDTH_I32,
+            "a page's name runs off the screen"
         );
         index += 1;
     }
@@ -312,6 +330,13 @@ impl SystemScreen {
                     .clamp(0, i32::from(MAX_ACCELERATION));
                 draft.encoder_acceleration = u8::try_from(next).unwrap_or(0);
             }
+            // A list of names the right encoder steps through: stopping,
+            // as every such list (journal/D-069).
+            Line::Chord => {
+                let pages = ChordPage::ALL.len();
+                let next = Walk::stopping(pages).moved(draft.encoder_chord.index(), detents);
+                draft.encoder_chord = ChordPage::ALL[next];
+            }
             Line::TriggerDelay => {
                 let step = self.delay_step_micros;
                 let longest = MAX_TRIGGER_DELAY_MICROS / step * step;
@@ -340,6 +365,7 @@ impl SystemScreen {
                 0 => out.write_str("OFF"),
                 strength => write!(out, "{strength}"),
             },
+            Line::Chord => out.write_str(draft.encoder_chord.label()),
             Line::TriggerDelay => {
                 let micros = self.applied_delay(draft.trigger_delay_micros);
                 write!(out, "{}.{}ms", micros / 1_000, micros % 1_000 / 100)
@@ -348,72 +374,24 @@ impl SystemScreen {
         };
     }
 
-    /// What the title shows at its right: `v<version> <build id>`, or
-    /// nothing without an identifier, so that the tests and the golden
-    /// screens, which set none, depend neither on the version nor on the
-    /// commit (journal/D-025).
-    fn build_label(build_id: &str, out: &mut TextBuf<BUILD_LABEL_CAPACITY>) {
-        use core::fmt::Write as _;
-
-        if !build_id.is_empty() {
-            let _ = write!(out, "v{} {build_id}", env!("CARGO_PKG_VERSION"));
-        }
-    }
-
-    /// First line shown, so that the highlight stays on screen.
-    fn first_visible(&self) -> usize {
-        let last_start = Line::ALL.len().saturating_sub(VISIBLE_LINES);
-        self.cursor
-            .saturating_sub(VISIBLE_LINES - 1)
-            .min(last_start)
-    }
-
     /// Draws the title and the visible lines, the highlight in inverse video;
-    /// `build_id` is the one the backend set on the engine (short commit
-    /// hash, `-dirty` if the tree differed), shown with the version at the
-    /// right of the title.
-    pub fn render(&self, frame: &mut FrameBuffer, build_id: &str) {
+    /// `SAFE MODE` at the right of the title while it holds. The version and
+    /// the commit are the page `VERSION`'s (journal/D-076).
+    pub fn render(&self, frame: &mut FrameBuffer) {
         frame.clear();
-        text::draw(frame, TITLE, Point::zero(), TITLE_STYLE);
-        // Safe mode matters more than the build, and both cannot fit.
-        let mut build = TextBuf::<BUILD_LABEL_CAPACITY>::new();
-        let right = if self.safe_mode {
-            "SAFE MODE"
-        } else {
-            Self::build_label(build_id, &mut build);
-            build.as_str()
-        };
-        text::draw(
-            frame,
-            right,
-            Point::new(WIDTH_I32 - 1, 0),
-            TextStyle::lit(&FONT_5X8).aligned(Alignment::Right),
-        );
+        draw_title(frame, TITLE);
+        if self.safe_mode {
+            text::draw(
+                frame,
+                "SAFE MODE",
+                Point::new(WIDTH_I32 - 1, 0),
+                TextStyle::lit(&FONT_5X8).aligned(Alignment::Right),
+            );
+        }
 
-        let first = self.first_visible();
-        let rows = i32::try_from(VISIBLE_LINES).unwrap_or(1);
-        scroll_window(
-            frame,
-            0,
-            ROW_HEIGHT,
-            SCROLL_WIDTH,
-            rows * ROW_HEIGHT,
-            first,
-            VISIBLE_LINES,
-            Line::ALL.len(),
-        );
-        for (slot, &line) in Line::ALL.iter().skip(first).take(VISIBLE_LINES).enumerate() {
-            let row = 1 + i32::try_from(slot).unwrap_or(0);
-            let top = row * ROW_HEIGHT;
-            let highlighted = line.index() == self.cursor;
-            if highlighted {
-                row_highlight(frame, top, ROW_HEIGHT, Ink::Lit);
-            }
-            let style = if highlighted {
-                TextStyle::dark(&FONT_5X8)
-            } else {
-                TextStyle::lit(&FONT_5X8)
-            };
+        for (top, index) in list_rows(frame, self.cursor, Line::ALL.len()) {
+            let style = row_style(frame, top, index == self.cursor);
+            let line = Line::ALL[index];
             text::draw(
                 frame,
                 line.label(),
@@ -435,16 +413,13 @@ impl SystemScreen {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        BUILD_LABEL_CAPACITY, CONTRAST_STEP, Line, MAX_COLUMN_SHIFT, SystemOutcome, SystemScreen,
-        TITLE, VISIBLE_LINES,
-    };
+    use super::{CONTRAST_STEP, Line, MAX_COLUMN_SHIFT, SystemOutcome, SystemScreen};
     use crate::buttons::{ButtonEvents, ButtonReader};
     use crate::fmt::TextBuf;
-    use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT, WIDTH_I32};
+    use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT};
+    use crate::gfx::controls::{LIST_ROWS as VISIBLE_LINES, first_in_view};
     use crate::platform::{BUTTONS, Button, ControlEvents, ENCODERS};
     use crate::settings::{DisplaySettings, Settings};
-    use crate::text::fonts::FONT_5X8;
 
     /// Button events with `button` firing on this tick (see the same helper
     /// in `menu`).
@@ -593,45 +568,13 @@ mod tests {
         assert_eq!(screen.original(), &stored);
     }
 
-    fn build_label(build_id: &str) -> TextBuf<BUILD_LABEL_CAPACITY> {
-        let mut label = TextBuf::new();
-        SystemScreen::build_label(build_id, &mut label);
-        label
-    }
-
-    #[test]
-    fn the_title_shows_the_version_and_the_build_only_with_an_identifier() {
-        assert_eq!(build_label("").as_str(), "", "tests see no version");
-        assert_eq!(
-            build_label("a1b2c3d-dirty").as_str(),
-            concat!("v", env!("CARGO_PKG_VERSION"), " a1b2c3d-dirty")
-        );
-
-        let screen = opened_at(Line::Contrast);
-        let (mut without, mut with) = (FrameBuffer::new(), FrameBuffer::new());
-        screen.render(&mut without, "");
-        screen.render(&mut with, "a1b2c3d");
-        assert!(with.lit_pixels() > without.lit_pixels());
-    }
-
-    #[test]
-    fn the_longest_build_label_fits_beside_the_title() {
-        let label = build_label("a1b2c3d-dirty");
-        assert!(!label.is_full());
-        let gap = 1;
-        assert!(
-            FONT_5X8.width_of(TITLE) + gap + FONT_5X8.width_of(label.as_str()) <= WIDTH_I32,
-            "{TITLE} and {label:?} overlap"
-        );
-    }
-
     #[test]
     fn the_scroll_bar_shows_the_visible_window() {
         // Under the title, column 0 is off the dotted track: only the thumb
         // lights it.
         let thumb = |line: Line| {
             let mut frame = FrameBuffer::new();
-            opened_at(line).render(&mut frame, "");
+            opened_at(line).render(&mut frame);
             let lit = |y: &i32| frame.pixel(0, *y);
             let first = (ROW_HEIGHT..HEIGHT_I32).find(lit).unwrap();
             let end = (first..HEIGHT_I32).find(|y| !lit(y)).unwrap_or(HEIGHT_I32);
@@ -663,13 +606,13 @@ mod tests {
     fn the_highlight_always_stays_on_screen() {
         for line in Line::ALL {
             let screen = opened_at(line);
-            let first = screen.first_visible();
+            let first = first_in_view(screen.cursor, Line::ALL.len());
             assert!(
-                (first..first + super::VISIBLE_LINES).contains(&line.index()),
+                (first..first + VISIBLE_LINES).contains(&line.index()),
                 "{line:?}"
             );
             let mut frame = FrameBuffer::new();
-            screen.render(&mut frame, "");
+            screen.render(&mut frame);
             assert!(frame.lit_pixels() > 0);
         }
     }
@@ -679,6 +622,7 @@ mod tests {
 mod warning_tests {
     use super::{Line, SystemScreen, TEXT_INSET, VALUE_COLUMN};
     use crate::framebuffer::{FrameBuffer, ROW_HEIGHT};
+    use crate::gfx::controls::first_in_view;
     use crate::settings::Settings;
 
     #[test]
@@ -688,7 +632,7 @@ mod warning_tests {
         let mut screen = SystemScreen::new();
         screen.open(Settings::DEFAULT, Line::Contrast);
         let mut frame = FrameBuffer::new();
-        screen.render(&mut frame, "");
+        screen.render(&mut frame);
         for row in 2..=7 {
             // From right of the scroll bar.
             let first = (TEXT_INSET - 2..VALUE_COLUMN)
@@ -710,16 +654,16 @@ mod warning_tests {
         // Opened past the delay's line, so that it is on screen but not
         // highlighted, and only the sign can light the end of it.
         screen.open(Settings::DEFAULT, Line::Save);
-        let shown = Line::TriggerDelay as usize - screen.first_visible();
+        let shown = Line::TriggerDelay as usize - first_in_view(screen.cursor, Line::ALL.len());
         let row = 1 + i32::try_from(shown).unwrap();
         let mut frame = FrameBuffer::new();
-        screen.render(&mut frame, "");
+        screen.render(&mut frame);
         assert!(lit_after_value(&frame, row), "0.0ms: the sign");
         let mut delayed = Settings::DEFAULT;
         delayed.trigger_delay_micros = 1_000;
         screen.open(delayed, Line::Save);
         let mut frame = FrameBuffer::new();
-        screen.render(&mut frame, "");
+        screen.render(&mut frame);
         assert!(!lit_after_value(&frame, row), "1.0ms: none");
     }
 }
