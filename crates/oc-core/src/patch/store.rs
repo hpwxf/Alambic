@@ -261,13 +261,16 @@ impl<F: NorFlash, B: DerefMut<Target = PatchBuffers>> PatchStore<F, B> {
     ///
     /// When the flash fails or holds what the store cannot make sense of.
     pub fn last(&mut self) -> Result<Option<PatchSlot>, StoreError> {
+        // As bytes, which the map reads for every key already: `[1, slot]`,
+        // `[0]` for none, as a typed `Option<u8>` was written.
         let fetched = embassy_futures::block_on(
             self.map
-                .fetch_item::<Option<u8>>(&mut self.buffers.buffer, &LAST_KEY),
+                .fetch_item::<&[u8]>(&mut self.buffers.buffer, &LAST_KEY),
         )?;
-        Ok(fetched
-            .flatten()
-            .and_then(|index| PatchSlot::new(index.into())))
+        Ok(match fetched {
+            Some(&[tag, index, ..]) if tag != 0 => PatchSlot::new(index.into()),
+            _ => None,
+        })
     }
 
     /// Remembers `slot` as the one to load when the module starts, or none.
@@ -276,7 +279,14 @@ impl<F: NorFlash, B: DerefMut<Target = PatchBuffers>> PatchStore<F, B> {
     ///
     /// What the flash reported.
     pub fn set_last(&mut self, slot: Option<PatchSlot>) -> Result<(), StoreError> {
-        let value = slot.map(PatchSlot::key);
+        let some;
+        let value: &[u8] = match slot {
+            Some(slot) => {
+                some = [1, slot.key()];
+                &some
+            }
+            None => &[0],
+        };
         embassy_futures::block_on(self.map.store_item(
             &mut self.buffers.buffer,
             &LAST_KEY,
@@ -549,5 +559,42 @@ where
         },
         Ok(None) => PatchOutcome::Unreadable,
         Err(_) => PatchOutcome::Failed,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+    use std::boxed::Box;
+
+    use super::{LAST_KEY, PatchBuffers, PatchSlot, PatchStore};
+    use crate::testing::PatchMemoryFlash;
+
+    /// The last slot reads as the firmware before wrote it, a typed
+    /// `Option<u8>` (`[1, slot]`, `[0]` for none), and is written the same:
+    /// a module keeps it across the update.
+    #[test]
+    fn the_last_slot_keeps_the_bytes_the_firmware_before_wrote() {
+        let mut store = PatchStore::new(PatchMemoryFlash::erased(), Box::<PatchBuffers>::default());
+        let slot = PatchSlot::ALL[2];
+        for written in [Some(slot.key()), None] {
+            embassy_futures::block_on(store.map.store_item(
+                &mut store.buffers.buffer,
+                &LAST_KEY,
+                &written,
+            ))
+            .unwrap();
+            assert_eq!(store.last().unwrap().map(PatchSlot::key), written);
+        }
+        for slot in [Some(slot), None] {
+            store.set_last(slot).unwrap();
+            let read = embassy_futures::block_on(
+                store
+                    .map
+                    .fetch_item::<Option<u8>>(&mut store.buffers.buffer, &LAST_KEY),
+            )
+            .unwrap();
+            assert_eq!(read, Some(slot.map(PatchSlot::key)));
+        }
     }
 }
