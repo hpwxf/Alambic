@@ -22,6 +22,14 @@
 //! itself. An address read from a literal pool, from data or through a
 //! vtable (`&dyn Debug`, a derived `Debug` holding an `f32`) is not seen;
 //! the row then says that no caller was found.
+//!
+//! `Debug` formatting is checked too: nothing on the module shows it, yet a
+//! `{:?}` in a log line of the firmware brings the type's derived `Debug`,
+//! those of its fields and `core`'s builders behind them (`PadAdapter`,
+//! `Formatter::debug_tuple`…), about 1 KiB of ITCM for a handful of log
+//! lines. The firmware logs words instead (`word()`); `Display`'s padding
+//! (`Formatter::pad`, `pad_integral`), which `write!` into a `TextBuf`
+//! needs, is not counted.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{Display, Formatter};
@@ -252,6 +260,51 @@ pub fn check_float_formatting(symbols: &[Symbol], references: &[FormatterReferen
         status: CheckStatus::Fail,
         detail: format!(
             "{} functions, {bytes} B of float formatting from `core` ({largest}); {callers}: an `f32` formatted by the firmware, in a log line or for the probe: never format one, and bound with `oc_dsp::approx::hold` where an `f32::clamp` would panic (journal/D-018, D-038, D-039)",
+            found.len(),
+        ),
+    }
+}
+
+/// What the names of the functions only `Debug` formatting brings hold: a
+/// type's `Debug` and `core`'s builders behind it.
+const DEBUG_FORMATTING: [&str; 3] = [
+    " as core::fmt::Debug>::fmt",
+    "core::fmt::builders::",
+    "core::fmt::Formatter>::debug_",
+];
+
+/// The checklist row for the functions `symbols` of the image: fails when
+/// any of them formats with `Debug`, naming the largest.
+#[must_use]
+pub fn check_debug_formatting(symbols: &[Symbol]) -> CheckItem {
+    let mut found: Vec<&Symbol> = symbols
+        .iter()
+        .filter(|symbol| {
+            DEBUG_FORMATTING
+                .iter()
+                .any(|mark| symbol.name.contains(mark))
+        })
+        .collect();
+    if found.is_empty() {
+        return CheckItem {
+            id: "debug-formatting",
+            status: CheckStatus::Pass,
+            detail: "no `Debug` formatting in the image".to_owned(),
+        };
+    }
+    found.sort_by(|a, b| b.size.cmp(&a.size).then_with(|| a.name.cmp(&b.name)));
+    let bytes: u64 = found.iter().map(|symbol| symbol.size).sum();
+    let largest = found
+        .iter()
+        .take(NAMED)
+        .map(|symbol| symbol.name.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    CheckItem {
+        id: "debug-formatting",
+        status: CheckStatus::Fail,
+        detail: format!(
+            "{} functions, {bytes} B of `Debug` formatting ({largest}): a `{{:?}}` in the firmware, a log line most likely: log a word instead (`word()`), nothing on the module shows `Debug` (journal/D-038)",
             found.len(),
         ),
     }

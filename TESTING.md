@@ -522,6 +522,8 @@ decimal bytes, addresses in hexadecimal. The checks include, among others:
   (`xtask::stack_check`);
 * `float-formatting`: no float formatting from `core` in the image, the
   function that brings it named (`xtask::symbol_check`, journal/D-038);
+* `debug-formatting`: no `Debug` formatting in the image, which a `{:?}` in
+  a log line brings, the largest functions named (`xtask::symbol_check`);
 * `panic-formatting`: the panic handler does not format its message, and
   `host-paths`: no path of the build machine (home, workspace, toolchain) in
   the loaded sections (`xtask::panic_check`, journal/D-018).

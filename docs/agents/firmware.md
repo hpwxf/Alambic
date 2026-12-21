@@ -112,6 +112,11 @@ it already, this file only points to it.
   `f32` the firmware formats itself does, in a log line or for the
   probe. Never format one; bound with `oc_dsp::approx::hold` where an
   `f32::clamp` would panic (journal/D-038).
+* `cargo xtask size` fails (`debug-formatting`) when the image holds
+  `Debug` formatting: a `{:?}` in a log line brings the type's derived
+  `Debug` and `core`'s builders, about 1 KiB of ITCM that nothing on the
+  module shows. Log a word (a `const fn word(self) -> &'static str`, as
+  `LoadOutcome` and `StoreError` have), a number by `Display`.
 * A panic blinks the SOS and its message is never formatted: nothing
   would send it. `cargo xtask size` fails (`panic-formatting`) when the
   panic handler formats `PanicInfo`, which keeps every panic's text,
