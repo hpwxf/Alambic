@@ -81,6 +81,22 @@ step-by-step **manual hardware validation checklist** — is documented with
 its exact command and what it does (and does not) prove in
 [`TESTING.md`](../TESTING.md). Start there before touching a real module.
 
+## What has been checked
+
+The cross-compilation chain, the shared core, the simulators, the Teensy
+firmware, the safe flashing tool and the VCV Rack 2 module are in place,
+with host tests throughout. On a real module (TLM Audio build), the SH1106
+OLED, the USB log and probe ports, the encoders and buttons, the CV inputs
+and outputs, the trigger inputs, the calibration wizard, the settings flash
+and the audio path have been checked (Level 9 of
+[`TESTING.md`](../TESTING.md#level-9--manual-hardware-validation)).
+
+Not checked yet: the DAC8565's simultaneous update; the inputs are read
+within about 20 mV only. The VCV Rack plugin builds against the real Rack
+SDK and loads in Rack, but its panel and controls have not been checked
+systematically there, nor its audio listened to. The Renode boot smoke test
+is not written. The full list: `TESTING.md`, *What is not tested yet*.
+
 ## Performance and the probe
 
 `cargo bench` times the tick, the applets, the conversions and the graphics

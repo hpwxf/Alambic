@@ -34,16 +34,8 @@ behaviour runs on the module, in a browser and inside VCV Rack 2.
   [releases](https://github.com/hpwxf/Alambic/releases); how to flash, and
   what to check first: [Flashing](#flashing).
 
-> Status: the cross-compilation chain, the shared core, the simulator, the
-> Teensy firmware, the safe flashing tool and the VCV Rack 2 module are in
-> place, with host tests throughout. On a real module (TLM build), the SH1106
-> OLED, the USB log and probe ports, the encoders and buttons, the CV inputs
-> and outputs, the trigger inputs, the calibration wizard, the settings flash
-> and the audio path have been checked (Level 9 of `TESTING.md`). Not checked:
-> the DAC8565's simultaneous update; the inputs read within about 20 mV only.
-> The VCV Rack plugin builds against the real Rack SDK and loads in Rack, but
-> its panel and controls have not been checked systematically there, nor its
-> audio listened to. The Renode boot smoke test is not written.
+> Status: runs on a real module (TLM Audio build), checked step by step;
+> what is and is not checked yet is in [docs/developing.md](docs/developing.md#what-has-been-checked).
 
 ## The apps
 
