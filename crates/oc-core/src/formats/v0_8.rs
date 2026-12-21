@@ -238,6 +238,64 @@ pub fn convert_patch(bytes: &[u8], out: &mut [u8]) -> Result<usize, Malformed> {
 mod tests {
     use super::Shaping;
     use crate::modulation::ops::{Op, OpKind, Ops};
+    use crate::modulation::{Assign, Source};
+    use crate::platform::CvChannel;
+
+    /// What it did to `signal` before there were operations.
+    fn shaped_before(shaping: Shaping, signal: i32) -> i32 {
+        let scaled = signal * shaping.scale_percent / 100 + shaping.shift_mv;
+        scaled.clamp(shaping.min_mv, shaping.max_mv)
+    }
+
+    #[test]
+    fn it_becomes_the_operations_that_do_the_same() {
+        for scale_percent in [-200, -35, 0, 50, 100, 200] {
+            for shift_mv in [-10_000, -150, 0, 1_200] {
+                for (min_mv, max_mv) in [(-10_000, 10_000), (-2_000, 3_000), (0, 10_000)] {
+                    let shaping = Shaping {
+                        scale_percent,
+                        shift_mv,
+                        min_mv,
+                        max_mv,
+                    };
+                    let now = Assign {
+                        ops: shaping.ops(),
+                        ..Assign::starting(Some(Source::Jack(CvChannel::One)))
+                    };
+                    assert_eq!(now.check(), Ok(now));
+                    for signal in (-10_000..=10_000).step_by(37) {
+                        assert_eq!(
+                            now.shape(signal),
+                            shaped_before(shaping, signal),
+                            "{shaping:?} on {signal}"
+                        );
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            Shaping::NONE.ops(),
+            Ops::NONE,
+            "nothing for what did nothing"
+        );
+    }
+
+    #[test]
+    fn one_no_firmware_wrote_is_refused_and_stops_nothing() {
+        for wild in [i32::MIN, i32::MAX] {
+            let shaping = Shaping {
+                scale_percent: wild,
+                shift_mv: wild,
+                min_mv: wild,
+                max_mv: wild,
+            };
+            let read = Assign {
+                ops: shaping.ops(),
+                ..Assign::starting(Some(Source::Jack(CvChannel::One)))
+            };
+            assert!(read.check().is_err(), "{shaping:?}");
+        }
+    }
 
     #[test]
     fn a_shaping_becomes_the_operations_that_change_anything() {

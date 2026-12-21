@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-050 |
-| **Date** | 2026-12-20 (last revision, [R7](#r7)) |
+| **Date** | 2026-12-21 (last revision, [R-new-core-shaping](#r-new-core-shaping)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | ADR and implementation in one commit; [R1](#r1) with D-060; [R2](#r2) recorded on consolidation; [R3](#r3) with its fixes (issue #75); [R4](#r4) with D-029's R12 (issue #83); [R5](#r5): branch `shared-sources`, step 28; [R6](#r6), [R7](#r7): branch `shared-sources`, step 28 |
+| **Commits** | ADR and implementation in one commit; [R1](#r1) with D-060; [R2](#r2) recorded on consolidation; [R3](#r3) with its fixes (issue #75); [R4](#r4) with D-029's R12 (issue #83); [R5](#r5): branch `shared-sources`, step 28; [R6](#r6), [R7](#r7): branch `shared-sources`, step 28; [R-new-core-shaping](#r-new-core-shaping): branch `panel-fixes` |
 | **Relations** | read and written by the probe (D-029) and its app model (D-043, D-045, D-046, D-048); adds to `App` an own state (`MELODY`'s steps, D-047; `NOTES`'s and `RHYTHM`'s, D-058); protocol 12; touches neither the calibration nor the system settings (D-027, D-028); the patch saved on the module itself in D-060; `-` named by D-054 |
 
 ## 1. Context
@@ -138,7 +138,8 @@ converted into each other.
 * **`format = 1` brought up to date on reading rather than refused** ([R5](#r5)). Files are kept and
   shared; the difference is one rule, applied once, in `Patch::from_toml`. Read on a computer, it costs the module nothing,
   and the file is how a patch saved before comes to a firmware that no longer reads it (D-060,
-  [R7](#r7)).
+  [R7](#r7)); its shaping becomes operations by the core's conversion of v0.8.0's patches, which the probe builds
+  with (`oc_core::formats::v0_8::Shaping`, [R-new-core-shaping](#r-new-core-shaping)).
 * **Pieces of 32 bytes rather than a free-length slice.** The requests carry no free-length slice.
 * **A piece for another target refused rather than starting the assembly again** ([R4](#r4)). A piece past offset
   0 cannot start a state; started again, it would be assembled after nothing and read as a whole.
@@ -237,3 +238,13 @@ mistaken, and that input passed over. A tool of before refuses format 3, rather 
 
 Follows D-060's revision of the same day: the module no longer reads the formats before, the file still does. What turns a
 scale, a shift and two bounds into operations is the probe's (`crates/oc-probe/src/shaping.rs`).
+
+<a id="r-new-core-shaping"></a>
+
+### R-new-core-shaping — 2026-12-21: one conversion of a shaping, the core's
+
+* The probe turned a file's `scale`, `shift`, `min` and `max` into operations with a copy of its own of the formula
+  the core keeps to convert v0.8.0's patches (D-060). It now builds the core with `formats-0.8` and uses its
+  `Shaping`; the copy and its file go, its two tests move beside the core's
+  (`it_becomes_the_operations_that_do_the_same`, `one_no_firmware_wrote_is_refused_and_stops_nothing`,
+  `crates/oc-core/src/formats/v0_8.rs`).

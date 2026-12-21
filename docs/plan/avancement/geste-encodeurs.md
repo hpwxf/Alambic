@@ -128,7 +128,7 @@ trois points corrigés dans le lot, chacun avec son test vu échouer :
   `migrate_writes_nothing_that_would_not_load`).
 
 Réserves : le firmware avec `older-patches` n'est compilé par aucune étape de CI (TESTING, « What is not tested
-yet ») ; `Shaping` existe aussi dans `oc-probe` (`shaping.rs`), qui pourrait prendre la feature du cœur ; après
+yet ») ; après
 `SAVE` sur un emplacement ancien, le curseur d'action reste à sa place (sur `DELETE`, qui demande `SURE?`), comme
 déjà pour `????`.
 
