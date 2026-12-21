@@ -474,6 +474,15 @@ pub struct Overflow;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Malformed;
 
+/// A record rewritten from another (a format before converted) that does
+/// not fit: the bytes it came from are no patch this firmware can hold.
+#[cfg(feature = "converters")]
+impl From<Overflow> for Malformed {
+    fn from(_: Overflow) -> Self {
+        Self
+    }
+}
+
 /// What a load passed over: names this firmware does not know, values it
 /// refused. Zero for a patch loaded whole.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

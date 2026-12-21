@@ -13,7 +13,6 @@
 //! operations; format 1 ends with the slots, and a port in it always set its
 //! parameter to the level it carried.
 
-use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::apps::MAX_INSTANCES;
@@ -200,50 +199,39 @@ pub fn convert_patch(bytes: &[u8], out: &mut [u8]) -> Result<usize, Malformed> {
     let mut writer = Writer::new(out);
     let name: PatchName = reader.take()?;
     let focus: u8 = reader.take()?;
-    writer.put(&PATCH_TARGET).map_err(|_| Malformed)?;
-    writer.put(&name).map_err(|_| Malformed)?;
-    writer.put(&focus).map_err(|_| Malformed)?;
+    writer.put(&PATCH_TARGET)?;
+    writer.put(&name)?;
+    writer.put(&focus)?;
     for _ in 0..MAX_INSTANCES {
         let app: NameKey = reader.take()?;
-        writer.put(&app).map_err(|_| Malformed)?;
-        copy_list::<OutputEntry>(&mut reader, &mut writer)?;
-        copy_list::<InputEntry>(&mut reader, &mut writer)?;
-        copy_list::<ParamEntry>(&mut reader, &mut writer)?;
+        writer.put(&app)?;
+        // The ports, the inputs and the values as they are: checked as read,
+        // copied as bytes.
+        let lists = reader.rest();
+        reader.take_list::<OutputEntry>()?;
+        reader.take_list::<InputEntry>()?;
+        reader.take_list::<ParamEntry>()?;
+        writer.put_raw(&lists[..lists.len() - reader.rest().len()])?;
         let shaped = reader.take_list::<ShapedEntry>()?;
-        writer.put(&shaped.count()).map_err(|_| Malformed)?;
+        writer.put(&shaped.count())?;
         for entry in shaped.iter() {
             let assign = AssignEntry {
                 param: entry.param,
                 assign: entry.assign(ports_set),
             };
-            writer.put(&assign).map_err(|_| Malformed)?;
+            writer.put(&assign)?;
         }
-        writer
-            .put_bytes(reader.take_bytes()?)
-            .map_err(|_| Malformed)?;
+        writer.put_bytes(reader.take_bytes()?)?;
     }
     // Format 1, and format 2 before the module's clock and cells followed
     // the slots, end with them: the clock as it starts, no cell.
     if reader.is_empty() {
-        record::put(&mut writer, &ClockSettings::DEFAULT).map_err(|_| Malformed)?;
-        writer.put(&0_u8).map_err(|_| Malformed)?;
+        record::put(&mut writer, &ClockSettings::DEFAULT)?;
+        writer.put(&0_u8)?;
     } else {
-        writer.put_raw(reader.rest()).map_err(|_| Malformed)?;
+        writer.put_raw(reader.rest())?;
     }
     Ok(writer.used())
-}
-
-/// Copies the next list of `reader`, each entry read and written again.
-fn copy_list<T: DeserializeOwned + Serialize>(
-    reader: &mut Reader<'_>,
-    writer: &mut Writer<'_>,
-) -> Result<(), Malformed> {
-    let list = reader.take_list::<T>()?;
-    writer.put(&list.count()).map_err(|_| Malformed)?;
-    for entry in list.iter() {
-        writer.put(&entry).map_err(|_| Malformed)?;
-    }
-    Ok(())
 }
 
 #[cfg(test)]
