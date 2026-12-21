@@ -203,7 +203,14 @@ it is `Send + Sync`, and while one thread ticks and switches the settings back
 and forth, another reads the patches, the settings and the frame, each whole
 (an ABI without its lock fails this test). The frame is copied out
 (`oc_engine_framebuffer_copy`), nothing for a null engine or buffer, or one
-too short. The engine wired behind the ABI
+too short. The patches go to a file and come back as the simulators' flash
+image (`oc_engine_patches_image`, `oc_engine_patches_image_load`, journal/D-015,
+R5): an image of a store built as `oc-sim` builds one loads its
+last patch and leaves Rack's document the same bank, another module reads
+the image written back; an image of another size, or one that does not
+read, changes nothing; and patches with none to load, as Rack's undo of a
+load can bring back, empty every slot. The
+engine wired behind the ABI
 is the same `oc_core::testing` mock backend `oc-core`'s own tests and
 `oc-sim` use, so the actual signal-path behaviour is already covered by
 Level 1; this level is only about the C ABI boundary itself.
@@ -1983,7 +1990,10 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
   Rack's two threads (journal/D-015, R4) is not tested: the C++ is built in
   no CI, so the atomic chord counter and the screen drawing a copied frame
   were only compiled; an autosave while audio applets play has not been
-  listened to.
+  listened to. The context menu's *Load patches…* and *Save patches…*
+  (journal/D-015, R5) were only compiled too: their file
+  dialogs, a demo of the browser simulator loaded through them, and Rack's
+  undo after a load are not checked.
 * **Renode boot smoke test** — dropped as originally specified because the
   firmware drives no UART (every LPUART on pins 0–23 collides with the
   panel, as documented in `crates/oc-firmware/src/main.rs`). journal/D-012

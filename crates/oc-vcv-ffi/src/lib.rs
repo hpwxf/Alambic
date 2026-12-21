@@ -53,6 +53,7 @@ use std::sync::{Mutex, PoisonError};
 use oc_core::Engine;
 use oc_core::arena::ARENA_WORDS;
 use oc_core::framebuffer::LEN as FRAMEBUFFER_LEN;
+use oc_core::patch::store::Started;
 use oc_core::patch::{self, PatchBuffers, PatchStore};
 use oc_core::platform::{
     BUTTONS, Button, CV_CHANNELS, CvChannel, ENCODERS, MilliVolts, TRIGGER_CHANNELS, TriggerChannel,
@@ -60,8 +61,8 @@ use oc_core::platform::{
 use oc_core::playback::Player;
 use oc_core::settings;
 use oc_core::testing::{
-    MockAnalogIn, MockAnalogOut, MockControls, MockDigitalIn, MockDisplay, PatchMemoryFlash,
-    VirtualClock,
+    MockAnalogIn, MockAnalogOut, MockControls, MockDigitalIn, MockDisplay,
+    PATCH_MEMORY_FLASH_BYTES, PatchMemoryFlash, VirtualClock,
 };
 
 /// Concrete engine wired for a VCV Rack host: the same deterministic
@@ -619,7 +620,10 @@ pub unsafe extern "C" fn oc_engine_patches_save(
 }
 
 /// Puts back the patches [`oc_engine_patches_save`] wrote (`dataFromJson`),
-/// then loads the one last loaded or saved, as the module does at power-up.
+/// then loads the one last loaded or saved, as the module does at power-up;
+/// with none to load, every slot is emptied, as a module without patches
+/// starts: Rack's undo of a load comes back this way (journal/D-015,
+/// R5).
 ///
 /// Returns whether the bytes were read; bytes it did not write leave no
 /// patch, and the applets as they were.
@@ -645,8 +649,108 @@ pub unsafe extern "C" fn oc_engine_patches_load(
     unsafe {
         with_host(engine, false, |host| {
             let read = host.patches.import(bytes).unwrap_or(false);
-            let _ = patch::start(&mut host.engine, &mut host.patches);
+            if patch::start(&mut host.engine, &mut host.patches) == Started::Fresh {
+                host.engine.reset_patch();
+            }
             read
+        })
+    }
+}
+
+/// Size, in bytes, of the flash image of the module's patches that
+/// [`oc_engine_patches_image`] writes and [`oc_engine_patches_image_load`]
+/// reads: the buffer the plugin allocates for a file.
+#[must_use]
+#[unsafe(no_mangle)]
+pub extern "C" fn oc_engine_patches_image_len() -> usize {
+    PATCH_MEMORY_FLASH_BYTES
+}
+
+/// Writes the module's patches into `buffer` as a flash image, the file the
+/// browser's simulator downloads and `oc-sim`'s `--patches` keeps, for the
+/// plugin's *Save patches* (journal/D-015, R5); returns the
+/// number of bytes written.
+///
+/// Returns `0` for a null `engine` or `buffer`, or a buffer shorter than
+/// [`oc_engine_patches_image_len`], writing nothing.
+///
+/// # Safety
+///
+/// `engine`, if non-null, must point to a live [`OcEngine`]; `buffer`, if
+/// non-null, must be valid for writes of `capacity` bytes.
+#[must_use]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn oc_engine_patches_image(
+    engine: *mut OcEngine,
+    buffer: *mut u8,
+    capacity: usize,
+) -> usize {
+    if buffer.is_null() || capacity < PATCH_MEMORY_FLASH_BYTES {
+        return 0;
+    }
+    // SAFETY: `buffer` is non-null and, per the contract, valid for writes
+    // of `capacity` bytes for the duration of this call.
+    let buffer = unsafe { std::slice::from_raw_parts_mut(buffer, capacity) };
+    // SAFETY: see the function's own safety contract.
+    unsafe {
+        with_host(engine, 0, |host| {
+            buffer[..PATCH_MEMORY_FLASH_BYTES].copy_from_slice(host.patches.flash().as_bytes());
+            PATCH_MEMORY_FLASH_BYTES
+        })
+    }
+}
+
+/// Replaces the module's patches by those of a flash image
+/// ([`oc_engine_patches_image`]'s, the browser's simulator's, `oc-sim`'s),
+/// for the plugin's *Load patches*, then loads the one last loaded or saved,
+/// as the module does at power-up (journal/D-015, R5).
+///
+/// Returns what the browser's simulator tells its page: `0` no patch to
+/// load, every slot then emptied; `1` the last one loaded; `2` the image
+/// unreadable, the patches left as they were; `3` the last one kept in its
+/// slot but not loaded (another version's, most likely), the applets left
+/// as they were. `-1` for an image of another size and `-2` for a null
+/// `engine` or `bytes` change nothing.
+///
+/// # Safety
+///
+/// `engine`, if non-null, must point to a live [`OcEngine`]; `bytes`, if
+/// non-null, must be valid for reads of `len` bytes.
+#[must_use]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn oc_engine_patches_image_load(
+    engine: *mut OcEngine,
+    bytes: *const u8,
+    len: usize,
+) -> i32 {
+    if bytes.is_null() {
+        return -2;
+    }
+    // SAFETY: `bytes` is non-null and, per the contract, valid for reads of
+    // `len` bytes for the duration of this call.
+    let bytes = unsafe { std::slice::from_raw_parts(bytes, len) };
+    let Ok(image) = <[u8; PATCH_MEMORY_FLASH_BYTES]>::try_from(bytes) else {
+        return if engine.is_null() { -2 } else { -1 };
+    };
+    // SAFETY: see the function's own safety contract.
+    unsafe {
+        with_host(engine, -2, |host| {
+            let mut store = PatchStore::new(PatchMemoryFlash::from_image(image), Box::default());
+            // Read before it replaces anything: the page would otherwise list
+            // the old names over a store that cannot be read.
+            if store.directory().is_err() {
+                return 2;
+            }
+            *host.patches = store;
+            match patch::start(&mut host.engine, &mut host.patches) {
+                Started::Fresh => {
+                    host.engine.reset_patch();
+                    0
+                }
+                Started::Loaded(_, outcome) if outcome.loaded() => 1,
+                Started::Loaded(..) => 3,
+                Started::Failed(_) => 2,
+            }
         })
     }
 }

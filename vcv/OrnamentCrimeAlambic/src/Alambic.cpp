@@ -1,9 +1,14 @@
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cassert>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
+#include <string>
 #include <vector>
+
+#include <osdialog.h>
 
 #include "oc_vcv_ffi.h"
 #include "plugin.hpp"
@@ -230,6 +235,97 @@ struct Alambic : Module {
         }
     }
 
+    // The module's patches to and from a file, as the browser's simulator
+    // downloads and loads them: the flash image that `oc-sim --patches`
+    // keeps and `cargo xtask patches export` reads (journal/D-015,
+    // R5). The context menu runs on the UI thread, beside
+    // process(): the ABI takes the engine's lock (R4).
+    void savePatchesFile() {
+        std::vector<uint8_t> image(oc_engine_patches_image_len());
+        if (oc_engine_patches_image(engine, image.data(), image.size()) != image.size()) {
+            return;
+        }
+        std::string path = chooseFile(OSDIALOG_SAVE, "alambic-patches.bin");
+        if (path.empty()) {
+            return;
+        }
+        // As Rack's own save dialogs: a name typed without an extension
+        // would be hidden from the load dialog's filter.
+        if (system::getExtension(path).empty()) {
+            path += ".bin";
+        }
+        try {
+            system::writeFile(path, image);
+        } catch (Exception &error) {
+            warn("Could not write the patches: " + std::string(error.what()));
+        }
+    }
+
+    // Replaces every patch by a file's, then loads the last one loaded or
+    // saved, as the module does at power-up. Rack's undo puts the patches
+    // back, through dataFromJson, and loads their last one; with none, every
+    // slot is emptied.
+    void loadPatchesFile() {
+        const std::string path = chooseFile(OSDIALOG_OPEN, nullptr);
+        if (path.empty()) {
+            return;
+        }
+        const uint64_t size = system::getFileSize(path);
+        if (size != oc_engine_patches_image_len()) {
+            warn("That file is not a patches image: " + std::to_string(size) +
+                 " bytes, where an image of Alambic's patches has " +
+                 std::to_string(oc_engine_patches_image_len()) + ".");
+            return;
+        }
+        std::vector<uint8_t> image;
+        try {
+            image = system::readFile(path);
+        } catch (Exception &error) {
+            warn("Could not read the patches: " + std::string(error.what()));
+            return;
+        }
+        auto *change = new history::ModuleChange;
+        change->name = "load Alambic patches";
+        change->moduleId = id;
+        change->oldModuleJ = APP->engine->moduleToJson(this);
+        const int32_t verdict = oc_engine_patches_image_load(engine, image.data(), image.size());
+        if (verdict == 2 || verdict == -1) {
+            // Nothing changed: no step to undo.
+            delete change;
+            warn(verdict == 2 ? "The patches in that file could not be read: the module keeps its own."
+                              : "That file is not a patches image.");
+            return;
+        }
+        // From here the patches may have changed, a failure (-2) included:
+        // the step is undoable whatever happened.
+        change->newModuleJ = APP->engine->moduleToJson(this);
+        APP->history->push(change);
+        if (verdict == -2) {
+            warn("The module failed while loading the patches: they may be lost. Undo puts them back.");
+        } else if (verdict == 3) {
+            warn("The last patch in that file is another version's: it stays in its slot as ????, "
+                 "and the module keeps what it plays.");
+        }
+    }
+
+    // The file dialog, its filter on the extension the browser's simulator
+    // gives its downloads; empty when cancelled.
+    static std::string chooseFile(osdialog_file_action action, const char *name) {
+        osdialog_filters *filters = osdialog_filters_parse("Alambic patches (.bin):bin");
+        char *chosen = osdialog_file(action, nullptr, name, filters);
+        osdialog_filters_free(filters);
+        if (chosen == nullptr) {
+            return {};
+        }
+        std::string path = chosen;
+        std::free(chosen);
+        return path;
+    }
+
+    static void warn(const std::string &text) {
+        osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, text.c_str());
+    }
+
     // Converts a knob's movement since the last call into whole detents,
     // carrying the fractional remainder forward so it is never lost.
     int8_t encoderDelta(int index, float value) {
@@ -314,14 +410,12 @@ struct Alambic : Module {
 // exposed through the ABI; it decides nothing about what is on it.
 struct AlambicScreen : TransparentWidget {
     Alambic *module = nullptr;
-    // Size, in pixels, of one framebuffer pixel once drawn on the panel.
-    // Chosen so that 128 x 64 framebuffer pixels exactly fill the widget's
-    // 46mm x 23mm box (46 * MM2PX / 128 == 23 * MM2PX / 64, since 46:23
-    // matches the framebuffer's 128:64 aspect ratio) instead of overflowing
-    // or falling short of it.
-    static constexpr float kPixelSize = 1.0611467f;
-
     void draw(const DrawArgs &args) override {
+        // One framebuffer pixel, so that 128 x 64 of them fill the box: the
+        // widget gives it the framebuffer's 2:1 shape, and the smaller of
+        // the two keeps any other shape from drawing past it.
+        const float pixel = std::min(box.size.x / static_cast<float>(kScreenWidth),
+                                     box.size.y / static_cast<float>(kScreenHeight));
         nvgBeginPath(args.vg);
         nvgRect(args.vg, 0.f, 0.f, box.size.x, box.size.y);
         nvgFillColor(args.vg, nvgRGB(0x10, 0x10, 0x10));
@@ -347,8 +441,8 @@ struct AlambicScreen : TransparentWidget {
                     continue;
                 }
                 nvgBeginPath(args.vg);
-                nvgRect(args.vg, static_cast<float>(x) * kPixelSize, static_cast<float>(y) * kPixelSize, kPixelSize,
-                        kPixelSize);
+                nvgRect(args.vg, static_cast<float>(x) * pixel, static_cast<float>(y) * pixel, pixel,
+                        pixel);
                 nvgFill(args.vg);
             }
         }
@@ -360,40 +454,45 @@ struct AlambicWidget : ModuleWidget {
         setModule(module);
         setPanel(createPanel(asset::plugin(pluginInstance, "res/Alambic.svg")));
 
-        addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
-        addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
-        addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
-        addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+        addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, 0)));
+        addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
+        addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+        addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
-        // Two encoder columns, positioned to straddle the screen the same
-        // way the real O&C hardware lays out UP/DOWN over left/right knobs.
-        constexpr float kLeftColumn = 21.10f;
-        constexpr float kRightColumn = 50.02f;
+        // The module's face (a uO_C T4.0 build), measured on it: the
+        // screen, UP and DOWN over the two encoders, then the jacks four
+        // abreast, TRIG IN, CV IN and OUT. 10 HP rather than its 8, so that
+        // the screen keeps the 46 x 23 mm it is read at in Rack.
+        // res-src/Alambic.svg draws the art around these same millimetres.
+        constexpr float kCentre = 25.4f;
+        constexpr float kLeftColumn = kCentre - 12.f;
+        constexpr float kRightColumn = kCentre + 12.f;
 
         // UP/DOWN sit just under the screen, one per column.
-        addParam(createParamCentered<TL1105>(mm2px(Vec(kLeftColumn, 38.f)), module, Alambic::UP_PARAM));
-        addParam(createParamCentered<TL1105>(mm2px(Vec(kRightColumn, 38.f)), module, Alambic::DOWN_PARAM));
+        addParam(createParamCentered<TL1105>(mm2px(Vec(kLeftColumn, 46.8f)), module, Alambic::UP_PARAM));
+        addParam(createParamCentered<TL1105>(mm2px(Vec(kRightColumn, 46.8f)), module, Alambic::DOWN_PARAM));
 
         // The two rotary encoders themselves.
-        addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(kLeftColumn, 50.f)), module,
-                                                       Alambic::LEFT_ENCODER_PARAM));
-        addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(kRightColumn, 50.f)), module,
-                                                       Alambic::RIGHT_ENCODER_PARAM));
+        addParam(createParamCentered<RoundLargeBlackKnob>(mm2px(Vec(kLeftColumn, 62.8f)), module,
+                                                            Alambic::LEFT_ENCODER_PARAM));
+        addParam(createParamCentered<RoundLargeBlackKnob>(mm2px(Vec(kRightColumn, 62.8f)), module,
+                                                            Alambic::RIGHT_ENCODER_PARAM));
 
         // Each encoder's push-to-click, directly beneath its knob so the
         // pairing reads visually even though Rack models them as two
         // separate widgets (a knob can't both drag and click in this API).
-        addParam(createParamCentered<TL1105>(mm2px(Vec(kLeftColumn, 60.f)), module, Alambic::LEFT_BUTTON_PARAM));
+        addParam(createParamCentered<TL1105>(mm2px(Vec(kLeftColumn, 75.4f)), module, Alambic::LEFT_BUTTON_PARAM));
         addParam(
-            createParamCentered<TL1105>(mm2px(Vec(kRightColumn, 60.f)), module, Alambic::RIGHT_BUTTON_PARAM));
+            createParamCentered<TL1105>(mm2px(Vec(kRightColumn, 75.4f)), module, Alambic::RIGHT_BUTTON_PARAM));
 
         // 3x4 I/O block: TRIG IN, then CV IN, then OUT, matching the
         // silkscreen order on the panel (and on the real hardware) instead
         // of grouping by channel.
-        constexpr float kColumnX[kCvChannels] = {12.f, 28.f, 44.f, 60.f};
-        constexpr float kTrigRowY = 78.f;
-        constexpr float kCvRowY = 98.f;
-        constexpr float kOutRowY = 118.f;
+        constexpr float kColumnX[kCvChannels] = {kCentre - 16.8f, kCentre - 5.6f, kCentre + 5.6f,
+                                                 kCentre + 16.8f};
+        constexpr float kTrigRowY = 88.f;
+        constexpr float kCvRowY = 101.2f;
+        constexpr float kOutRowY = 113.8f;
         for (int channel = 0; channel < kCvChannels; ++channel) {
             addInput(createInputCentered<PJ301MPort>(mm2px(Vec(kColumnX[channel], kTrigRowY)), module,
                                                        Alambic::TR1_INPUT + channel));
@@ -403,9 +502,9 @@ struct AlambicWidget : ModuleWidget {
                                                          Alambic::A_OUTPUT + channel));
         }
 
-        // Screen: centered horizontally on the 71.12mm-wide panel; the
-        // panel art draws a 1mm bezel frame around this exact box.
-        auto *screen = createWidget<AlambicScreen>(mm2px(Vec(12.56f, 9.f)));
+        // Screen: 46 x 23 mm, the framebuffer's shape, centred inside the
+        // bezel the panel draws around it.
+        auto *screen = createWidget<AlambicScreen>(mm2px(Vec(kCentre - 23.f, 9.f)));
         screen->module = module;
         screen->box.size = mm2px(Vec(46.f, 23.f));
         addChild(screen);
@@ -424,6 +523,11 @@ struct AlambicWidget : ModuleWidget {
                                        [alambic]() { alambic->requestAppMenu(); }));
         menu->addChild(createMenuItem("Open the page SETUP names", "both encoders",
                                        [alambic]() { alambic->requestEncoderChord(); }));
+        menu->addChild(new MenuSeparator);
+        menu->addChild(createMenuItem("Load patches…", "",
+                                       [alambic]() { alambic->loadPatchesFile(); }));
+        menu->addChild(createMenuItem("Save patches…", "",
+                                       [alambic]() { alambic->savePatchesFile(); }));
     }
 };
 

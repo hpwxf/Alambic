@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The Alambic module's panel in VCV Rack, laid out as the module's face
+     (a uO_C T4.0 build, 8 HP) but 10 HP wide, so that the screen keeps the
+     size it is read at in Rack. res-src/Alambic.svg is the source, its
+     labels as text in Nunito Bold; res/Alambic.svg is its export with every
+     text turned into a path, since Rack's SVG renderer draws no text: edit
+     the source (res-src/README.md says how to export it). The components
+     (screen, buttons, knobs, jacks) are Rack's widgets, placed by
+     AlambicWidget in src/Alambic.cpp; the art here sits around them, at the
+     same millimetres. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="50.8mm" height="128.5mm" viewBox="0 0 50.8 128.5"
+     font-family="Nunito" font-weight="bold">
+  <defs>
+    <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b1c1f"/>
+      <stop offset="1" stop-color="#0e0f11"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="50.8" height="128.5" fill="url(#plate)"/>
+  <rect x="0.25" y="0.25" width="50.3" height="128" fill="none" stroke="#2c2d30" stroke-width="0.5"/>
+
+  <!-- Title, between the top screws -->
+  <text x="25.4" y="4.05" font-size="3.0" fill="#ece6d8" text-anchor="middle" letter-spacing="0.35">ALAMBIC</text>
+
+  <!-- Screen bezel; the screen widget is 46 x 23 mm at (2.4, 9) -->
+  <rect x="1.2" y="7.8" width="48.4" height="25.4" rx="0.9" fill="#050506" stroke="#3a3833" stroke-width="0.35"/>
+
+  <!-- UP and DOWN: an arrow over each button, a ring around it -->
+  <path d="M 13.4 37.4 L 15.3 40 L 11.5 40 Z" fill="#ece6d8"/>
+  <path d="M 37.4 40 L 39.3 37.4 L 35.5 37.4 Z" fill="#ece6d8"/>
+  <circle cx="13.4" cy="46.8" r="3.45" fill="#0a0a0b" stroke="#c8a25a" stroke-width="0.7"/>
+  <circle cx="37.4" cy="46.8" r="3.45" fill="#0a0a0b" stroke="#c8a25a" stroke-width="0.7"/>
+
+  <!-- The encoders' rings; their push buttons sit under them, at y 75.4 -->
+  <circle cx="13.4" cy="62.8" r="6.85" fill="#0a0a0b" stroke="#c8a25a" stroke-width="1"/>
+  <circle cx="37.4" cy="62.8" r="6.85" fill="#0a0a0b" stroke="#c8a25a" stroke-width="1"/>
+
+
+  <!-- TRIG IN, its jacks at y 88, numbered under them -->
+  <path d="M 3 82.9 L 3 81.6 L 19.2 81.6 M 31.6 81.6 L 47.8 81.6 L 47.8 82.9" fill="none" stroke="#c8a25a" stroke-width="0.3"/>
+  <text x="25.4" y="82.4" font-size="2.3" fill="#ece6d8" text-anchor="middle" letter-spacing="0.15">TRIG IN</text>
+  <text x="8.6" y="95.15" font-size="2.2" fill="#ece6d8" text-anchor="middle">1</text>
+  <text x="19.8" y="95.15" font-size="2.2" fill="#ece6d8" text-anchor="middle">2</text>
+  <text x="31" y="95.15" font-size="2.2" fill="#ece6d8" text-anchor="middle">3</text>
+  <text x="42.2" y="95.15" font-size="2.2" fill="#ece6d8" text-anchor="middle">4</text>
+
+  <!-- CV IN, its jacks at y 101.2 -->
+  <path d="M 3 105.9 L 3 107.2 L 19.2 107.2 M 31.6 107.2 L 47.8 107.2 L 47.8 105.9" fill="none" stroke="#c8a25a" stroke-width="0.3"/>
+  <text x="25.4" y="108" font-size="2.3" fill="#ece6d8" text-anchor="middle" letter-spacing="0.15">CV IN</text>
+
+  <!-- OUT, its jacks at y 113.8 in gold rings, lettered under them -->
+  <circle cx="8.6" cy="113.8" r="4.35" fill="#0a0a0b" stroke="#c8a25a" stroke-width="0.6"/>
+  <circle cx="19.8" cy="113.8" r="4.35" fill="#0a0a0b" stroke="#c8a25a" stroke-width="0.6"/>
+  <circle cx="31" cy="113.8" r="4.35" fill="#0a0a0b" stroke="#c8a25a" stroke-width="0.6"/>
+  <circle cx="42.2" cy="113.8" r="4.35" fill="#0a0a0b" stroke="#c8a25a" stroke-width="0.6"/>
+  <text x="8.6" y="120.75" font-size="2.2" fill="#ece6d8" text-anchor="middle">A</text>
+  <text x="19.8" y="120.75" font-size="2.2" fill="#ece6d8" text-anchor="middle">B</text>
+  <text x="31" y="120.75" font-size="2.2" fill="#ece6d8" text-anchor="middle">C</text>
+  <text x="42.2" y="120.75" font-size="2.2" fill="#ece6d8" text-anchor="middle">D</text>
+  <path d="M 3 120.8 L 3 122.1 L 21.8 122.1 M 29 122.1 L 47.8 122.1 L 47.8 120.8" fill="none" stroke="#c8a25a" stroke-width="0.3"/>
+  <text x="25.4" y="122.9" font-size="2.3" fill="#ece6d8" text-anchor="middle" letter-spacing="0.15">OUT</text>
+</svg>

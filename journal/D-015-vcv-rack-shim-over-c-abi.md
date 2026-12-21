@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-015 |
-| **Date** | 2026-12-09 (last revision, [R4](#r4)) |
+| **Date** | 2026-12-21 (last revision, [R5](#r5)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
-| **Commits** | `40e8c3f` (ABI, plugin, `xtask vcv`), `350ee90` (panel matching the module), `0c2cc90` (boot splash through the ABI), `f12fd71` (`OrnamentCrimeRust` → `OrnamentCrimeAlambic`, `vcv clean`), `190fb3f` (SDK ignored); revisions: `8bdd9bc`, `a839a03` ([R1](#r1)), `c87b305`, `4766d31` ([R2](#r2)), `7993063`, `c771353`, `b3eed29`, `c3cc2eb` ([R3](#r3)), and the fix of [R4](#r4) |
+| **Commits** | `40e8c3f` (ABI, plugin, `xtask vcv`), `350ee90` (panel matching the module), `0c2cc90` (boot splash through the ABI), `f12fd71` (`OrnamentCrimeRust` → `OrnamentCrimeAlambic`, `vcv clean`), `190fb3f` (SDK ignored); revisions: `8bdd9bc`, `a839a03` ([R1](#r1)), `c87b305`, `4766d31` ([R2](#r2)), `7993063`, `c771353`, `b3eed29`, `c3cc2eb` ([R3](#r3)), the fix of [R4](#r4), and the commit of [R5](#r5) |
 | **Relations** | applies D-002 (one core); built by D-016's `xtask`; outside the CI of D-017; no cable state since D-019; the voice of D-033 and D-040; the settings of D-028, the patches of D-060, the arena of D-062 |
 
 ## 1. Context
@@ -26,6 +26,9 @@ Needs that appeared later:
   `draw` on its UI thread, while its engine only share-locks for both (`Engine::stepBlock`, `Engine::toJson`). The
   review of 2026-12-09 found a patch export and the screen reading the engine while a tick rewrote it (issue #73,
   [R4](#r4)).
+* Rack kept the module's patches in its own document only: a patch could not come in from the browser simulator, a
+  demo included, nor go out to it, as the two simulators exchange theirs by a file
+  ([R5](#r5)).
 
 ## 2. Options considered
 
@@ -52,6 +55,12 @@ Needs that appeared later:
 * a lock in the plugin's C++, taken by `process()`, `dataToJson`, `dataFromJson` and `draw`;
 * a lock inside the engine behind the ABI, taken by every exported function;
 * `process()` handing the UI thread snapshots (settings, patches, frame) it makes itself.
+
+**The patches to and from a file** ([R5](#r5)):
+
+* the bank Rack's document keeps (`oc_engine_patches_save`), in a file;
+* the flash image of the patch store, the file the browser simulator downloads and `oc-sim --patches` keeps;
+* one patch as a TOML file, as `cargo probe save` writes it.
 
 **The encoders:**
 
@@ -86,6 +95,12 @@ Needs that appeared later:
   tick loop ([R1](#r1)), in an atomic counter since the menu runs on the UI thread ([R4](#r4)).
 * The settings and the module's patches are kept in Rack's patch (D-028, D-060, [R3](#r3)); Rack's "Initialize"
   resets the engine.
+* The context menu's *Save patches…* writes the module's patches as a flash image of the patch store
+  (`oc_engine_patches_image`), the browser simulator's and `oc-sim`'s file; *Load patches…* replaces every patch by
+  such a file's and loads the last one, as at power-up (`oc_engine_patches_image_load`), an entry of Rack's undo
+  ([R5](#r5)). An image that does not read changes nothing. Patches with none to load,
+  from a file or from Rack's document (the undo of a load), empty every slot (`Engine::reset_patch`), as a module
+  without patches starts.
 * The module is `Alambic`, in the plugin `OrnamentCrimeAlambic` ([R1](#r1)).
 * `cargo xtask vcv build|install|clean` builds it (D-016): the `staticlib`, the header, then the SDK's `Makefile`.
 
@@ -101,6 +116,10 @@ Needs that appeared later:
 * **A lock rather than snapshots made by `process()`** ([R4](#r4)). A patch export and a patch load need the live
   engine and its store; exporting the patches at every tick for a save that comes every few minutes would cost
   more than an uncontended lock per call, which is a few nanoseconds.
+* **The simulators' flash image rather than Rack's bank or a TOML patch** ([R5](#r5)).
+  One file then goes between the three hosts, and `cargo xtask patches export` reads it. The bank is Rack's own
+  form, which nothing else reads; a TOML patch is one patch, not the eight slots, and the browser simulator loads
+  none either.
 * **The core's host backend.** The code path that `oc-core`'s test suite exercises is the one that runs in Rack.
 * **Decimating in `process()`.** The core expects a 1 kHz tick, whatever Rack's sample rate.
 * **The voice at Rack's rate rather than steps or interpolation** ([R3](#r3)). A 1 kHz tick renders stepped
@@ -125,6 +144,8 @@ Needs that appeared later:
   `dataToJson` being the longest call that runs beside `process()` (up to eight records read under the lock, on a
   thread of lower priority): the export made from a copy taken under the lock ([R4](#r4)). `dataFromJson` and
   `onReset` do not run beside it: Rack locks its engine exclusively for them.
+* Players wanting a single patch of `cargo probe save` in Rack: a TOML import, in every host at once
+  ([R5](#r5)).
 
 ## Open points (review of 2026-11-16)
 
@@ -197,3 +218,19 @@ These changes came with other entries, or with none, and were not recorded here.
   thread, is atomic.
 * Options weighed: a lock in the C++ (untested by any CI, and the ABI left unsafe for another caller); snapshots
   made by `process()` (an export of every patch at every tick).
+
+<a id="r5"></a>
+
+### R5 — 2026-12-21: the patches to and from a file
+
+* Rack kept the module's patches in its document only, while the browser simulator downloads and loads them as a
+  file, the flash image `oc-sim --patches` keeps: a demo of the browser could not play in Rack.
+* `oc_engine_patches_image` writes the patch store's flash image; `oc_engine_patches_image_load` replaces the store
+  by an image's and loads the last patch, as at power-up, telling what the browser simulator tells its page (no
+  patch, loaded, unreadable, another version's; an image of another size, or one that does not read, changes
+  nothing). The context menu gains *Load patches…* and *Save patches…*, the load an entry of Rack's undo.
+* The review of the change found that undoing a load on a module without patches left the file's applets playing:
+  Rack's document then holds a bank with none to load, which left the slots as they were. Patches with none to load
+  now empty every slot (`Engine::reset_patch`, `PATCH RESET` without its notice).
+* Options weighed: Rack's own bank in a file (read by nothing else); one patch as a TOML file (one patch, not the
+  slots, and the browser loads none).
