@@ -292,7 +292,7 @@ fn the_fullest_patch_fits_its_record() {
         let host = engine.apps_mut();
         for cell in CellId::ALL {
             let full = CellSettings {
-                signal: InputSource::Global(cell),
+                signal: InputSource::Cell(cell),
                 ..fullest_cell()
             };
             host.set_cell(cell, full).unwrap();
@@ -1259,7 +1259,7 @@ fn an_old_patch_shapes_as_before() {
         length,
         Assign {
             ops: Ops::of(&[half]),
-            ..Assign::starting(Some(Source::Global(CellId::ALL[0])))
+            ..Assign::starting(Some(Source::Cell(CellId::ALL[0])))
         }
     );
     let note = assign(1, "NOTE");

@@ -60,7 +60,7 @@ impl SharedId {
     pub const fn of(input: InputSource) -> Option<Self> {
         match input {
             InputSource::Clock(_) | InputSource::ClockReset => Some(Self::Clock),
-            InputSource::Global(cell) => Some(Self::Cell(cell)),
+            InputSource::Cell(cell) => Some(Self::Cell(cell)),
             InputSource::Jack(_) | InputSource::Lane { .. } | InputSource::Off => None,
         }
     }

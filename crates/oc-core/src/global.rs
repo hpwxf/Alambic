@@ -4,7 +4,7 @@
 //!
 //! A screen of the engine that owns the display without owning the outputs:
 //! every applet keeps running behind it. The left encoder picks a line, going
-//! round, and the right one's click acts on it: on `CLOCK & PARAMETERS`, the
+//! round, and the right one's click acts on it: on `CLOCK & CELLS`, the
 //! first because it is used often, opens the shared sources
 //! (journal/D-074), on `PATCH SAVE/LOAD` the module's patches
 //! (journal/D-060), on `PATCH RESET`, clicked twice, empties every slot
@@ -69,7 +69,7 @@ impl GlobalLine {
     /// Its name on the page.
     const fn label(self) -> &'static str {
         match self {
-            Self::Shared => "CLOCK & PARAMETERS",
+            Self::Shared => "CLOCK & CELLS",
             Self::Patches => "PATCH SAVE/LOAD",
             Self::Reset => "PATCH RESET",
             Self::Setup => "SETUP",
@@ -83,7 +83,7 @@ impl GlobalLine {
 /// What the page asks the engine to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GlobalOutcome {
-    /// `CLOCK & PARAMETERS` was clicked: open the shared sources.
+    /// `CLOCK & CELLS` was clicked: open the shared sources.
     OpenShared,
     /// `PATCH SAVE/LOAD` was clicked: open the patch page.
     OpenPatches,

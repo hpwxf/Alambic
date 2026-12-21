@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-074 |
-| **Date** | 2026-12-21 (last revision, [R11](#r11)) |
+| **Date** | 2026-12-21 (last revision, [R12](#r12)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `shared-sources`, step 28; [R11](#r11): branch `panel-fixes` |
+| **Commits** | branch `shared-sources`, step 28; [R11](#r11): branch `panel-fixes`; [R12](#r12): branch `readme-v0.9` |
 | **Relations** | read through D-048's `Source` and `InputSource`, and D-035's `Assign`; the assignment submenu's state in the applet, its request to open a cell in the host's pool (D-056); the trigger delay applied once, at the reader's input (D-053), but for `S&H`, which pairs an edge with a CV converted after it (D-055); the page from `GLOBAL` (D-054); kept in the patch (D-060) and its file (D-050); the left encoder's lists (D-069); the switch that enters and the one that leaves (D-075) |
 
 ## 1. Context
@@ -86,8 +86,8 @@ Own ports and shaped ports are a revision of D-048. This entry is about what bel
 ## 3. Decision
 
 **A shared source** belongs to the module, not to an applet: the clock `CLK`, its reset `RST`, and eight cells `G1` to
-`G8` (`oc_core::shared`). An assignment reads a cell (`Source::Global`); an input port reads the clock at a ratio, its
-reset, or a cell (`InputSource::Clock`, `ClockReset`, `Global`).
+`G8` (`oc_core::shared`). An assignment reads a cell (`Source::Cell`); an input port reads the clock at a ratio, its
+reset, or a cell (`InputSource::Clock`, `ClockReset`, `Cell`).
 
 **The clock** (`shared::clock`):
 
@@ -163,11 +163,11 @@ it on this tick, itself and those after it on the previous one.
 
 **On the panel:**
 
-* the global page opens `CLOCK & PARAMETERS`, the page named as its first line ([R11](#r11)): a line for the clock and one per cell, nine that scroll. The left encoder
+* the global page opens `CLOCK & CELLS`, the page named as its first line ([R11](#r11), [R12](#r12)): a line for the clock and one per cell, nine that scroll. The left encoder
   picks, the right one turns the main value (`BPM`, a number, a level, an LFO's rate, an envelope's `HOLD`, or
   its `RELEASE` under a gate, the `SOURCE` of `S&H` and `VCA`); a free cell has none ([R2](#r2));
 * the **right click opens the source read** ([R5](#r5)), wherever `CLK` or a cell is named: in the assignment submenu, on
-  its source (D-035, [R7](#r7)), on a row of the routing page, on a cell's `IN` or `SOURCE`, on `CLOCK & PARAMETERS`. The
+  its source (D-035, [R7](#r7)), on a row of the routing page, on a cell's `IN` or `SOURCE`, on `CLOCK & CELLS`. The
   left click closes it and goes back to the very place it was opened from, the submenu still open on its setting. A source opened from another goes back to it; one
   already on that way is gone back to rather than opened again, so two cells that read each other do not pile up
   ([R2](#r2));
@@ -185,11 +185,11 @@ it on this tick, itself and those after it on the previous one.
 
 **In a patch:** the clock and the cells are saved with it, each with its length, so that a kind or a setting a
 firmware does not know is passed over and counted, and one that is missing takes its default (D-060); in its file, as
-`[clock]` and `[[global]]` (D-050). `PATCH RESET` gives `INT`, 120 BPM and every cell `OFF`.
+`[clock]` and `[[cells]]` (D-050, R9). `PATCH RESET` gives `INT`, 120 BPM and every cell `OFF`.
 
 **From the host** ([R4](#r4)), protocol 18: `ListShared` answers the clock with the tempo it goes at, then each cell with
 what it gives; `SetClock` and `SetCell` set all the settings of one at a time, within what the page allows, and answer
-it as it now is. `cargo probe clock` and `global` take its settings under the names of its page, in any order; the web
+it as it now is. `cargo probe clock` and `cells` take its settings under the names of its page, in any order; the web
 page shows them all, each list offering what the module takes.
 
 ## 4. Why
@@ -391,3 +391,15 @@ setting of the cell. An elbow now ties it to the line over it, and its name is s
   that one name leads to one page. In `SETUP`'s `ENC CHORD` it reads `CLOCK&PARAMS`, the most of it the value column
   holds, and the screensaver `SCREENSAVER` rather than `SCR SAVER`.
 * Asked for after an audit of the pages' names.
+
+<a id="r12"></a>
+
+### R12 — 2026-12-21: the page named by its cells
+
+* The page is titled `CLOCK & CELLS`, as the line of `GLOBAL` that opens it (D-054, R13), and
+  `SETUP`'s `ENC CHORD` names it `CLOCK&CELLS`: a cell is what the code, the guides and the web page call `G1` to
+  `G8`, where a parameter is an applet's setting, and a cell gives an LFO or an envelope as well as a number.
+* `cargo probe global` becomes `cargo probe cells`, `global` kept as another name for it; a patch file's tables
+  become `[[cells]]`, `[[global]]` still read (D-050, R9). In the code, the variants that
+  read a cell are `Source::Cell` and `InputSource::Cell`, no longer `Global`.
+* Asked for after a review of the README's terms.

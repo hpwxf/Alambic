@@ -173,9 +173,11 @@ enum Command {
         fields: Vec<String>,
     },
     /// Lists the module's cells, or prints one after setting the fields
-    /// given, as its page does: `global g1 kind=num value=16`, `global g2
-    /// kind=env in=clkx4 hold=80ms` (journal/D-074).
-    Global {
+    /// given, as its page does: `cells g1 kind=num value=16`, `cells g2
+    /// kind=env in=clkx4 hold=80ms` (journal/D-074). `global`, its first
+    /// name, still reaches it.
+    #[command(alias = "global")]
+    Cells {
         /// The cell, `g1` to `g8`; all of them when left out.
         cell: Option<String>,
         /// Fields to change, as `field=value`; the others are kept.
@@ -358,7 +360,7 @@ fn main() -> anyhow::Result<()> {
         }
         Command::Route { instance, routes } => route(&mut session, &instance, &routes),
         Command::Clock { fields } => clock(&mut session, &fields),
-        Command::Global { cell, fields } => global(&mut session, cell.as_deref(), &fields),
+        Command::Cells { cell, fields } => cells(&mut session, cell.as_deref(), &fields),
         Command::Save { file } => save_patch(&mut session, &file),
         Command::Load { file } => load_patch(&mut session, &file),
         Command::Slots => print_slots(&mut session),
@@ -666,7 +668,7 @@ fn clock(session: &mut Session, fields: &[String]) -> anyhow::Result<()> {
 
 /// Lists the module's cells, or prints the one `query` names once `fields` are
 /// set.
-fn global(session: &mut Session, query: Option<&str>, fields: &[String]) -> anyhow::Result<()> {
+fn cells(session: &mut Session, query: Option<&str>, fields: &[String]) -> anyhow::Result<()> {
     let ports = apps::PortNames::of(&session.instances()?);
     let cells = session.shared()?.cells;
     let Some(query) = query else {
@@ -940,4 +942,26 @@ fn enter_pressed() -> mpsc::Receiver<()> {
         let _ = sender.send(());
     });
     receiver
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::Parser as _;
+
+    use super::{Cli, Command};
+
+    #[test]
+    fn cells_names_the_command_of_the_cells_and_global_still_does() {
+        // The cells are `cells` everywhere (journal/D-074, R12);
+        // `global`, their command's first name, still reaches it.
+        for name in ["cells", "global"] {
+            let cli = Cli::try_parse_from(["cargo-probe", name, "g1", "kind=num", "value=16"])
+                .expect("the command parses");
+            let Command::Cells { cell, fields } = cli.command else {
+                panic!("`{name}` is not the cells' command");
+            };
+            assert_eq!(cell.as_deref(), Some("g1"));
+            assert_eq!(fields, ["kind=num", "value=16"]);
+        }
+    }
 }

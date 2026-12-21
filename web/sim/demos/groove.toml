@@ -28,7 +28,7 @@ RESET = "OFF"
 RUN = "ON"
 SOURCE = "INT"
 
-[[global]]
+[[cells]]
 cell = "G1"
 ATTACK = "0MS"
 DECAY = "120MS"

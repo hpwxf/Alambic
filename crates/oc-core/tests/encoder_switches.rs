@@ -475,7 +475,7 @@ fn a_ratio_is_tied_to_the_line_over_it() {
     };
     let mut engine = on_the_clock_row(InputSource::Jack(0));
     engine.apps_mut().set_cell(cell, envelope).unwrap();
-    let read = InputSource::Global(cell);
+    let read = InputSource::Cell(cell);
     engine.apps_mut().set_input(0, 0, read).unwrap();
     right(&mut engine);
     assert_eq!(engine.shared_page().shown(), Some(SharedId::Cell(cell)));
@@ -532,7 +532,7 @@ fn every_applet_enters_by_the_right_switch_and_leaves_by_the_left_one() {
     for id in AppId::ALL {
         let mut engine = running(id);
         engine.apps_mut().set_cell(cell, lfo).unwrap();
-        let read = Assign::starting(Some(Source::Global(cell)));
+        let read = Assign::starting(Some(Source::Cell(cell)));
         let count = engine.apps().focused().param_specs().len();
         let inputs = (0..count)
             .filter(|&index| engine.apps_mut().set_assign(0, index, read).is_ok())
@@ -943,7 +943,7 @@ fn the_right_switch_opens_the_cell_read_from_its_line_alone() {
     };
     let cell = CellId::ALL[0];
     engine.apps_mut().set_cell(cell, lfo).unwrap();
-    let read = Assign::starting(Some(Source::Global(cell)));
+    let read = Assign::starting(Some(Source::Cell(cell)));
     engine.apps_mut().set_assign(0, 0, read).unwrap();
     right(&mut engine);
     let line = |engine: &MockEngine| engine.app::<RatchetApp>().assigning();

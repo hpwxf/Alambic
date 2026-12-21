@@ -32,7 +32,7 @@ RESET = "OFF"
 RUN = "ON"
 SOURCE = "INT"
 
-[[global]]
+[[cells]]
 cell = "G1"
 ATTACK = "3500MS"
 DECAY = "4000MS"
@@ -41,7 +41,7 @@ IN = "G5"
 KIND = "ENV"
 MODE = "TRIG"
 
-[[global]]
+[[cells]]
 cell = "G2"
 ATTACK = "2500MS"
 DECAY = "3500MS"
@@ -50,21 +50,21 @@ IN = "G7"
 KIND = "ENV"
 MODE = "TRIG"
 
-[[global]]
+[[cells]]
 cell = "G3"
 IN = "G5"
 KIND = "S&H"
 MODE = "SAMPLE"
 SOURCE = "1:NOTE"
 
-[[global]]
+[[cells]]
 cell = "G4"
 IN = "G7"
 KIND = "S&H"
 MODE = "SAMPLE"
 SOURCE = "1:CH2"
 
-[[global]]
+[[cells]]
 cell = "G5"
 KIND = "LFO"
 RATE = "0.1HZ"
@@ -73,7 +73,7 @@ SHAPE = "SQR"
 SPAN = "0-5V"
 SYNC = "FREE"
 
-[[global]]
+[[cells]]
 cell = "G6"
 KIND = "LFO"
 RATE = "0.07HZ"
@@ -82,7 +82,7 @@ SHAPE = "SIN"
 SPAN = "0-5V"
 SYNC = "FREE"
 
-[[global]]
+[[cells]]
 cell = "G7"
 KIND = "LFO"
 RATE = "0.14HZ"
@@ -91,7 +91,7 @@ SHAPE = "SQR"
 SPAN = "0-5V"
 SYNC = "FREE"
 
-[[global]]
+[[cells]]
 cell = "G8"
 KIND = "LFO"
 RATE = "0.031HZ"

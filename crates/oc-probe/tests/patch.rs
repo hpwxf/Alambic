@@ -211,7 +211,7 @@ fn patched() -> Client<Loopback> {
     };
     let opened = CellSettings {
         signal: InputSource::Jack(1),
-        input: InputSource::Global(CellId::ALL[2]),
+        input: InputSource::Cell(CellId::ALL[2]),
         ..cell(CellKind::Vca)
     };
     for (index, settings) in [(0, number), (2, envelope), (3, opened)] {
@@ -252,7 +252,7 @@ fn a_patch_saved_reads_back_as_toml() {
     assert_eq!(saved.cells[2].settings["IN"], "G3");
 
     let text = saved.to_toml().unwrap();
-    assert!(text.contains("[clock]") && text.contains("[[global]]"));
+    assert!(text.contains("[clock]") && text.contains("[[cells]]") && !text.contains("global"));
     assert!(text.contains("[[slot]]") && text.contains("app = \"MELODY\""));
     assert_eq!(Patch::from_toml(&text).unwrap(), saved);
 }
@@ -414,6 +414,18 @@ fn settings_that_contradict_each_other_are_said() {
     let spaced = "format = 2\nfocus = 1\n[[global]]\ncell = \"G1\"\n\" KIND \" = \"SLEW\"\n\
                   HOLD = \"80MS\"\nDECAY = \"90MS\"\n";
     assert_eq!(said(spaced).len(), 1);
+}
+
+#[test]
+fn the_cells_tables_of_before_their_name_still_read() {
+    // `[[global]]` was their name before `[[cells]]` (journal/D-050,
+    // R9): a file written then reads the same, unsaid.
+    let cells = "format = 2\nfocus = 1\n[[cells]]\ncell = \"G1\"\nKIND = \"NUM\"\nVALUE = \"16\"\n";
+    let global = cells.replace("[[cells]]", "[[global]]");
+    let read = Patch::from_toml(&global).unwrap();
+    assert_eq!(read, Patch::from_toml(cells).unwrap());
+    assert_eq!(read.cells.len(), 1);
+    assert!(read.unknown.is_empty(), "{:?}", read.unknown);
 }
 
 #[test]

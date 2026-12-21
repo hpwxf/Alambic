@@ -83,7 +83,7 @@ fn four_apps(shared: bool) -> MockEngine {
             shape: LfoShape::Sine,
             synced: true,
             input: clock,
-            signal: InputSource::Global(before),
+            signal: InputSource::Cell(before),
             ..CellSettings::DEFAULT
         };
         if shared {
@@ -98,7 +98,7 @@ fn four_apps(shared: bool) -> MockEngine {
             let jack = CvChannel::ALL[count % CvChannel::ALL.len()];
             let assign = Assign {
                 input: Some(if shared {
-                    Source::Global(cell)
+                    Source::Cell(cell)
                 } else {
                     Source::Jack(jack)
                 }),

@@ -1,6 +1,31 @@
-# Avancement — étape 24 : simulateur dans le navigateur, avec le son (D-064)
+# Avancement — étape 24 : simulateur dans le navigateur, avec le son (D-064, terminée le 2026-12-21)
 
-Étape en cours ; ce fichier reçoit ses mesures.
+Fusionnée (PR #69), publiée en 0.8.0. Plan, retiré à la clôture : `git show c8a9d406:docs/plan/etape-24-simulateur-web.md`.
+
+## Bilan
+
+**24** — simulateur dans le navigateur, avec le son (2026-12-06 → 12-21) : ✅ le simulateur du terminal, vrai moteur
+compris, tourne dans un `AudioWorklet` (`oc-websim`, module wasm sans import, ABI sur des entiers) cadencé par
+l'horloge audio, 1 000 ticks par seconde à tout taux, et joue les sorties A–D par Web Audio. Page `/sim/`, construite
+par `cargo xtask web` et publiée avec la sonde : façade, clavier de la TUI, encodeurs à la souris, appuis longs
+comptés par le simulateur, curseurs et générateurs d'entrée (horloge, LFO), routage des sorties vers les
+haut-parleurs et scopes, réglages et patchs gardés en `localStorage` comme images de flash, export / import,
+enregistrement d'un scénario, démos construites depuis leur fichier de patch. Le guide de l'applet affichée suit le
+focus dans un panneau (24f, D-064 R3), avec ses pages compagnes (D-064 R4). Publiée en 0.8.0 ; essayée par
+l'utilisateur dans Chrome et Safari, puis dans Firefox : bonne partout. Une image de patchs de la page relue par
+`cargo sim run --patches` ; un fichier téléchargé depuis la page et les réglages, non : réserve.
+
+## Fait
+
+| Lot | Contenu | État |
+|---|---|---|
+| 24a | ADR D-064, plan `etape-24-simulateur-web.md`, `PLAN.md`, index du journal | ✅ |
+| 24b | `oc-sim` scindé (feature `tui`), `Simulator::advance` / `patch` / `set_played`, images de flash gardées par l'hôte ; crate `oc-websim` : `WebSim`, générateurs, moniteur, ABI ; tests hôte | ✅ |
+| 24c | `cargo xtask web` : `oc-websim` construit pour `wasm32-unknown-unknown`, refusé s'il importe quoi que ce soit, sections `.debug_*` retirées, page copiée dans `dist/web/sim/` avec empreintes ; CI (clippy wasm32) et Pages (tests) | ✅ |
+| 24d | page `web/sim/` : façade, écran, clavier, encodeurs, curseurs et générateurs, routage et volume, `localStorage`, export / import, enregistrement d'un scénario | ✅ |
+| 24e | docs (`README.md`, `AGENTS.md`, `docs/agents/`, `TESTING.md`), essai dans Chrome, avancement | ✅ |
+| 24f | guide de l'applet affichée (D-064 R3), ci-dessous | ✅ |
+| clôture | Essai dans Firefox, bon (2026-12-21, par l'utilisateur) ; fichiers de la page relus par `cargo sim run` : une image de patchs de la page relue par `--patches` (2026-12-21, ci-dessous), un fichier téléchargé et une image de réglages non essayés, laissés en réserve ; clôture | ✅ |
 
 ## Ce qui est fait
 
@@ -91,8 +116,20 @@
   Réserve : les liens d'un guide à l'autre, la liste et les images n'ont pas d'empreinte `?v=` ; un navigateur peut
   en montrer l'ancienne version une dizaine de minutes après une publication (cache de GitHub Pages).
 
-## Reste
+## Clôture (2026-12-21)
 
-* Firefox non essayé.
-* Export / import des fichiers relus par `cargo sim run --settings … --patches …` : même format d'image que le
-  terminal par construction (`MemoryFlash`), non essayé à la main.
+* Essai dans Firefox, par l'utilisateur : bon.
+* Fichiers de la page relus par le simulateur du terminal. `cargo xtask web` reconstruit, l'image de patchs de la démo
+  `groove` (`dist/web/sim/demos/groove.patches`, celle que la page charge pour cette démo) copiée à part, puis
+  `oc-sim run --patches groove.patches --settings settings.bin`, le fichier de réglages absent, dans un terminal
+  simulé de 200 × 60 : barre d'état `patches …/groove.patches: Loaded(PatchSlot(0), Loaded)`, `WEAVE` à l'écran
+  avec les réglages de `groove` (`DENSITY 75%`, `GROUP 8`, `MODIFY MERGE`). Le fichier de réglages n'est créé qu'au
+  premier enregistrement : rien n'est relu de ce côté. Les deux simulateurs gardent les mêmes images de flash
+  (`oc_sim::Simulator`, `MemoryFlash`), mais un fichier téléchargé depuis la page (*Download patches*, *Download
+  settings*) n'a pas été donné à `cargo sim run`.
+
+## Réserves
+
+* Un fichier téléchargé depuis la page (*Download patches*, *Download settings*) n'est pas relu par
+  `cargo sim run --settings … --patches …` ; aucune image de réglages ne l'est (ci-dessus).
+* Les liens d'un guide à l'autre, la liste des guides et leurs images sont servis sans empreinte `?v=` (lot 24f).

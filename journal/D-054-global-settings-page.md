@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-054 |
-| **Date** | 2026-12-21 (last revision, [R12](#r12)) |
+| **Date** | 2026-12-21 (last revision, [R13](#r13)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | entry and implementation `5dd01b9` (branch `trigger-delay`); revisions: `1c7e63b` ([R1](#r1)), `4d52b0a` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): branch `left-ends`, with D-069; [R6](#r6): branch `screensaver`, with D-070; [R7](#r7): branch `shared-sources`, step 28; [R8](#r8): branch `shared-sources`, with D-075; [R9](#r9): branch `shared-sources`, with the end of the freeze (D-049); [R10](#r10): same branch, step 28; [R11](#r11): branch `panel-fixes`, with D-076; [R12](#r12): branch `panel-fixes` |
+| **Commits** | entry and implementation `5dd01b9` (branch `trigger-delay`); revisions: `1c7e63b` ([R1](#r1)), `4d52b0a` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): branch `left-ends`, with D-069; [R6](#r6): branch `screensaver`, with D-070; [R7](#r7): branch `shared-sources`, step 28; [R8](#r8): branch `shared-sources`, with D-075; [R9](#r9): branch `shared-sources`, with the end of the freeze (D-049); [R10](#r10): same branch, step 28; [R11](#r11): branch `panel-fixes`, with D-076; [R12](#r12): branch `panel-fixes`; [R13](#r13): branch `readme-v0.9` |
 | **Relations** | revises D-046 (the long press of `down`, reserved since its revision of 2026-11-26 for an applet's options page), D-026 (`SETUP` an entry of the menu) and D-021 (the two-column menu, category `SYSTEM`); the global trigger delay of D-053 (revision of 2026-12-04) is a line of `SETUP`; the page opens the patches of D-060 and the calibration wizard of D-027; and the module's shared sources (D-074) |
 
 ## 1. Context
@@ -80,7 +80,7 @@ closes it, as every page ([R12](#r12), D-075). It opens at any time ([R9](#r9)).
 
 **The page** (`GlobalPage`, `Screen::Global`), titled `GLOBAL`:
 
-* one line per entry, top to bottom: `CLOCK & PARAMETERS` ([R10](#r10)),
+* one line per entry, top to bottom: `CLOCK & CELLS` ([R10](#r10), [R13](#r13)),
   `PATCH SAVE/LOAD` ([R1](#r1)), `PATCH RESET` (D-060, revision of 2026-12-05), `SETUP`, `CALIBRATE`
   ([R2](#r2), [R3](#r3)), `SCREENSAVER` ([R6](#r6)), `VERSION` ([R11](#r11),
   D-076); seven lines, without scrolling;
@@ -89,7 +89,7 @@ closes it, as every page ([R12](#r12), D-075). It opens at any time ([R9](#r9)).
   ([R8](#r8));
 * the left click goes back to the applet, from any line;
 * `PATCH SAVE/LOAD` opens the page `PATCHES`, whose left click comes back here ([R1](#r1));
-* `CLOCK & PARAMETERS` opens the page of the same name (D-074), whose left click comes back
+* `CLOCK & CELLS` opens the page of the same name (D-074), whose left click comes back
   here (D-074) ([R7](#r7));
 * `SETUP` opens the system settings, whose `SAVE` goes back to the applet, and whose left click here
   ([R8](#r8));
@@ -259,3 +259,11 @@ no title.
 
 * A long `down` no longer closes the page, nor `SHARED PARAMETERS`, `PATCHES` and `VERSION`, nor opens it from the
   routing page; the menu chord closes none of them. The left click alone leaves (D-075, R5).
+
+<a id="r13"></a>
+
+### R13 — 2026-12-21: `CLOCK & CELLS`
+
+* The first line names the page it opens by what the cells are called everywhere else, the code, the guides,
+  the probe and the web page (D-074): `CLOCK & CELLS` rather than `CLOCK & PARAMETERS`, a parameter being an
+  applet's setting. Asked for after a review of the README's terms.

@@ -437,7 +437,7 @@ impl Choices {
         }
         let bus = host.bus();
         for cell in bus.cells_in_use(false) {
-            choices.offer(InputSource::Global(cell));
+            choices.offer(InputSource::Cell(cell));
         }
         for source in bus.sources() {
             if let Source::Lane { slot, port } = source {
@@ -445,7 +445,7 @@ impl Choices {
             }
         }
         if let Some(cell) = bus.free_cell() {
-            choices.offer(InputSource::Global(cell));
+            choices.offer(InputSource::Cell(cell));
         }
         choices
     }
@@ -544,7 +544,7 @@ pub(crate) fn source_text(
             let _ = write!(out, "{CLOCK_NAME}{ratio}");
         }
         Some(InputSource::ClockReset) => return text_of("RST"),
-        Some(InputSource::Global(cell)) => {
+        Some(InputSource::Cell(cell)) => {
             let kind = host.cells().settings(cell).kind;
             let _ = write!(out, "{cell}:{}", kind.offer());
         }
@@ -695,7 +695,7 @@ mod tests {
         let inputs = host.inputs_at(1).unwrap();
         assert_eq!(
             inputs.source(crate::apps::InputKind::Trigger, 0),
-            Some(crate::apps::InputSource::Global(CellId::ALL[0])),
+            Some(crate::apps::InputSource::Cell(CellId::ALL[0])),
             "a free cell, the last"
         );
         page.update([0, -1], &mut host);

@@ -260,7 +260,7 @@ impl Instances {
     pub fn cell_codes() -> Vec<u8> {
         CellId::ALL
             .into_iter()
-            .map(InputSource::Global)
+            .map(InputSource::Cell)
             .map(source_code)
             .collect()
     }
@@ -301,7 +301,7 @@ impl Instances {
     #[must_use]
     pub fn sources(&self) -> Vec<String> {
         let ports = PortNames::of(&self.instances);
-        let cells = CellId::ALL.into_iter().map(Source::Global);
+        let cells = CellId::ALL.into_iter().map(Source::Cell);
         let lanes = self.instances.iter().flat_map(|instance| {
             let at = usize::from(instance.position);
             instance
@@ -403,7 +403,7 @@ fn source_code(source: InputSource) -> u8 {
         InputSource::Jack(jack) => jack,
         InputSource::Lane { slot, port } => 4 + slot * SLOT_CODES + port,
         InputSource::Off => OFF_CODE,
-        InputSource::Global(cell) => {
+        InputSource::Cell(cell) => {
             u8::try_from(cell.index()).map_or(OFF_CODE, |index| CELL_CODE + index)
         }
         InputSource::ClockReset => RESET_CODE,
@@ -425,7 +425,7 @@ fn code_source(code: u8) -> Option<InputSource> {
             return Some(InputSource::Clock(*ratio));
         }
         CELL_CODE.. => {
-            return CellId::new(usize::from(code - CELL_CODE)).map(InputSource::Global);
+            return CellId::new(usize::from(code - CELL_CODE)).map(InputSource::Cell);
         }
         _ => {}
     }

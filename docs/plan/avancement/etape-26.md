@@ -1,6 +1,19 @@
-# Avancement — étape 26 : applet `CATALYST` (D-068, en cours)
+# Avancement — étape 26 : applet `CATALYST` (D-068, terminée le 2026-12-21)
 
-Branche `catalyst`. Plan : [etape-26-catalyst.md](../etape-26-catalyst.md).
+Branche `catalyst`. Plan, retiré à la clôture : `git show c8a9d406:docs/plan/etape-26-catalyst.md`.
+
+## Bilan
+
+**26** — `CATALYST` (2026-12-15 → 12-21) : ✅ générateur de rythme dans le style du Multi Repetitor, déterministe, à
+côté de `RHYTHM` qui tire au hasard, dans la catégorie `TRIGGERS`. Un motif `PRIME` pris dans une banque : `NUMERIC`
+(les 72 motifs de 16 pas qui remplissent les critères publiés du Numeric Repetitor), `MOTHER` (30 rythmes
+traditionnels de 4 à 16 pas, d'après Toussaint), `EUCLID` (les 33 `E(k, n)` pour `n` = 16, 12 et 8) ; son nom, quand
+il en a un, à la place du libellé. Quatre voies qui en dérivent chacune par son `FACTOR` selon `MODIFY` (`SHIFT`,
+`MULT`, `MASK`, `SWAP`), chacune bouclant sur sa longueur (compteur sur 720 720 pas) ; accents (`NEXT`, `PREV`) tirés
+de la coïncidence entre voies voisines, jamais deux de suite. Depuis l'étape 28, neuf sorties fixes groupées par voie
+(`TRG1`, `ACC1`… `LOOP`), la première voie seule sur les jacks au départ. Catalogue des motifs `PATTERNS.md`, écrit
+par un test et servi par la version web, dont le panneau des guides gagne son *Back*. Une revue en contexte neuf par
+lot ; essai sur le module (`TESTING.md` 9.3s) bon.
 
 ## Fait
 
@@ -18,6 +31,7 @@ Branche `catalyst`. Plan : [etape-26-catalyst.md](../etape-26-catalyst.md).
 | 26i | À la demande de l'utilisateur (D-064 R4) : dans la version web, les liens du panneau des guides s'ouvrent dans le panneau sans ajouter de pas à l'historique de la page ; un bouton *Back* parcourt l'historique propre au panneau, puis revient à la liste des guides, où il se désactive ; *open in a new tab* suit la page affichée. Essayé dans Chrome sur `cargo xtask web` servi en local : `history.length` resté à 2 de la liste au catalogue et retour, *Back* jusqu'à la liste puis désactivé ; catalogue vu dans le panneau, schémas alignés ; revue en contexte neuf, ci-dessous | ✅ |
 | 26j | À la demande de l'utilisateur (D-068 R4) : les noms en entier (`FOUR ON FLOOR`, `SON CLAVE`, `RUMBA CLAVE`, `BOSSA NOVA`, `OFF-BEATS`, `ROCK KICK`, `KHAFIF-E-RAMAL`, `AGSAG-SAMAI`, `TUAREG BENDIR`, `VENDA CLAP`), tous tenant à gauche de la valeur ; `MOTHER` 30 devient la cloche Ngbaka-Maibo, E(9,16) depuis son avant-dernier coup selon Toussaint, `NGBAKA-MAIBO` aussi dans `EUCLID` ; catalogue et écran régénérés ; revue en contexte neuf (sous-agent Claude Code) : aucun bug, le test de rotation vu échouer sur l'ancien motif ; corrigés : l'alignement de l'exemple d'accents du catalogue (noms plus longs), deux noms du guide coupés sur deux lignes | ✅ |
 | 26k | À la demande de l'utilisateur (D-068 R5) : `PRODUCT` renommé `MASK`, ce qui le distingue de `MULT` ; `MODIFY` ordonné `SHIFT`, `MULT`, `MASK`, `SWAP`, du plus proche de `PRIME` au plus éloigné ; relu avec les gates (qui vont dans une pull request à part) par un sous-agent Claude Code en contexte neuf : rien sur `MASK` | ✅ |
+| 26l | Essai sur le module (`TESTING.md` 9.3s), bon (2026-12-21, par l'utilisateur) ; clôture | ✅ |
 
 Les tests de 26b, 26c, 26f et 26g ont été écrits avec le code, pas avant : ils n'ont pas été vus échouer d'abord.
 Celui de 26h est le test de place de 26f renommé, sa borne élargie : il ne pouvait pas échouer d'abord.
@@ -115,5 +129,4 @@ d'espace sur un bouton met le module en pause.
 
 ## Réserves
 
-* Non essayé sur le module (`TESTING.md` 9.3s).
 * Une horloge de triggers de 1 ms donne des sorties de 1 ms : à vérifier sur les modules de percussion en aval.

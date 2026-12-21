@@ -212,7 +212,7 @@ impl AppHost {
             slot_of(specs, index).and_then(|rank| self.assigns.get(owner_at(reader), rank).input);
         let from = match input {
             Some(Source::Lane { slot, port }) => Some((slot, port)),
-            Some(Source::Jack(_) | Source::Global(_)) | None => None,
+            Some(Source::Jack(_) | Source::Cell(_)) | None => None,
         };
         Some((End::Param(index), from))
     }

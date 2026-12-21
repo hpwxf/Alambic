@@ -41,7 +41,7 @@ fn cell(index: usize) -> CellId {
 
 /// The source an input port reads cell `index` by.
 fn reads(index: usize) -> InputSource {
-    InputSource::Global(cell(index))
+    InputSource::Cell(cell(index))
 }
 
 fn times(pulses: u8) -> InputSource {
@@ -161,7 +161,7 @@ fn assign(engine: &mut MockEngine, slot: usize, name: &str, index: usize, effect
     let at = param(host, slot, name);
     let assign = Assign {
         effect,
-        ..Assign::starting(Some(Source::Global(cell(index))))
+        ..Assign::starting(Some(Source::Cell(cell(index))))
     };
     host.set_assign(slot, at, assign).unwrap();
 }
@@ -289,7 +289,7 @@ fn no_number_is_too_large_for_a_setting() {
                         let assign = Assign {
                             effect,
                             ops: Ops::of(ops),
-                            ..Assign::starting(Some(Source::Global(cell(0))))
+                            ..Assign::starting(Some(Source::Cell(cell(0))))
                         };
                         engine.apps_mut().set_assign(0, index, assign).unwrap();
                         run(&mut engine, 5);
@@ -333,7 +333,7 @@ fn a_number_sets_every_integer_setting_exactly() {
                     let assign = Assign {
                         effect,
                         ops: Ops::of(&[Op::new(OpKind::Mult, scale)]),
-                        ..Assign::starting(Some(Source::Global(cell(0))))
+                        ..Assign::starting(Some(Source::Cell(cell(0))))
                     };
                     host.set_assign(0, index, assign).unwrap();
                 }
@@ -417,7 +417,7 @@ fn a_number_sets_a_pattern_of_every_bank() {
                     host.set_cell(cell(0), self::number(number)).unwrap();
                     let assign = Assign {
                         effect: Effect::Set,
-                        ..Assign::starting(Some(Source::Global(cell(0))))
+                        ..Assign::starting(Some(Source::Cell(cell(0))))
                     };
                     host.set_assign(0, prime, assign).unwrap();
                 }
@@ -1402,7 +1402,7 @@ fn the_submenu_opens_the_cell_it_reads_and_comes_back_to_it() {
     set_cell(&mut engine, 0, lfo(LfoShape::Sine));
     // Past CV4, the cells in use.
     turn(&mut engine, 1, 5);
-    assert_eq!(note(&engine).input, Some(Source::Global(cell(0))));
+    assert_eq!(note(&engine).input, Some(Source::Cell(cell(0))));
     assert_eq!(note(&engine).effect, Effect::Set, "as any source picked");
     click(&mut engine, Button::RightEncoder);
     assert!(engine.shared_is_open());
@@ -1441,7 +1441,7 @@ fn a_free_cell_is_made_from_the_submenu() {
         turn(&mut engine, 1, 5);
     }
     let free = cell(2);
-    assert_eq!(note(&engine).input, Some(Source::Global(free)));
+    assert_eq!(note(&engine).input, Some(Source::Cell(free)));
     click(&mut engine, Button::RightEncoder);
     assert_eq!(engine.shared_page().shown(), Some(SharedId::Cell(free)));
     assert_eq!(engine.shared_page().setting(engine.apps()), Some("KIND"));
@@ -1459,7 +1459,7 @@ fn a_free_cell_is_made_from_the_submenu() {
     assert_eq!(engine.apps().cells().settings(free).kind, CellKind::Lfo);
     click(&mut engine, Button::LeftEncoder);
     assert_eq!(line(&engine), Some(AssignLine::Input));
-    assert_eq!(note(&engine).input, Some(Source::Global(free)));
+    assert_eq!(note(&engine).input, Some(Source::Cell(free)));
 
     // One set by hand stays, whatever the cell becomes.
     for _ in 0..8 {
@@ -1529,7 +1529,7 @@ fn an_operation_on_a_number_counts_in_whole_units() {
     turn(&mut engine, 1, 5);
     assert_eq!(
         engine.apps().assign(0, detune).unwrap().input,
-        Some(Source::Global(cell(1)))
+        Some(Source::Cell(cell(1)))
     );
 }
 

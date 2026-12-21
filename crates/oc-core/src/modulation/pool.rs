@@ -679,7 +679,7 @@ impl AssignMenu {
         }
         if open
             && enters
-            && let Some(Source::Global(cell)) = before.input
+            && let Some(Source::Cell(cell)) = before.input
         {
             assigned.ask_cell(cell);
         }
