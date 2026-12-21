@@ -67,8 +67,10 @@ pub use oc_core::shared::clock::ClockSettings;
 /// operations in place of a scale, a shift and two bounds (journal/D-035); 22
 /// for a [`Reply::Instance`] with every input port of its applet, four until
 /// then (journal/D-046); 23 for the same with every output port, an applet's
-/// being no longer one per jack at most (journal/D-046).
-pub const VERSION: u16 = 23;
+/// being no longer one per jack at most (journal/D-046); 24 for twelve cells
+/// where there were eight, [`Request::ListShared`] answering each
+/// (journal/D-074).
+pub const VERSION: u16 = 24;
 
 /// The most state bytes one [`Request::SetState`] carries.
 pub const STATE_CHUNK: usize = 32;

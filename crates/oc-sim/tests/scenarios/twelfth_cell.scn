@@ -1,0 +1,45 @@
+# oc-sim scenario v1
+# The last of twelve cells (journal/D-074): launch SUPERSAW from the menu,
+# hold down for the global page, open CLOCK & CELLS and go back from the
+# clock, round to G12. Its KIND turned to VOLT, the left click goes back to
+# the list, the global page, then SUPERSAW: DETUNE's submenu reads it, past
+# CV4, the first cell in use, and names it G12:VOLT clear of SRC.
+ticks 2100
+20  button up down
+60  button down down
+70  button up up
+70  button down up
+90  button down down
+100 button down up
+110 button down down
+120 button down up
+130 button down down
+140 button down up
+150 button down down
+160 button down up
+170 button down down
+176 button down up
+186 button down down
+196 button down up
+202 button down down
+208 button down up
+226 button right down
+232 button right up
+300  button down down
+1400 button down up
+1450 button right down
+1456 button right up
+1500 encoder 1 -1
+1550 button right down
+1556 button right up
+1600 encoder 2 +1
+1700 button left down
+1706 button left up
+1750 button left down
+1756 button left up
+1800 button left down
+1806 button left up
+1850 encoder 1 +1
+1900 button right down
+1906 button right up
+1950 encoder 2 +5

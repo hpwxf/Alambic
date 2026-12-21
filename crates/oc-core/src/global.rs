@@ -36,7 +36,7 @@ const TEXT_INSET: i32 = LIST_LEFT + 2;
 pub enum GlobalLine {
     /// Opens the shared sources, the module's clock among them
     /// (journal/D-074).
-    Shared,
+    ClockCells,
     /// Opens the patch page (journal/D-060).
     Patches,
     /// Puts the module back as it starts without a patch, after `SURE?`
@@ -57,7 +57,7 @@ pub enum GlobalLine {
 impl GlobalLine {
     /// Every line, in screen order.
     pub const ALL: [Self; 7] = [
-        Self::Shared,
+        Self::ClockCells,
         Self::Patches,
         Self::Reset,
         Self::Setup,
@@ -69,7 +69,7 @@ impl GlobalLine {
     /// Its name on the page.
     const fn label(self) -> &'static str {
         match self {
-            Self::Shared => "CLOCK & CELLS",
+            Self::ClockCells => "CLOCK & CELLS",
             Self::Patches => "PATCH SAVE/LOAD",
             Self::Reset => "PATCH RESET",
             Self::Setup => "SETUP",
@@ -84,7 +84,7 @@ impl GlobalLine {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GlobalOutcome {
     /// `CLOCK & CELLS` was clicked: open the shared sources.
-    OpenShared,
+    OpenClockCells,
     /// `PATCH SAVE/LOAD` was clicked: open the patch page.
     OpenPatches,
     /// `PATCH RESET` was clicked twice: empty every slot (journal/D-060,
@@ -163,7 +163,7 @@ impl GlobalPage {
                 self.armed = false;
                 Some(GlobalOutcome::ResetPatch)
             }
-            GlobalLine::Shared => Some(GlobalOutcome::OpenShared),
+            GlobalLine::ClockCells => Some(GlobalOutcome::OpenClockCells),
             GlobalLine::Setup => Some(GlobalOutcome::OpenSetup),
             GlobalLine::Calibrate => Some(GlobalOutcome::OpenCalibration),
             GlobalLine::Screensaver => Some(GlobalOutcome::StartScreensaver),
@@ -215,7 +215,11 @@ mod tests {
             "back from the first, the last"
         );
         page.update(&ButtonEvents::default(), [1, 0]);
-        assert_eq!(page.line(), GlobalLine::Shared, "past the last, the first");
+        assert_eq!(
+            page.line(),
+            GlobalLine::ClockCells,
+            "past the last, the first"
+        );
         page.update(&ButtonEvents::default(), [8, 0]);
         assert_eq!(page.line(), GlobalLine::Patches, "round once more");
     }
@@ -244,7 +248,7 @@ mod tests {
         let mut page = GlobalPage::new();
         assert_eq!(
             page.update(&crate::testing::press(Button::RightEncoder), [0, 0]),
-            Some(GlobalOutcome::OpenShared),
+            Some(GlobalOutcome::OpenClockCells),
             "the sources, used often, are the first"
         );
         assert_eq!(

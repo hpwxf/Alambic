@@ -74,7 +74,7 @@ fn shown(engine: &MockEngine, page: ChordPage) -> bool {
     match page {
         ChordPage::Routing => engine.routing_is_open(),
         ChordPage::Global => engine.global_is_open(),
-        ChordPage::Shared => engine.shared_is_open(),
+        ChordPage::ClockCells => engine.clock_cells_is_open(),
         ChordPage::Screensaver => engine.screensaver_is_on(),
         ChordPage::Patches => engine.patches_is_open(),
     }
@@ -85,7 +85,7 @@ fn on_the_applet(engine: &MockEngine) -> bool {
     !(engine.menu_is_open()
         || engine.routing_is_open()
         || engine.global_is_open()
-        || engine.shared_is_open()
+        || engine.clock_cells_is_open()
         || engine.patches_is_open()
         || engine.system_is_open()
         || engine.screensaver_is_on())

@@ -767,8 +767,8 @@ impl Simulator {
     /// Whether the shared sources' page currently owns the screen
     /// (journal/D-074).
     #[must_use]
-    pub const fn shared_is_open(&self) -> bool {
-        self.engine.shared_is_open()
+    pub const fn clock_cells_is_open(&self) -> bool {
+        self.engine.clock_cells_is_open()
     }
 
     /// Whether the patch page currently owns the screen (journal/D-060).

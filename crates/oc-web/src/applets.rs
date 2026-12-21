@@ -254,7 +254,7 @@ impl Instances {
             .collect()
     }
 
-    /// The codes of the module's cells, `G1` to `G8`
+    /// The codes of the module's cells, `G1` to `G12`
     /// (journal/D-074).
     #[must_use]
     pub fn cell_codes() -> Vec<u8> {
@@ -386,13 +386,14 @@ const SLOT_CODES: u8 = MAX_OUTPUT_PORTS as u8;
 #[expect(clippy::cast_possible_truncation, reason = "four slots")]
 const CELL_CODE: u8 = 4 + MAX_INSTANCES as u8 * SLOT_CODES;
 
-const _: () = assert!(CELL_CODE as usize + CELLS <= RESET_CODE as usize);
-
 /// The code of the clock's reset, past every cell's (see [`source_code`]).
-const RESET_CODE: u8 = 63;
+#[expect(clippy::cast_possible_truncation, reason = "a dozen cells")]
+const RESET_CODE: u8 = CELL_CODE + CELLS as u8;
 
 /// The code of the clock at its slowest ratio (see [`source_code`]).
-const CLOCK_CODE: u8 = 64;
+const CLOCK_CODE: u8 = RESET_CODE + 1;
+
+const _: () = assert!(CLOCK_CODE as usize + Ratio::ALL.len() <= OFF_CODE as usize);
 
 /// How the page names an input's source to the script, in one number: a
 /// jack 0 to 3, an instance's port 4 and up, [`SLOT_CODES`] per slot, a cell
@@ -1246,8 +1247,11 @@ mod tests {
             assert_eq!(instances.input(0, 0), code, "taken, and read back");
             labels.push(instances.source_label(code));
         }
-        assert_eq!(labels[..8].join(" "), "G1 G2 G3 G4 G5 G6 G7 G8");
-        assert_eq!(labels[8], "CLK/64");
+        assert_eq!(
+            labels[..12].join(" "),
+            "G1 G2 G3 G4 G5 G6 G7 G8 G9 G10 G11 G12"
+        );
+        assert_eq!(labels[12], "CLK/64");
         assert!(labels.iter().any(|label| label == "CLKx4"));
         assert_eq!(labels.last().map(String::as_str), Some("RST"));
         let mut taken = codes;

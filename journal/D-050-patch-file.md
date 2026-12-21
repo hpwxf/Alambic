@@ -99,7 +99,7 @@ target than the first piece, is refused and starts nothing ([R4](#r4)). New vari
 
 1. the four slots take the file's apps (`-` for an absent one, [R2](#r2));
 2. every output is cut;
-3. the clock and the eight cells, put back as the module starts then set, now that the apps whose ports they may read
+3. the clock and the cells, put back as the module starts then set, now that the apps whose ports they may read
    are there ([R5](#r5)); then, slot by slot, the file's routes;
 4. the parameters are set twice (crossed bounds);
 5. the assignments and the inputs, once every app is there (they may read another's port);

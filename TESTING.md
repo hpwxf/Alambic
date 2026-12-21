@@ -905,8 +905,8 @@ scenario `mortar.scn`); here, by ear and by the probe:
 The clock, the cells, their pages, patches and the probe's `clock` and
 `cells` are tested on the host (`crates/oc-core/tests/shared_clock.rs`,
 `shared_cells.rs`, `shared_patches.rs`, `encoder_switches.rs`, `patch.rs`;
-Level 2; scenarios `shared*.scn`, `routing_clock.scn`,
-`internal_clock.scn`). With real signals:
+Level 2; scenarios `shared*.scn`, `clock_cells_page.scn`,
+`routing_clock.scn`, `internal_clock.scn`). With real signals:
 
 1. **An external clock**: `RATCHET`'s `CLOCK` on `CLKx4`, `BRST` on A into
    a scope; a 2 Hz square on `TR1`, the clock's `SOURCE` on `TR1`, `PPB` 1:
@@ -926,9 +926,14 @@ Level 2; scenarios `shared*.scn`, `routing_clock.scn`,
    there heard at once, its `KIND` changing the settings beside it.
 5. **Cost**: `MELODY`, `WEAVE`, `ACIDITY`, `CONTOUR` playing on the jacks (a
    clock on TR1, eight settings on the CV inputs), `cargo probe stats`; then
-   on the shared sources (`CLKx4`, the eight cells, an `LFO` on `CLK`, an
-   `ENV`, an `S&H`, a `VCA`), again. The longest tick under 1 ms, none
-   late, no dropout; record the difference.
+   on the shared sources (`CLKx4`, those settings on `G1` to `G8`, all
+   twelve cells busy, an `LFO` on `CLK`, an `ENV`, an `S&H`, a `VCA`),
+   again. The longest tick under 1 ms, none late, no dropout; record the
+   difference.
+6. **The last cells on the real screen**: on `CLOCK & CELLS`, one detent
+   back from `CLK` lands on `G12`, one forward from `G12` on `CLK`. `G12`
+   set to `VOLT`, `DETUNE`'s `SRC` on it: its submenu reads `G12:VOLT`, the
+   arrow clear of `SRC`; the routing page's row reads `G12:VOLT`, whole.
 
 #### 9.3w — Version and older formats (journal/D-076)
 

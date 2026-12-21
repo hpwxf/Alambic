@@ -1,4 +1,4 @@
-//! The module's cells, `G1` to `G8` (journal/D-074): a number,
+//! The module's cells, `G1` to `G12` (journal/D-074): a number,
 //! a level or a function set once, which any assignment or input port reads.
 //!
 //! A cell is its [`CellSettings`], what it does, and what it gives now, a
@@ -27,8 +27,10 @@ use crate::patch::{Malformed, Overflow, Reader, Writer};
 use crate::platform::MilliVolts;
 use crate::walk::Walk;
 
-/// How many cells the module has.
-pub const CELLS: usize = 8;
+/// How many cells the module has. A patch lists those it sets by their
+/// number, so that one of fewer reads with the others free, and one of more
+/// has those past the last passed over (journal/D-074).
+pub const CELLS: usize = 12;
 
 /// The top of an envelope and of a unipolar LFO, half the span of a bipolar
 /// one: what `MULT` takes for one.
@@ -43,16 +45,18 @@ pub struct CellId(u8);
 
 impl CellId {
     /// Every cell, in order.
-    pub const ALL: [Self; CELLS] = [
-        Self(0),
-        Self(1),
-        Self(2),
-        Self(3),
-        Self(4),
-        Self(5),
-        Self(6),
-        Self(7),
-    ];
+    pub const ALL: [Self; CELLS] = {
+        let mut all = [Self(0); CELLS];
+        let mut index = 0;
+        while index < CELLS {
+            #[expect(clippy::cast_possible_truncation, reason = "a dozen cells")]
+            {
+                all[index] = Self(index as u8);
+            }
+            index += 1;
+        }
+        all
+    };
 
     /// Cell `index`, from 0; `None` past the last.
     #[must_use]
@@ -76,7 +80,9 @@ impl CellId {
     /// Its name on the screen.
     #[must_use]
     pub const fn name(self) -> &'static str {
-        const NAMES: [&str; CELLS] = ["G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8"];
+        const NAMES: [&str; CELLS] = [
+            "G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8", "G9", "G10", "G11", "G12",
+        ];
         if self.is_known() {
             NAMES[self.index()]
         } else {

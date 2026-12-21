@@ -73,8 +73,8 @@ here when an entry or a guide first needs it (journal/D-063).
 | normalisation | normalisation | what a trigger port reads when routed to `OFF` (`Rest`, D-046) |
 | internal routing | routage interne | an applet's CV port read by an instance, itself included, without a cable (D-048) |
 | shared source | source partagée | what belongs to the module and any input can read: `CLK`, `RST`, the cells (D-074) |
-| cell | case | one of `G1` to `G8`: a number, a level or a function set once, free while its kind is `OFF` (D-074) |
-| shared number | nombre partagé | what a cell `NUM` gives: a number in the unit of the setting that reads it, not a voltage (D-074) |
+| cell | case | one of `G1` to `G12`: a number, a level or a function set once, free while its kind is `OFF` (D-074) |
+| `NUM` cell | case `NUM` | a cell of kind `NUM`: it gives a number in the unit of the setting that reads it, not a voltage (D-074) |
 | `CLK`, ratio | `CLK`, rapport | the module's clock, and how many pulses a beat (`x4`) or beats a pulse (`/4`) an input reads of it (D-074) |
 | beat | temps | a quarter note of `CLK` |
 | link (between slots) | lien | one slot reading another's port, by an input port or an assignment (D-048) |

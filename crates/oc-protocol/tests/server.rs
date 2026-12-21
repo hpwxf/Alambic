@@ -420,6 +420,48 @@ fn every_request_s_replies_fit_the_room_kept_for_them() {
 }
 
 #[test]
+fn every_cell_at_its_fullest_fits_the_room_kept_for_a_listing() {
+    use oc_core::apps::InputSource;
+    use oc_core::shared::cell::{CellId, CellKind, CellSettings, LfoShape};
+    use oc_core::shared::clock::Ratio;
+    use oc_protocol::server::REPLY_ROOM;
+
+    let (mut server, mut engine) = opened();
+    // Every setting off its default, at what takes the most room.
+    let fullest = CellSettings {
+        kind: CellKind::Vca,
+        number: -9_999,
+        volts_mv: -10_000,
+        shape: LfoShape::Random,
+        synced: true,
+        rate_mhz: 99_000,
+        ratio: Ratio::every(64).unwrap(),
+        reset: InputSource::Clock(Ratio::times(24).unwrap()),
+        bipolar: true,
+        gated: true,
+        input: InputSource::Clock(Ratio::every(64).unwrap()),
+        attack_ms: 9_900,
+        hold_ms: 9_800,
+        decay_ms: 9_700,
+        sustain: 99,
+        release_ms: 9_600,
+        signal: InputSource::Jack(3),
+        ..CellSettings::DEFAULT
+    };
+    for cell in CellId::ALL {
+        engine.apps_mut().set_cell(cell, fullest).unwrap();
+    }
+    engine.tick();
+    let bytes = burst(&mut server, &mut engine, &Request::ListShared);
+    assert!(
+        bytes <= REPLY_ROOM,
+        "{bytes} bytes for {} cells",
+        CellId::ALL.len()
+    );
+    assert_eq!(server.outgoing().dropped(), 0);
+}
+
+#[test]
 fn requests_sent_together_wait_for_room_and_lose_no_reply() {
     use oc_core::apps::AppId;
     use oc_protocol::Target;

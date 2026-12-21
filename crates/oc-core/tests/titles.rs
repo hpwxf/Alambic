@@ -95,7 +95,7 @@ fn the_engine_s_pages_draw_their_titles_proportional() {
 fn the_pages_of_the_global_page_draw_their_titles_proportional() {
     let lines = [
         (GlobalLine::Patches, "PATCHES"),
-        (GlobalLine::Shared, "CLOCK & CELLS"),
+        (GlobalLine::ClockCells, "CLOCK & CELLS"),
         (GlobalLine::Setup, "SETUP"),
         (GlobalLine::Calibrate, "CALIBRATE"),
     ];
@@ -112,7 +112,7 @@ fn the_pages_of_the_global_page_draw_their_titles_proportional() {
         hold(&mut engine, &[Button::RightEncoder], 5);
         assert!(
             engine.patches_is_open()
-                || engine.shared_is_open()
+                || engine.clock_cells_is_open()
                 || engine.system_is_open()
                 || engine.calibration_is_open(),
             "{title} opened"

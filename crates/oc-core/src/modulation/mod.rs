@@ -256,7 +256,7 @@ pub enum Source {
         /// The port's rank among the instance's output ports, from 0.
         port: u8,
     },
-    /// A cell of the module, `G1` to `G8`.
+    /// A cell of the module, `G1` to `G12`.
     Cell(CellId),
 }
 

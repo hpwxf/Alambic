@@ -1350,7 +1350,7 @@ fn a_cell_that_reads_a_slot_is_listed_and_unplugged_with_it() {
 #[test]
 fn a_patch_reset_frees_every_cell() {
     let mut engine = mock_engine(0);
-    for index in 0..8 {
+    for index in 0..CellId::ALL.len() {
         set_cell(&mut engine, index, number(7));
     }
     engine.apps_mut().reset_patch();
@@ -1375,14 +1375,14 @@ fn note_submenu() -> MockEngine {
 /// Picks the setting `label` on the page of the source shown.
 fn pick(engine: &mut MockEngine, label: &str) {
     for _ in 0..10 {
-        if engine.shared_page().setting(engine.apps()) == Some(label) {
+        if engine.clock_cells_page().setting(engine.apps()) == Some(label) {
             return;
         }
         turn(engine, 0, 1);
     }
     panic!(
         "no {label} on the page of {:?}",
-        engine.shared_page().shown()
+        engine.clock_cells_page().shown()
     );
 }
 
@@ -1405,8 +1405,11 @@ fn the_submenu_opens_the_cell_it_reads_and_comes_back_to_it() {
     assert_eq!(note(&engine).input, Some(Source::Cell(cell(0))));
     assert_eq!(note(&engine).effect, Effect::Set, "as any source picked");
     click(&mut engine, Button::RightEncoder);
-    assert!(engine.shared_is_open());
-    assert_eq!(engine.shared_page().shown(), Some(SharedId::Cell(cell(0))));
+    assert!(engine.clock_cells_is_open());
+    assert_eq!(
+        engine.clock_cells_page().shown(),
+        Some(SharedId::Cell(cell(0)))
+    );
     // Its settings, and none of the submenu's.
     turn(&mut engine, 0, 4);
     let assigned = note(&engine);
@@ -1414,20 +1417,20 @@ fn the_submenu_opens_the_cell_it_reads_and_comes_back_to_it() {
     turn(&mut engine, 1, 2);
     assert!(engine.apps().cells().settings(cell(0)).rate_mhz > rate);
     click(&mut engine, Button::LeftEncoder);
-    assert!(!engine.shared_is_open() && !engine.global_is_open());
+    assert!(!engine.clock_cells_is_open() && !engine.global_is_open());
     assert_eq!(line(&engine), Some(AssignLine::Input), "as it was left");
     assert_eq!(note(&engine), assigned);
     // An operation's click goes to its value, not to the cell.
     turn(&mut engine, 0, 2);
     turn(&mut engine, 1, 1);
     click(&mut engine, Button::RightEncoder);
-    assert!(!engine.shared_is_open());
+    assert!(!engine.clock_cells_is_open());
     assert_eq!(line(&engine), Some(AssignLine::Value(0)));
     // A jack has no page.
     let mut engine = note_submenu();
     turn(&mut engine, 1, 1);
     click(&mut engine, Button::RightEncoder);
-    assert!(!engine.shared_is_open());
+    assert!(!engine.clock_cells_is_open());
     assert_eq!(line(&engine), Some(AssignLine::Input));
 }
 
@@ -1443,8 +1446,14 @@ fn a_free_cell_is_made_from_the_submenu() {
     let free = cell(2);
     assert_eq!(note(&engine).input, Some(Source::Cell(free)));
     click(&mut engine, Button::RightEncoder);
-    assert_eq!(engine.shared_page().shown(), Some(SharedId::Cell(free)));
-    assert_eq!(engine.shared_page().setting(engine.apps()), Some("KIND"));
+    assert_eq!(
+        engine.clock_cells_page().shown(),
+        Some(SharedId::Cell(free))
+    );
+    assert_eq!(
+        engine.clock_cells_page().setting(engine.apps()),
+        Some("KIND")
+    );
     // To the right, what gives a level; whatever it is, it sets the note.
     for kind in [CellKind::Volts, CellKind::Lfo] {
         turn(&mut engine, 1, 1);
@@ -1559,9 +1568,9 @@ fn ratchet_fires_no_burst_from_its_submenu() {
     click(&mut engine, Button::RightEncoder);
     turn(&mut engine, 1, 5);
     click(&mut engine, Button::RightEncoder);
-    assert!(engine.shared_is_open());
+    assert!(engine.clock_cells_is_open());
     assert_eq!(bursts(&mut engine), 0);
-    assert!(!engine.shared_is_open());
+    assert!(!engine.clock_cells_is_open());
     assert_eq!(assigning(&engine), Some(AssignLine::Input));
     assert_eq!(bursts(&mut engine), 0);
     assert_eq!(assigning(&engine), None);
@@ -1589,8 +1598,11 @@ fn a_row_of_the_routing_page_offers_the_cells_and_opens_them() {
     turn(&mut engine, 1, 5);
     assert_eq!(source(&engine), reads(2), "the last");
     click(&mut engine, Button::RightEncoder);
-    assert!(engine.shared_is_open());
-    assert_eq!(engine.shared_page().shown(), Some(SharedId::Cell(cell(2))));
+    assert!(engine.clock_cells_is_open());
+    assert_eq!(
+        engine.clock_cells_page().shown(),
+        Some(SharedId::Cell(cell(2)))
+    );
     click(&mut engine, Button::LeftEncoder);
     assert!(engine.routing_is_open());
     assert_eq!(
@@ -1606,8 +1618,8 @@ fn a_source_read_by_another_opens_from_it_and_comes_back() {
     set_cell(&mut engine, 1, gate(times(4), 20));
     turn(&mut engine, 1, 5);
     click(&mut engine, Button::RightEncoder);
-    let shown = |engine: &MockEngine| engine.shared_page().shown();
-    let setting = |engine: &MockEngine| engine.shared_page().setting(engine.apps());
+    let shown = |engine: &MockEngine| engine.clock_cells_page().shown();
+    let setting = |engine: &MockEngine| engine.clock_cells_page().setting(engine.apps());
     let cells = [0, 1].map(|index| Some(SharedId::Cell(cell(index))));
     assert_eq!(shown(&engine), cells[0]);
     // KIND, MODE, IN: only IN reads something.
@@ -1636,7 +1648,7 @@ fn a_source_read_by_another_opens_from_it_and_comes_back() {
     click(&mut engine, Button::LeftEncoder);
     assert_eq!((shown(&engine), setting(&engine)), (cells[0], Some("IN")));
     click(&mut engine, Button::LeftEncoder);
-    assert!(!engine.shared_is_open());
+    assert!(!engine.clock_cells_is_open());
     assert_eq!(line(&engine), Some(AssignLine::Input));
 }
 
@@ -1667,9 +1679,15 @@ fn a_cells_source_is_picked_among_the_levels() {
     assert_eq!(offered, expected);
     // The free one opens, as everywhere else.
     click(&mut engine, Button::RightEncoder);
-    assert_eq!(engine.shared_page().shown(), Some(SharedId::Cell(cell(3))));
+    assert_eq!(
+        engine.clock_cells_page().shown(),
+        Some(SharedId::Cell(cell(3)))
+    );
     click(&mut engine, Button::LeftEncoder);
-    assert_eq!(engine.shared_page().setting(engine.apps()), Some("SOURCE"));
+    assert_eq!(
+        engine.clock_cells_page().setting(engine.apps()),
+        Some("SOURCE")
+    );
     // `MODE` is that of the kind shown, not the one of `ENV`, kept beside.
     set_cell(&mut engine, 0, sample(CV1, InputSource::Jack(0)));
     pick(&mut engine, "MODE");
@@ -1706,9 +1724,12 @@ fn two_cells_that_read_each_other_do_not_pile_up() {
     turn(&mut engine, 0, 2);
     click(&mut engine, Button::RightEncoder);
     // From G2, G1 is the one it was opened from.
-    assert_eq!(engine.shared_page().shown(), Some(SharedId::Cell(cell(0))));
+    assert_eq!(
+        engine.clock_cells_page().shown(),
+        Some(SharedId::Cell(cell(0)))
+    );
     click(&mut engine, Button::LeftEncoder);
-    assert!(!engine.shared_is_open(), "back to the submenu at once");
+    assert!(!engine.clock_cells_is_open(), "back to the submenu at once");
 }
 
 #[test]
@@ -1746,8 +1767,95 @@ fn the_list_turns_the_main_value_of_every_source() {
         assert_eq!(turned, InputSource::Jack(1), "{:?}", settings.kind);
     }
     click(&mut engine, Button::RightEncoder);
-    assert_eq!(engine.shared_page().shown(), Some(SharedId::Cell(cell(2))));
+    assert_eq!(
+        engine.clock_cells_page().shown(),
+        Some(SharedId::Cell(cell(2)))
+    );
     click(&mut engine, Button::LeftEncoder);
-    assert!(engine.shared_is_open(), "the list again");
-    assert_eq!(engine.shared_page().shown(), None);
+    assert!(engine.clock_cells_is_open(), "the list again");
+    assert_eq!(engine.clock_cells_page().shown(), None);
+}
+
+// --- Twelve cells -------------------------------------------------------
+
+/// Whether `frame` shows `words` in the screen's font somewhere in its left
+/// third, lit or dark on a lit row, nothing else over the box it takes.
+fn shows_on_the_left(frame: &FrameBuffer, words: &str) -> bool {
+    let width = FONT_5X8.width_of(words);
+    (0..40).any(|left| {
+        let mut expected = FrameBuffer::new();
+        text::draw(
+            &mut expected,
+            words,
+            Point::new(left, 0),
+            TextStyle::lit(&FONT_5X8),
+        );
+        (0..=64 - ROW_HEIGHT).any(|top| {
+            let lit = |x: i32, y: i32| frame.pixel(x, top + y) == expected.pixel(x, y);
+            let dark = |x: i32, y: i32| frame.pixel(x, top + y) != expected.pixel(x, y);
+            let all = |same: &dyn Fn(i32, i32) -> bool| {
+                (left..left + width).all(|x| (0..ROW_HEIGHT - 1).all(|y| same(x, y)))
+            };
+            all(&lit) || all(&dark)
+        })
+    })
+}
+
+#[test]
+fn the_module_has_twelve_cells_named_g1_to_g12() {
+    let names: Vec<&str> = CellId::ALL.iter().map(|cell| cell.name()).collect();
+    let expected: Vec<String> = (1..=12).map(|number| format!("G{number}")).collect();
+    assert_eq!(names, expected);
+    assert_eq!(CellId::new(12), None, "none past G12");
+    assert_eq!(SharedId::COUNT, 13, "the clock, then twelve cells");
+    assert_eq!(SharedId::new(12), Some(SharedId::Cell(cell(11))));
+}
+
+#[test]
+fn the_twelfth_cell_moves_a_setting_and_reads_the_others() {
+    let mut engine = mock_engine(0);
+    engine.select_app(AppId::Supersaw);
+    let volts = CellSettings {
+        kind: CellKind::Volts,
+        volts_mv: 1_000,
+        ..CellSettings::DEFAULT
+    };
+    set_cell(&mut engine, 8, volts);
+    // G12 lets G9 through while TR1 is high: a cell reads one before it.
+    set_cell(&mut engine, 11, vca(reads(8), InputSource::Jack(0)));
+    set(&mut engine, TriggerChannel::One, true);
+    run(&mut engine, 3);
+    assert_eq!(level(&engine, 11), 1_000, "G12 gives G9's level");
+    let frequency = |engine: &mut MockEngine| {
+        run(engine, 2);
+        let app = engine.app::<SupersawApp>();
+        i64::from(app.frequency(&engine.assigned::<SupersawApp>()))
+    };
+    let before = frequency(&mut engine);
+    assign(&mut engine, 0, "NOTE", 11, Effect::Add);
+    let after = frequency(&mut engine);
+    assert!((after - 2 * before).abs() < before / 100, "an octave up");
+}
+
+#[test]
+fn the_page_scrolls_to_the_twelfth_cell_and_turns_it() {
+    let mut engine = mock_engine(0);
+    set_cell(&mut engine, 11, number(7));
+    hold(&mut engine, Button::Down);
+    click(&mut engine, Button::RightEncoder);
+    assert!(engine.clock_cells_is_open());
+    // Back from the clock, round to the last line (journal/D-069).
+    turn(&mut engine, 0, -1);
+    assert_eq!(engine.clock_cells_page().line(), SharedId::Cell(cell(11)));
+    turn(&mut engine, 1, 2);
+    assert_eq!(engine.apps().cells().settings(cell(11)).number, 9);
+    run(&mut engine, 40);
+    assert!(shows_on_the_left(engine.frame(), "G12"), "its line in view");
+    assert!(!shows_on_the_left(engine.frame(), "CLK"), "scrolled");
+    // And on round to the clock.
+    turn(&mut engine, 0, 1);
+    assert_eq!(engine.clock_cells_page().line(), SharedId::Clock);
+    run(&mut engine, 40);
+    assert!(shows_on_the_left(engine.frame(), "CLK"));
+    assert!(!shows_on_the_left(engine.frame(), "G12"));
 }

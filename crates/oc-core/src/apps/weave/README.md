@@ -53,7 +53,7 @@ before the apps that read it, so they see its ports on the same tick
 With no clock in the rack, `WEAVE`'s `CLOCK` reads the module's, `CLKx4` for a
 step per sixteenth, and both `RESET`s `RST` (README, *The module's clock*).
 One `LENGTH` for the two apps: both settings on the same cell, a `NUM`
-(README, *The shared cells*).
+(README, *The cells*).
 
 ### Triggers
 
