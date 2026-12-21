@@ -159,32 +159,26 @@ impl<F: NorFlash, B: DerefMut<Target = PatchBuffers>> PatchStore<F, B> {
     ///
     /// When the flash fails or holds what the store cannot make sense of.
     pub fn load(&mut self, slot: PatchSlot) -> Result<Option<&[u8]>, StoreError> {
-        let fetched = embassy_futures::block_on(
-            self.map
-                .fetch_item::<&[u8]>(&mut self.buffers.buffer, &slot.key()),
-        )?;
-        Ok(fetched.filter(|bytes| !bytes.is_empty()))
+        fetch(&mut self.map, &mut self.buffers.buffer, slot)
     }
 
     /// The patch in `slot` in this firmware's format, `None` for an empty
-    /// slot: a record of a release before that this build reads is
-    /// converted in the record buffer first ([`crate::formats::convert_patch`]),
-    /// and handed as it is when it does not convert, for the restore to
-    /// refuse (journal/D-new-format-support).
+    /// slot or one that does not convert: a record of a release before that
+    /// this build reads is converted in the record buffer first
+    /// ([`crate::formats::convert_patch`]; journal/D-new-format-support).
     ///
     /// # Errors
     ///
     /// When the flash fails or holds what the store cannot make sense of.
     pub fn load_current(&mut self, slot: PatchSlot) -> Result<Option<&[u8]>, StoreError> {
         let PatchBuffers { record, buffer } = &mut *self.buffers;
-        let fetched = embassy_futures::block_on(self.map.fetch_item::<&[u8]>(buffer, &slot.key()))?;
-        Ok(match fetched {
-            Some(bytes) if is_before(bytes) => match crate::formats::convert_patch(bytes, record) {
-                Ok(len) => record.get(..len),
-                Err(_) => Some(bytes),
-            },
-            other => other.filter(|bytes| !bytes.is_empty()),
-        })
+        let Some(bytes) = fetch(&mut self.map, buffer, slot)? else {
+            return Ok(None);
+        };
+        if !is_before(bytes) {
+            return Ok(Some(bytes));
+        }
+        Ok(converted(bytes, record).and_then(|len| record.get(..len)))
     }
 
     /// Stores the patch in `slot`, of a release before, again in this
@@ -198,10 +192,8 @@ impl<F: NorFlash, B: DerefMut<Target = PatchBuffers>> PatchStore<F, B> {
     /// What the flash reported.
     pub fn migrate(&mut self, slot: PatchSlot) -> Result<bool, StoreError> {
         let PatchBuffers { record, buffer } = &mut *self.buffers;
-        let fetched = embassy_futures::block_on(self.map.fetch_item::<&[u8]>(buffer, &slot.key()))?;
-        let Some(len) = fetched
-            .filter(|bytes| is_before(bytes))
-            .and_then(|bytes| crate::formats::convert_patch(bytes, record).ok())
+        let Some(len) =
+            fetch(&mut self.map, buffer, slot)?.and_then(|bytes| converted(bytes, record))
         else {
             return Ok(false);
         };
@@ -239,8 +231,7 @@ impl<F: NorFlash, B: DerefMut<Target = PatchBuffers>> PatchStore<F, B> {
         // The patch read is borrowed from the map's buffer, behind its
         // key: copied whole into the record, which the save then writes.
         let PatchBuffers { record, buffer } = &mut *self.buffers;
-        let fetched = embassy_futures::block_on(self.map.fetch_item::<&[u8]>(buffer, &slot.key()))?;
-        let Some(bytes) = fetched.filter(|bytes| !bytes.is_empty()) else {
+        let Some(bytes) = fetch(&mut self.map, buffer, slot)? else {
             return Ok(false);
         };
         let len = bytes.len();
@@ -484,6 +475,26 @@ where
         Ok(false) => PatchOutcome::Unreadable,
         Err(_) => PatchOutcome::Failed,
     }
+}
+
+/// The bytes of the patch in `slot`, read into `buffer`; `None` for an empty
+/// slot. The one read of a slot, whatever is done with it then.
+fn fetch<'b, F: NorFlash>(
+    map: &mut MapStorage<u8, F, NoCache>,
+    buffer: &'b mut [u8],
+    slot: PatchSlot,
+) -> Result<Option<&'b [u8]>, StoreError> {
+    let fetched = embassy_futures::block_on(map.fetch_item::<&[u8]>(buffer, &slot.key()))?;
+    Ok(fetched.filter(|bytes| !bytes.is_empty()))
+}
+
+/// `bytes` converted into `record` when they are a record of a release
+/// before that this build reads: its length; `None` for any other, or one
+/// that does not convert. What loading and migrating share.
+fn converted(bytes: &[u8], record: &mut [u8]) -> Option<usize> {
+    is_before(bytes)
+        .then(|| crate::formats::convert_patch(bytes, record).ok())
+        .flatten()
 }
 
 /// Whether `bytes` are a record of a format before this firmware's that it
