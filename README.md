@@ -348,6 +348,8 @@ turned. The apps play on behind it, their inputs and outputs live. The press
 or the turn that stops it does nothing else: the app's screen comes back as
 it was. No pixel stays lit over the loop, which spares the OLED.
 
+<p align="center"><img src="docs/images/screensaver.png" alt="The screensaver: the bottom of the still's gourd, the liquid boiling in it and the fire licking the glass, its whole loop of 24 seconds"></p>
+
 ### Version
 
 `VERSION` on the global page (journal/D-076) shows, in a frame
