@@ -86,7 +86,7 @@ use oc_core::patch::store::Started;
 use oc_core::patch::{self, PatchBuffers, PatchStore};
 use oc_core::platform::{CV_CHANNELS, Clock as _, CvChannel};
 use oc_core::profile::Stage;
-use oc_core::settings::{LoadOutcome, MODULE_TRIGGER_DELAY_MICROS, Settings, SettingsStore};
+use oc_core::settings::{MODULE_TRIGGER_DELAY_MICROS, Settings, SettingsStore};
 use oc_core::toast::SaveOutcome;
 use oc_drivers::panel::Panel;
 use oc_drivers::shared_bus::SharedBus;
@@ -764,13 +764,8 @@ fn settings_in_static(
         Ok(flash) => {
             let patches = flash.sibling(Region::PATCHES);
             let store = SETTINGS.init_with(|| SettingsStore::new(flash));
-            let (settings, outcome) = store.load_or_default();
+            let outcome = oc_core::settings::start(engine, store, module_defaults());
             log::info!("settings: {outcome:?}");
-            engine.set_stored_settings_format(store.stored_format());
-            engine.apply_settings(match outcome {
-                LoadOutcome::Loaded | LoadOutcome::FactoryCalibration => settings,
-                LoadOutcome::Empty | LoadOutcome::Failed(_) => module_defaults(),
-            });
             (Some(store), Some(patches))
         }
         Err(error) => {

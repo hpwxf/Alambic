@@ -24,7 +24,7 @@ use oc_core::platform::{
     BUTTONS, Button, CV_CHANNELS, CvChannel, MilliVolts, TRIGGER_CHANNELS, TriggerChannel,
 };
 use oc_core::playback::{Patch, Player};
-use oc_core::settings::{LoadOutcome, SettingsStore};
+use oc_core::settings::{LoadOutcome, Settings, SettingsStore};
 use oc_core::testing::{
     BareMockEngine, MEMORY_FLASH_BYTES, MemoryFlash, PATCH_MEMORY_FLASH_BYTES, PatchMemoryFlash,
     bare_mock_engine_at_boot,
@@ -288,10 +288,7 @@ impl Simulator {
     ) -> Result<LoadOutcome, WrongSize> {
         let flash: MemoryFlash = flash_of(image)?;
         let mut store = SettingsStore::new(flash);
-        let (settings, outcome) = store.load_or_default();
-        self.engine.apply_settings(settings);
-        self.engine
-            .set_stored_settings_format(store.stored_format());
+        let outcome = oc_core::settings::start(&mut self.engine, &mut store, Settings::DEFAULT);
         self.settings = Some(KeptSettings { keeper, store });
         Ok(outcome)
     }

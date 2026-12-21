@@ -28,7 +28,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::acceleration::MAX_ACCELERATION;
 use crate::calibration::Calibration;
-use crate::platform::ENCODERS;
+use crate::engine::Engine;
+use crate::platform::{AnalogIn, AnalogOut, Clock, Controls, DigitalIn, Display, ENCODERS};
 
 /// Version of the stored format, also the map key it is stored under.
 ///
@@ -302,9 +303,8 @@ type NoCache = Cache<Uncached, Uncached, Uncached, u8>;
 pub struct SettingsStore<F: NorFlash> {
     map: MapStorage<u8, F, NoCache>,
     buffer: [u8; ENCODED_MAX],
-    /// The format of the settings last loaded or saved, or found but not
-    /// read; `None` before or for none: what the page `VERSION` shows
-    /// (journal/D-new-version-page).
+    /// The format of the settings last loaded, or found but not read; `None`
+    /// before or for none: what the engine is told at start (journal/D-new-version-page).
     found: Option<u8>,
 }
 
@@ -328,8 +328,8 @@ impl<F: NorFlash> SettingsStore<F> {
     }
 
     /// The format of the settings [`Self::load`] found, read or not
-    /// ([`reads`]), or [`FORMAT`] once [`Self::save`] wrote them; `None`
-    /// before either, or for none stored.
+    /// ([`reads`]); `None` before it, or for none stored. What the engine is
+    /// told at start ([`start`]), and keeps from then on.
     #[must_use]
     pub const fn stored_format(&self) -> Option<u8> {
         self.found
@@ -391,7 +391,6 @@ impl<F: NorFlash> SettingsStore<F> {
     /// Returns an error if the flash fails or the store is inconsistent.
     pub fn save(&mut self, settings: &Settings) -> Result<(), StoreError> {
         embassy_futures::block_on(self.map.store_item(&mut self.buffer, &FORMAT, settings))?;
-        self.found = Some(FORMAT);
         Ok(())
     }
 
@@ -399,6 +398,58 @@ impl<F: NorFlash> SettingsStore<F> {
     pub const fn flash(&mut self) -> &mut F {
         self.map.flash()
     }
+}
+
+/// Starts `engine` on the settings `store` holds, `defaults` in place of
+/// none or of a store that failed, and tells it their format: the one way
+/// every backend with a store starts, as [`crate::patch::store::start`] for
+/// the patches. What the load came to, for the backend's log.
+pub fn start<A, O, D, C, K, S, F>(
+    engine: &mut Engine<A, O, D, C, K, S>,
+    store: &mut SettingsStore<F>,
+    defaults: Settings,
+) -> LoadOutcome
+where
+    A: AnalogIn,
+    O: AnalogOut,
+    D: DigitalIn,
+    C: Controls,
+    K: Clock,
+    S: Display,
+    F: NorFlash,
+{
+    let (settings, outcome) = store.load_or_default();
+    engine.set_stored_settings_format(store.stored_format());
+    engine.apply_settings(match outcome {
+        LoadOutcome::Loaded | LoadOutcome::FactoryCalibration => settings,
+        LoadOutcome::Empty | LoadOutcome::Failed(_) => defaults,
+    });
+    outcome
+}
+
+/// Starts `engine` on the settings of `document`, which a backend without a
+/// store keeps in its own (VCV Rack's patch), and tells it their format,
+/// its first byte, even when this build does not read it
+/// (journal/D-new-format-support); a damaged document shows as its format
+/// too. Whether they were applied.
+pub fn start_from_document<A, O, D, C, K, S>(
+    engine: &mut Engine<A, O, D, C, K, S>,
+    document: &[u8],
+) -> bool
+where
+    A: AnalogIn,
+    O: AnalogOut,
+    D: DigitalIn,
+    C: Controls,
+    K: Clock,
+    S: Display,
+{
+    engine.set_stored_settings_format(document.first().copied());
+    let Some(settings) = decode(document) else {
+        return false;
+    };
+    engine.apply_settings(settings);
+    true
 }
 
 #[cfg(test)]
@@ -493,7 +544,6 @@ mod tests {
         assert_eq!(store.load().unwrap().is_some(), reads(FORMAT_V5));
         assert_eq!(store.stored_format(), Some(FORMAT_V5));
         store.save(&unusual()).unwrap();
-        assert_eq!(store.stored_format(), Some(FORMAT), "saved");
         let mut again = SettingsStore::new(store.map.flash().clone());
         assert!(again.load().unwrap().is_some());
         assert_eq!(again.stored_format(), Some(FORMAT));

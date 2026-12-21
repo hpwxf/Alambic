@@ -577,16 +577,7 @@ pub unsafe extern "C" fn oc_engine_settings_load(
     // SAFETY: see the function's own safety contract.
     unsafe {
         with_host(engine, false, |host| {
-            // The document's format, for the page `VERSION`: told even when
-            // this build does not read it (journal/D-new-format-support), or
-            // when the document is damaged, which then shows as its format.
-            host.engine
-                .set_stored_settings_format(bytes.first().copied());
-            let Some(settings) = settings::decode(bytes) else {
-                return false;
-            };
-            host.engine.apply_settings(settings);
-            true
+            settings::start_from_document(&mut host.engine, bytes)
         })
     }
 }
