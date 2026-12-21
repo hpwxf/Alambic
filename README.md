@@ -85,10 +85,11 @@ gesture of their own: `RATCHET` fires a burst, `CONTOUR` holds its gate,
 | Gesture | What it does |
 |---|---|
 | `up` or `down`, short | shows the slot to the left or right, empty ones included, round from the last to the first (on the routing page too) |
-| `up` + `down` held together | opens or closes the **app menu** |
+| `up` + `down` held together | on an app's screen, opens the **app menu** |
 | both encoders held together | on an app's screen, opens the page `SETUP`'s `ENC CHORD` names: the routing page, the global page (by default), the shared sources, the screensaver or the patches; the left click comes back to the app |
-| `up`, long (one second) | opens or closes the shown app's **routing page** |
-| `down`, long | opens or closes the **global page** |
+| `up`, long (one second) | on an app's screen, opens its **routing page** |
+| `down`, long | on an app's screen, opens the **global page** |
+| left encoder's click | closes any page, back to where it was opened from: the one way out (journal/D-075) |
 | right encoder, long | in the step editor of `MELODY`, `NOTES` or `WEAVE`, draws the step anew; on an app's other screens, nothing |
 
 On an app's screen both clicks act on their release, so that a long press
@@ -104,7 +105,7 @@ Apps do not use `up` and `down` themselves. Both fire on **release**, and not
 at all when the chord formed while they were down: otherwise the first of
 the two presses would act before the chord could be seen. In the simulator
 the chord is `m`; in VCV Rack, right-click the module and choose
-*Open/close app menu*. The encoders' chord is `u` in the simulator (holding
+*Open app menu*. The encoders' chord is `u` in the simulator (holding
 `a` and `y` in the browser), *Open the page SETUP names* in Rack.
 
 A column of marks left of the title, as wide as a scroll bar, shows the
@@ -129,7 +130,9 @@ does.
 * The left encoder picks the category, the right one the app; `up` and
   `down` step to the previous or next app across the categories.
 * A right click puts the highlighted app in the shown slot, started afresh;
-  a left click, or the chord again, closes the menu and changes nothing.
+  a left click closes the menu and changes nothing, as it closes every page:
+  the chord, a long `up` or `down` open their page from an app's screen and
+  close none (journal/D-075).
 * A new app takes the outputs no other app uses, in order (`RATCHET` beside
   `SUPERSAW` gets D); `CATALYST` takes two at most, for the first of its
   lanes. `-` frees the slot's outputs, which go to 0 V.
@@ -708,7 +711,7 @@ the left encoder move between lines, the right encoder changes the
 highlighted value, and pressing it runs `SAVE`.
 Changes show at once; `SAVE` keeps and stores them (the screen confirms with
 `SETTINGS SAVED`, or `SAVE FAILED!`); pressing the left
-encoder on any line, or `up` + `down`, leaves and puts back what was in force,
+encoder on any line leaves and puts back what was in force,
 without asking. The apps play on behind the screen, so a changed
 `TRIG DELAY` is heard at once; `SAVE` may cut the sound for a few
 milliseconds while it writes the flash. The screen always reads the encoders as
@@ -823,8 +826,7 @@ encoder switch at power-up. The steps are those of the Phazerville firmware, so 
 `up`/`down` go to the previous/next step, the right encoder adjusts or
 chooses, pressing it toggles coarse steps on a DAC point or captures on an ADC
 step. Pressing the left encoder abandons the wizard; once something was
-measured it asks first, `PUSH L AGAIN TO LEAVE`. `up` + `down` abandons it at
-once.
+measured it asks first, `PUSH L AGAIN TO LEAVE`.
 
 1. **Start fresh?** `YES` starts from the factory calibration.
 2. **DAC A to D**, two points each: every output is driven to −3 V, then to
@@ -978,8 +980,8 @@ one-keystroke way to do it; to hold them by hand instead, press `Shift+↑` then
 `Shift+↓` (in either order), and `Shift+↑`/`Shift+↓` again to release them.
 A long press is formed the same way, as a terminal sends no key release and
 holding a key down would only repeat it: `Shift+↑`, a second of real time,
-then `Shift+↑` again opens the shown app's routing page, and closes it. In
-the app menu, `m` closes it; the routing page has no meaning there. The encoders' presses and turns do
+then `Shift+↑` again opens the shown app's routing page; the left encoder's
+click closes it, as every page. The encoders' presses and turns do
 what each app gives them; the panel's gestures are under *Apps and the app
 menu*.
 
@@ -1349,7 +1351,7 @@ a Rack SDK path.
 **Opening the app menu in Rack.** The module's buttons are Rack's momentary
 push buttons, and a mouse has one pointer, so the hardware's up + down chord
 cannot be played on the panel. Right-click the module and choose
-**Open/close app menu** instead; it holds both buttons down for ten engine
+**Open app menu** instead; it holds both buttons down for ten engine
 ticks, which is the same gesture the engine sees from two thumbs. Everything
 after that — moving the highlight, launching — works from the panel as usual.
 **Open the page SETUP names** does the same for both encoder switches.

@@ -169,12 +169,11 @@ fn cancel_changes_nothing() {
 }
 
 #[test]
-fn the_chord_cancels_too() {
+fn the_chord_neither_cancels_nor_replaces() {
     let mut engine = linked();
     pick(&mut engine, AppId::Tone);
     chord(&mut engine);
-    assert!(!engine.replace_is_open());
-    assert!(!engine.menu_is_open(), "back to the applet, not the menu");
+    assert!(engine.replace_is_open(), "the left switch alone leaves");
     assert_eq!(engine.current_app(), AppId::Ratchet);
 }
 

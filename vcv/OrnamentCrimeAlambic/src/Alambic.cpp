@@ -420,7 +420,7 @@ struct AlambicWidget : ModuleWidget {
             return;
         }
         menu->addChild(new MenuSeparator);
-        menu->addChild(createMenuItem("Open/close app menu", "up + down",
+        menu->addChild(createMenuItem("Open app menu", "up + down",
                                        [alambic]() { alambic->requestAppMenu(); }));
         menu->addChild(createMenuItem("Open the page SETUP names", "both encoders",
                                        [alambic]() { alambic->requestEncoderChord(); }));

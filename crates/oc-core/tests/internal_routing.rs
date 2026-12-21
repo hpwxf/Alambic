@@ -316,7 +316,7 @@ fn melody_steps_on_ratchets_thru_once_its_clock_reads_it() {
         .unwrap()
         .source(InputKind::Trigger, 0);
     assert_eq!(plugged, InputSource::lane(0, 0), "CLOCK <- 1:THRU");
-    hold(&mut engine, Button::Up, LONG_PRESS_TICKS + 10);
+    close(&mut engine);
     assert!(!engine.routing_is_open());
 
     // Each clock on TR1 reaches MELODY through RATCHET, one tick late.

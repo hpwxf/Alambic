@@ -781,41 +781,14 @@ where
 
     /// Opens, closes and drives the app menu from this tick's panel input.
     ///
-    /// The chord is handled before navigation, and never both in one tick: the
-    /// tick that opens the menu must not also move its highlight or close it
-    /// again.
-    ///
-    /// On the settings screen the chord leaves without keeping the draft,
-    /// rather than opening the menu over it.
+    /// The chord opens the menu from the applet's screen, and is handled
+    /// before navigation: the tick that opens the menu must not also move its
+    /// highlight. On a page it does nothing: the left switch alone leaves a
+    /// page (journal/D-075).
     fn route_panel(&mut self, snapshot: &InputSnapshot, wired: [i8; 2]) {
-        if snapshot.buttons.menu_chord() {
-            match self.screen {
-                Screen::Menu
-                | Screen::Replace
-                | Screen::Routing
-                | Screen::Global
-                | Screen::Version
-                | Screen::Notice
-                | Screen::Shared
-                | Screen::Patches
-                | Screen::Screensaver(_) => {
-                    self.screen = Screen::App;
-                }
-                Screen::System => {
-                    self.settings = *self.system.original();
-                    self.screen = Screen::App;
-                }
-                Screen::Calibration => {
-                    if let WizardOutcome::Discard(settings) = self.wizard.discard() {
-                        self.settings = settings;
-                    }
-                    self.screen = Screen::App;
-                }
-                Screen::App | Screen::Splash => {
-                    self.menu.open(self.apps.current());
-                    self.screen = Screen::Menu;
-                }
-            }
+        if snapshot.buttons.menu_chord() && matches!(self.screen, Screen::App | Screen::Splash) {
+            self.menu.open(self.apps.current());
+            self.screen = Screen::Menu;
             return;
         }
 
@@ -848,10 +821,9 @@ where
             // A short `up` or `down` moves the focus to the applet left or
             // right, from the last round to the first and back, on the
             // applet's screen as on its routing page; a long `up` opens that
-            // page, and closes it again (journal/D-046, revision of
-            // 2026-11-26). A long `down` opens the global settings page,
-            // and closes it again (journal/D-054). The encoders' chord opens
-            // the page `SETUP` names (journal/D-075).
+            // page (journal/D-046), a long `down` the global settings page
+            // (journal/D-054), the encoders' chord the page `SETUP` names;
+            // the left switch alone closes each (journal/D-075).
             Screen::App => {
                 self.move_focus(&snapshot.buttons);
                 if snapshot.buttons.long_pressed(Button::Up) {
@@ -885,11 +857,7 @@ where
                 }
             }
             Screen::Routing => {
-                if snapshot.buttons.long_pressed(Button::Up) {
-                    self.screen = Screen::App;
-                } else if snapshot.buttons.long_pressed(Button::Down) {
-                    self.open_global();
-                } else if self.move_focus(&snapshot.buttons) {
+                if self.move_focus(&snapshot.buttons) {
                     self.routing.open();
                 } else {
                     self.route_routing(snapshot);
@@ -1063,13 +1031,9 @@ where
         }
     }
 
-    /// Drives the global settings page: a long `down` or the left switch
-    /// closes it, the right one opens the page of its line (journal/D-054).
+    /// Drives the global settings page: the left switch closes it, the right
+    /// one opens the page of its line (journal/D-054).
     fn route_global(&mut self, snapshot: &InputSnapshot) {
-        if snapshot.buttons.long_pressed(Button::Down) {
-            self.screen = Screen::App;
-            return;
-        }
         match self
             .global
             .update(&snapshot.buttons, snapshot.controls.encoder_delta)
@@ -1119,15 +1083,11 @@ where
         }
     }
 
-    /// Drives the page `VERSION`: a long `down` closes it as it does the
-    /// global page, the left switch goes back to where it was opened from,
+    /// Drives the page `VERSION`: the left switch goes back to where it was
+    /// opened from,
     /// the right one saves settings stored in an older format
     /// (journal/D-new-version-page).
     fn route_version(&mut self, snapshot: &InputSnapshot) {
-        if snapshot.buttons.long_pressed(Button::Down) {
-            self.screen = Screen::App;
-            return;
-        }
         match version::update_page(&snapshot.buttons, self.stored_formats()) {
             Some(VersionOutcome::MigrateSettings) => self.save_requested = true,
             Some(VersionOutcome::Close) => self.screen = self.opened_from,
@@ -1135,14 +1095,9 @@ where
         }
     }
 
-    /// Drives the shared sources' page: a long `down` closes it as it does
-    /// the global page, the left switch goes back to where it was opened
-    /// from (journal/D-074).
+    /// Drives the shared sources' page: the left switch goes back to where
+    /// it was opened from (journal/D-074).
     fn route_shared(&mut self, snapshot: &InputSnapshot) {
-        if snapshot.buttons.long_pressed(Button::Down) {
-            self.screen = Screen::App;
-            return;
-        }
         match self.shared.update(snapshot, &mut self.apps) {
             Some(Origin::Global) => self.screen = Screen::Global,
             // Not opened again: the row picked is the one it was left on.
@@ -1154,15 +1109,10 @@ where
         }
     }
 
-    /// Drives the patch page: a long `down` closes it as it does the global
-    /// page, the left switch goes back to where it was opened from, that
-    /// page or the applet's screen, by the encoders' chord (journal/D-060,
-    /// D-075).
+    /// Drives the patch page: the left switch goes back to where it was
+    /// opened from, the global page or the applet's screen, by the encoders'
+    /// chord (journal/D-060, D-075).
     fn route_patches(&mut self, snapshot: &InputSnapshot) {
-        if snapshot.buttons.long_pressed(Button::Down) {
-            self.screen = Screen::App;
-            return;
-        }
         match self
             .patches
             .update(&snapshot.buttons, snapshot.controls.encoder_delta)

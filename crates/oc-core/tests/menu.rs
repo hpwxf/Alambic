@@ -92,14 +92,19 @@ fn pressing_up_then_down_one_after_the_other_does_not_open_the_menu() {
 }
 
 #[test]
-fn the_chord_closes_the_menu_without_changing_app() {
+fn the_chord_opens_the_menu_and_the_left_switch_alone_closes_it() {
     let mut engine = mock_engine(0);
     chord(&mut engine);
     assert!(engine.menu_is_open());
 
     chord(&mut engine);
+    assert!(
+        engine.menu_is_open(),
+        "the chord only opens it (journal/D-075)"
+    );
 
-    assert!(!engine.menu_is_open(), "the chord toggles the menu");
+    tap(&mut engine, Button::LeftEncoder);
+    assert!(!engine.menu_is_open());
     assert_eq!(engine.current_app(), AppId::Diagnostic);
 }
 
@@ -228,7 +233,7 @@ fn menu_navigation_does_not_reach_the_running_app() {
         controls.turn(1, 5);
     }
     run_ticks(&mut engine, 2);
-    chord(&mut engine);
+    tap(&mut engine, Button::LeftEncoder);
 
     assert!(!engine.menu_is_open());
     assert_eq!(
@@ -288,7 +293,7 @@ fn the_menu_screen_replaces_the_applet_screen() {
         "the menu must take the panel over from the applet"
     );
 
-    chord(&mut engine);
+    tap(&mut engine, Button::LeftEncoder);
     run_ticks(&mut engine, 1);
     assert_ne!(
         *engine.frame(),

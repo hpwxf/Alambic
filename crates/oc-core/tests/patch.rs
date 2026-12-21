@@ -753,7 +753,7 @@ fn the_panel_saves_then_loads_a_patch_from_the_global_page() {
 }
 
 #[test]
-fn the_left_click_goes_back_to_the_global_page_and_a_long_down_closes_both() {
+fn the_left_click_goes_back_to_the_global_page_and_a_long_down_closes_neither() {
     let mut engine = mock_engine(0);
     long_press(&mut engine, Button::Down);
     turn(&mut engine, 0, 1);
@@ -764,6 +764,9 @@ fn the_left_click_goes_back_to_the_global_page_and_a_long_down_closes_both() {
     click(&mut engine);
     assert!(engine.patches_is_open());
     long_press(&mut engine, Button::Down);
+    assert!(engine.patches_is_open(), "the left switch alone leaves");
+    left_click(&mut engine);
+    left_click(&mut engine);
     assert!(!engine.patches_is_open() && !engine.global_is_open());
 }
 

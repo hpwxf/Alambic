@@ -115,7 +115,7 @@ fn boot_holding(engine: &mut MockEngine, buttons: &[Button]) {
 }
 
 #[test]
-fn the_applet_plays_behind_setup_and_the_chord_leaves_without_keeping_edits() {
+fn the_applet_plays_behind_setup_and_the_left_switch_leaves_without_keeping_edits() {
     let mut engine = mock_engine(0);
     {
         let (analog_in, ..) = engine.parts_mut();
@@ -136,7 +136,7 @@ fn the_applet_plays_behind_setup_and_the_chord_leaves_without_keeping_edits() {
         "the applet plays on: CV2 reaches B (journal/D-026, revision of 2026-12-04)"
     );
 
-    chord(&mut engine);
+    tap(&mut engine, Button::LeftEncoder);
     assert!(!engine.system_is_open());
     assert_eq!(engine.settings(), &Settings::DEFAULT, "nothing was kept");
     assert!(!engine.take_save_request());
@@ -217,7 +217,7 @@ fn holding_up_and_down_through_the_splash_opens_safe_mode() {
     );
 
     // Leaving without saving restores what was stored.
-    chord(&mut engine);
+    tap(&mut engine, Button::LeftEncoder);
     assert_eq!(engine.settings(), &stored);
 }
 
@@ -274,12 +274,16 @@ fn the_wizard_drives_the_outputs_and_a_saved_dac_point_reaches_the_jack() {
 }
 
 #[test]
-fn the_chord_abandons_the_wizard() {
+fn the_chord_leaves_the_wizard_open_and_the_left_switch_abandons_it() {
     let mut engine = mock_engine(0);
     open_calibration(&mut engine);
     tap(&mut engine, Button::Down);
     turn(&mut engine, 1, 10);
     chord(&mut engine);
+    assert!(engine.calibration_is_open());
+    // The wizard asks before it drops what it measured: twice.
+    tap(&mut engine, Button::LeftEncoder);
+    tap(&mut engine, Button::LeftEncoder);
     assert!(!engine.calibration_is_open());
     assert_eq!(engine.settings(), &Settings::DEFAULT);
     assert!(!engine.take_save_request());
@@ -460,16 +464,20 @@ fn the_screen_shows_a_forced_output_as_the_jack_carries_it() {
 }
 
 #[test]
-fn a_long_down_opens_and_closes_the_global_page_and_the_menu_has_no_setup() {
+fn a_long_down_opens_the_global_page_and_the_menu_has_no_setup() {
     let mut engine = mock_engine(0);
     long_down(&mut engine);
     assert!(engine.global_is_open());
     long_down(&mut engine);
-    assert!(!engine.global_is_open(), "the same gesture closes it");
-    long_down(&mut engine);
+    assert!(
+        engine.global_is_open(),
+        "the same gesture does not close it"
+    );
     chord(&mut engine);
-    assert!(!engine.global_is_open(), "so does the menu chord");
-    assert!(!engine.system_is_open());
+    assert!(engine.global_is_open(), "nor does the menu chord");
+    tap(&mut engine, Button::LeftEncoder);
+    assert!(!engine.global_is_open() && !engine.system_is_open());
+    assert!(!engine.menu_is_open());
 }
 
 #[test]
@@ -502,8 +510,9 @@ fn the_host_cannot_store_settings_still_drafted_on_the_panel() {
     open_setup(&mut engine);
     assert_eq!(engine.request_save_from_host(), Err(oc_core::engine::Busy));
     assert!(!engine.take_save_request());
-    chord(&mut engine);
+    tap(&mut engine, Button::LeftEncoder);
     assert!(!engine.system_is_open());
+    tap(&mut engine, Button::LeftEncoder);
 
     open_calibration(&mut engine);
     assert_eq!(engine.request_save_from_host(), Err(oc_core::engine::Busy));

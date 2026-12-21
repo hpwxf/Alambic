@@ -133,8 +133,8 @@ Covers, from `crates/oc-core/tests/`:
   byte-for-byte reproducibility of the rendered screen for a fixed input
   sequence.
 * `menu.rs` — behavioural tests of the app menu, likewise through
-  `Engine::tick`: the `up`+`down` chord opens and closes it without either
-  button firing its own action, navigation with the buttons (across the
+  `Engine::tick`: the `up`+`down` chord opens it without either button firing
+  its own action, and closes nothing, navigation with the buttons (across the
   categories), the left encoder (the category) and the right one (the app in
   it), launching from the right encoder press and closing from the left one, the
   running applet keeping its
@@ -1975,7 +1975,7 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
   in Rack (it showed in Rack's module browser, `8bdd9bc`), but there is no
   recorded check of patching cables to it. There is no automated way to do
   that; treat the panel layout, the knob-as-encoder interaction and the
-  "Open/close app menu" context entry in `Alambic.cpp` as unverified until
+  "Open app menu" context entry in `Alambic.cpp` as unverified until
   someone has. `TONE` played at Rack's sample rate through `oc_engine_audio`
   (journal/D-033) has not been heard in Rack either. The plugin's side of
   Rack's two threads (journal/D-015, R4) is not tested: the C++ is built in

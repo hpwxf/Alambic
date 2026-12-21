@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-075 |
-| **Date** | 2026-12-20 (last revision, [R-new-chord](#r-new-chord)) |
+| **Date** | 2026-12-21 (last revision, [R-new-left-only](#r-new-left-only)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `shared-sources`, step 28: this entry, its revisions of the others, the tests and the code in one commit; [R1](#r1) to [R3](#r3) and the fixes of each review in commits of their own; [R-new-chord](#r-new-chord): branch `panel-fixes`, the entry, the tests and the code in one commit |
+| **Commits** | branch `shared-sources`, step 28: this entry, its revisions of the others, the tests and the code in one commit; [R1](#r1) to [R3](#r3) and the fixes of each review in commits of their own; [R-new-chord](#r-new-chord): branch `panel-fixes`, the entry, the tests and the code in one commit; [R-new-left-only](#r-new-left-only): branch `panel-fixes` |
 | **Relations** | reverses D-054's "the left switch acts where the left encoder picks" ([R8](D-054-global-settings-page.md#r8)); revises D-021 (the menu), D-026 (`SETUP`), D-027 (the calibration wizard), D-035 (the assignment submenu), D-046 (the routing page), D-048 (`REPLACE`), D-060 (`PATCHES` and its name editor) and D-074; completes D-069, which says where the left encoder stops; keeps the click on release of D-049; the encoders' chord ([R-new-chord](#r-new-chord)) opens D-070's screensaver among its pages, its setting kept by D-028 |
 
 ## 1. Context
@@ -112,9 +112,10 @@ right click of `PATCHES` acts on its release, so that a chord begun with it load
 from `GLOBAL`, go back to it when left without keeping anything; `SAVE` still goes back to the applet, and so does
 either after a power-up gesture.
 
-**What stays.** The long press that draws a step anew in an editor, a long `down`, which closes `GLOBAL`,
-`SHARED PARAMETERS` and `PATCHES` at once, and the menu chord, which closes `SETUP` and the wizard too. These two, which
-hold a draft, take no long `down`.
+**The left click alone closes a page** ([R-new-left-only](#r-new-left-only)): the menu, `REPLACE`, the routing page,
+`GLOBAL` and every page it opens, `SETUP`, the wizard, `VERSION` and its notice. A long `up` or `down` and the menu
+chord open their page from an applet's screen and do nothing on a page; the screensaver alone still wakes on any
+button. What stays is the long press that draws a step anew in an editor.
 
 **Where turning differs.** The clicks follow the rule everywhere; the turns do not on four pages, whose two encoders
 both pick or both set: the menu (the left one the category, the right one the app), `REPLACE` (the left one scrolls the
@@ -130,6 +131,10 @@ submenu, which is the applet's, is closed on the release.
 
 ## 4. Why
 
+* **The left click alone rather than the gestures that opened a page too** ([R-new-left-only](#r-new-left-only)). A
+  long `down` closed four pages but not the two that hold a draft, a long `up` the routing page alone, and the chord
+  every page but went straight to the applet: three ways out, each with its exceptions. One switch leaves every page,
+  back to where it was opened from.
 * **The right switch to enter rather than the left one.** It is the rule the applets already had: the submenu is
   opened from a setting by the encoder that turns it, and the editors by the left one. The other way round, every
   applet's main gesture changed, and the left click of `MELODY`, `RATCHET` or `CONTOUR` had to find another place.
@@ -212,3 +217,16 @@ picked. It has a line of its own.
 * The simulator forms the chord in one keystroke (`u`), Rack from its context menu.
 * At review: the chord made again on the page it opened leaked its second switch to the applet, and its right press
   loaded or saved on `PATCHES`. A page that takes one switch now takes both; `PATCHES` acts on the right release.
+
+<a id="r-new-left-only"></a>
+
+### R-new-left-only — 2026-12-21: the left click alone closes a page
+
+* A long `down` no longer closes `GLOBAL`, `SHARED PARAMETERS`, `PATCHES` and `VERSION`, nor a long `up` the routing
+  page, nor the menu chord any page, the menu included; a long `down` on the routing page no longer opens `GLOBAL`.
+  Each opens its page from an applet's screen only. The left click closes every page, back to where it was opened
+  from; the wizard still asks before it drops what it measured.
+* Asked for after an audit of the pages: three ways to leave, each with its own exceptions (D-021, D-046, D-054).
+* Tests: `no_gesture_but_the_left_switch_closes_a_page` (`crates/oc-core/tests/encoder_switches.rs`); the tests of
+  the menu, the routing page, `REPLACE`, the shared sources, `PATCHES`, `SETUP` and the wizard that left by a gesture
+  now leave by the left click.

@@ -368,7 +368,7 @@ fn the_global_page_opens_the_shared_sources_and_the_clock_is_set_there() {
 }
 
 #[test]
-fn the_shared_page_is_left_by_the_left_click_a_long_down_and_the_chord() {
+fn the_shared_page_is_left_by_the_left_click_alone() {
     let open = || {
         let mut engine = mock_engine(0);
         engine.select_app(AppId::Ratchet);
@@ -383,7 +383,7 @@ fn the_shared_page_is_left_by_the_left_click_a_long_down_and_the_chord() {
 
     let mut engine = open();
     hold(&mut engine, Button::Down);
-    assert!(!engine.shared_is_open() && !engine.global_is_open());
+    assert!(engine.shared_is_open(), "not by a long down");
 
     let mut engine = open();
     for down in [true, false] {
@@ -391,7 +391,7 @@ fn the_shared_page_is_left_by_the_left_click_a_long_down_and_the_chord() {
         engine.parts_mut().3.hold(Button::Down, down);
         run(&mut engine, 1_000);
     }
-    assert!(!engine.shared_is_open() && !engine.global_is_open());
+    assert!(engine.shared_is_open(), "nor by the chord");
 }
 
 #[test]

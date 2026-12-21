@@ -812,16 +812,80 @@ fn a_page_opened_at_power_up_is_left_for_the_applet() {
     }
 }
 
+/// Holds `up` and `down` together, then lets them go: the menu's chord.
+fn chord(engine: &mut MockEngine) {
+    for down in [true, false] {
+        engine.parts_mut().3.hold(Button::Up, down);
+        engine.parts_mut().3.hold(Button::Down, down);
+        run(engine, CLICK_TICKS);
+    }
+}
+
+/// Opens the page of the global page's line `line`.
+fn through_global(engine: &mut MockEngine, line: GlobalLine) {
+    open_global(engine, line);
+    right(engine);
+}
+
 #[test]
-fn a_long_down_leaves_neither_setup_nor_the_wizard() {
-    // What they would drop is dropped by a click or the chord, not by the
-    // gesture that closes the other pages of GLOBAL.
-    for line in [GlobalLine::Setup, GlobalLine::Calibrate] {
-        let mut engine = running(AppId::Ratchet);
-        open_global(&mut engine, line);
-        right(&mut engine);
-        press(&mut engine, Button::Down, LONG_PRESS_TICKS + 5);
-        assert!(engine.system_is_open() || engine.calibration_is_open());
+fn no_gesture_but_the_left_switch_closes_a_page() {
+    // The buttons open pages from the applet's screen; on a page, the left
+    // switch alone leaves it: neither the menu's chord nor a long `up` or
+    // `down`, whatever page it is.
+    type Open = fn(&mut MockEngine);
+    type IsOpen = fn(&MockEngine) -> bool;
+    type Gesture = fn(&mut MockEngine);
+    let pages: [(&str, Open, IsOpen); 8] = [
+        ("menu", open_menu, |engine| engine.menu_is_open()),
+        ("routing", open_routing, |engine| engine.routing_is_open()),
+        (
+            "global",
+            |engine| open_global(engine, GlobalLine::Setup),
+            |engine| engine.global_is_open(),
+        ),
+        (
+            "shared",
+            |engine| through_global(engine, GlobalLine::Shared),
+            |engine| engine.shared_is_open(),
+        ),
+        (
+            "patches",
+            |engine| through_global(engine, GlobalLine::Patches),
+            |engine| engine.patches_is_open(),
+        ),
+        (
+            "setup",
+            |engine| through_global(engine, GlobalLine::Setup),
+            |engine| engine.system_is_open(),
+        ),
+        (
+            "calibrate",
+            |engine| through_global(engine, GlobalLine::Calibrate),
+            |engine| engine.calibration_is_open(),
+        ),
+        (
+            "version",
+            |engine| through_global(engine, GlobalLine::Version),
+            |engine| engine.version_is_open(),
+        ),
+    ];
+    let gestures: [(&str, Gesture); 3] = [
+        ("chord", chord),
+        ("long up", |engine| {
+            press(engine, Button::Up, LONG_PRESS_TICKS + 5);
+        }),
+        ("long down", |engine| {
+            press(engine, Button::Down, LONG_PRESS_TICKS + 5);
+        }),
+    ];
+    for (page, open, is_open) in pages {
+        for (gesture, make) in gestures {
+            let mut engine = running(AppId::Ratchet);
+            open(&mut engine);
+            assert!(is_open(&engine), "{page}");
+            make(&mut engine);
+            assert!(is_open(&engine), "{page}: closed by a {gesture}");
+        }
     }
 }
 

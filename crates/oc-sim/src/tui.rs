@@ -106,7 +106,7 @@ fn help_lines(layout: KeyLayout) -> Vec<String> {
         ),
         (
             "m".to_owned(),
-            "up+down together: open / close the app menu".to_owned(),
+            "up+down together: open the app menu".to_owned(),
         ),
         (
             "u".to_owned(),
@@ -857,7 +857,7 @@ mod tests {
     }
 
     #[test]
-    fn m_opens_and_closes_the_app_menu() {
+    fn m_opens_the_app_menu_and_does_not_close_it() {
         let mut tui = Tui::new();
         tui.simulator.skip_splash();
         tui.simulator.select_app(AppId::Diagnostic);
@@ -869,7 +869,10 @@ mod tests {
         );
 
         press_and_settle(&mut tui, 'm');
-        assert!(!tui.simulator.menu_is_open(), "the chord toggles the menu");
+        assert!(
+            tui.simulator.menu_is_open(),
+            "the left switch alone closes a page (journal/D-075)"
+        );
     }
 
     #[test]
