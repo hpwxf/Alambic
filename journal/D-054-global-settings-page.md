@@ -89,7 +89,7 @@ closes it, as every page ([R-new-down-opens](#r-new-down-opens), D-075). It open
   ([R8](#r8));
 * the left click goes back to the applet, from any line;
 * `PATCH SAVE/LOAD` opens the page `PATCHES`, whose left click comes back here ([R1](#r1));
-* `CLOCK & PARAMETERS` opens the page `SHARED PARAMETERS`, whose left click comes back
+* `CLOCK & PARAMETERS` opens the page of the same name (D-074), whose left click comes back
   here (D-074) ([R7](#r7));
 * `SETUP` opens the system settings, whose `SAVE` goes back to the applet, and whose left click here
   ([R8](#r8));

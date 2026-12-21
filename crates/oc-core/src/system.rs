@@ -148,7 +148,8 @@ const _: () = {
 };
 
 /// Every page the chord may open is named within the value column, with a
-/// blank column to spare at the right of the screen.
+/// blank column to spare at the right of the screen: the last column of
+/// each glyph of [`FONT_5X8`] is blank, so a name may reach the edge.
 #[expect(
     clippy::cast_possible_truncation,
     clippy::cast_possible_wrap,
@@ -159,7 +160,7 @@ const _: () = {
     while index < ChordPage::ALL.len() {
         let chars = ChordPage::ALL[index].label().len() as i32;
         assert!(
-            VALUE_COLUMN + chars * FONT_5X8.advance() < WIDTH_I32,
+            VALUE_COLUMN + chars * FONT_5X8.advance() <= WIDTH_I32,
             "a page's name runs off the screen"
         );
         index += 1;

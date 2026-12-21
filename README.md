@@ -690,7 +690,7 @@ free one elsewhere first. `cargo probe assign` is refused the same way
 system settings: the screen contrast, a 180° rotation for a module mounted
 upside down, a horizontal picture shift, the direction of each encoder, the
 right encoder's acceleration, the page both encoders held together open
-(`ENC CHORD`: `ROUTING`, `GLOBAL`, `PARAMS`, `SCR SAVER` or `PATCHES`,
+(`ENC CHORD`: `ROUTING`, `GLOBAL`, `CLOCK&PARAMS`, `SCREENSAVER` or `PATCHES`,
 `GLOBAL` by default) and the trigger delay. `CALIBRATE`, the line
 under it, opens the calibration wizard (below). `ENC ACCEL`, `OFF` or 1
 to 4 (2 by default, journal/D-059), enlarges the right encoder's steps when

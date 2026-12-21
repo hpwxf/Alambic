@@ -139,8 +139,10 @@ impl ChordPage {
         match self {
             Self::Routing => "ROUTING",
             Self::Global => "GLOBAL",
-            Self::Shared => "PARAMS",
-            Self::Screensaver => "SCR SAVER",
+            // The line of `GLOBAL` that opens it, `CLOCK & PARAMETERS`, is
+            // wider than the column; `SCREENSAVER` fits whole.
+            Self::Shared => "CLOCK&PARAMS",
+            Self::Screensaver => "SCREENSAVER",
             Self::Patches => "PATCHES",
         }
     }

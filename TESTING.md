@@ -1660,7 +1660,7 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `TRG1`), accents on `TR2`.
    comes back to `RATCHET`'s routing page, the same row picked, and another to
    its screen, no burst fired. The same page from a long `down`,
    `CLOCK & PARAMETERS`, a right click on `CLK`: its left click goes
-   back to `SHARED PARAMETERS`, then to the global page.
+   back to `CLOCK & PARAMETERS`, then to the global page.
 3. An external clock: a square wave at 2 Hz on `TR1`, `SOURCE` on `TR1`,
    `PPB` 1: the scope shows four bursts a period, the first on the edge.
    The wave unplugged: A stops within four periods; plugged back, it starts
@@ -1676,7 +1676,7 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `TRG1`), accents on `TR2`.
 6. A number shared: `MELODY` and `WEAVE` in slots 1 and 2, both on `CLKx4`,
    `LENGTH` of each set to `G1:NEW` in its submenu, the right click there,
    `KIND` on `NUM`, `VALUE` 16, the left click. Both loop over 16 steps;
-   `G1` turned to 12 from `SHARED PARAMETERS`: both over 12.
+   `G1` turned to 12 from `CLOCK & PARAMETERS`: both over 12.
 7. A gate's length: `ACIDITY`'s `GATE` on `G2`, an `ENV` in `MODE TRIG`, `IN`
    on `CLKx4`, `ATTACK` and `DECAY` at 0: `HOLD` turned from 20 to 100 ms
    lengthens each note, heard, and seen on its port `OUT` with a scope. At
@@ -1805,7 +1805,7 @@ its sleeve, so the sign reads directly.
    opens, and no burst fires; the left click goes back to `RATCHET`. The
    right one first: the same. A click of the left one alone fires the burst
    at its release. In `SETUP`, `ENC CHORD` walks `ROUTING`, `GLOBAL`,
-   `PARAMS`, `SCR SAVER`, `PATCHES`: saved on each, the chord opens that page
+   `CLOCK&PARAMS`, `SCREENSAVER`, `PATCHES`: saved on each, the chord opens that page
    (the screensaver at once), and the left click leaves it for the app. The
    chord made again on that page, either switch first, opens nothing and
    leaves it as the left click does, or wakes the screensaver: no burst, no

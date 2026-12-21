@@ -79,7 +79,7 @@ removed.
 * `REPLACE` (D-048): the right click does the choice picked, the left one leaves as `CANCEL` does;
 * the routing page (D-046): the right click opens the page of the clock or of the cell the row reads, the left one
   goes back to the applet. The ratio of a row that reads the clock has a line of its own under it ([R3](#r3));
-* `GLOBAL` (D-054), `SHARED PARAMETERS` and the page of a source (D-074), `PATCHES` (D-060): the right
+* `GLOBAL` (D-054), `CLOCK & PARAMETERS` and the page of a source (D-074), `PATCHES` (D-060): the right
   click does the line; the left one leaves from any line;
 * the name editor of `PATCHES`: the right click writes the letter or does the action, the left one leaves as `CANCEL`
   does;
