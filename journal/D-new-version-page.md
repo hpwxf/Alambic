@@ -91,8 +91,13 @@ taken from them, and the click that leaves either is swallowed (D-075).
 ### R0 — 2026-12-21: initial decision
 
 * The text above. Asked for: a line `VERSION` of the global page, framed as the assignment page, and a notice after
-  the splash that opens it while a format is older.
-* Tests: `crates/oc-core/tests/version.rs`, `oc_core::version`'s own.
+  the splash that opens it while a format is older; then, after a look at the page, the name and the version in the
+  frame's top edge, a table and a sentence saying what to do, the right click named, and `SETUP`'s title without
+  the version; then the formats too old to read told apart (D-new-format-support).
+* Tests: `crates/oc-core/tests/version.rs` (`setup_shows_its_title_alone_the_version_being_the_pages`,
+  `settings_too_old_to_read_are_not_migrated_by_the_right_click`), `oc_core::version`'s own
+  (`the_call_to_action_says_what_to_do_the_settings_first`, `everything_fits_inside_the_frame`,
+  `the_right_click_migrates_only_older_settings_this_build_reads`); reference screen `version_page`.
 
 <a id="r1"></a>
 

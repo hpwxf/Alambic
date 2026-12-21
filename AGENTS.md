@@ -142,7 +142,9 @@ rules: a worktree, another machine, a pull request.
     index row too); a new revision of an entry already on `master` is
     `R-new-<word>`, its anchor `r-new-<word>`, the word unique in the tree;
     a slug or a word is lowercase ASCII letters, digits and `-`; a new
-    entry's own revisions are `R1`, `R2`… as usual;
+    entry may take revisions of its own, `R1`, `R2`…, the text in force
+    being the last and its `R0` kept true to it: `adr land` drops them
+    and their citations, the drafts staying in the line's commits;
   * they are cited anywhere in the tree, never in a commit message, which is
     not rewritten: a message names the entry in words;
   * once rebased, the line runs `cargo xtask adr land` as its last change: it

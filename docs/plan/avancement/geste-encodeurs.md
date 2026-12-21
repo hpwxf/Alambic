@@ -213,3 +213,17 @@ Réserves : `VERSION` ne regarde que le plus ancien format des patches (un méla
 dirait `TOO OLD` alors qu'un emplacement migre) ; le journal de démarrage dit `settings: Empty` pour un format non lu
 sans le nommer ; le firmware sans ses features par défaut n'est compilé par aucune étape de CI.
 
+
+## `adr land` retire les révisions propres d'une fiche neuve
+
+Branche `panel-fixes`, 2026-12-21. Décision : D-001 ([R-new-fold](../../../journal/D-001-repository-conventions.md#r-new-fold)).
+À l'atterrissage, une fiche neuve perd ses révisions `R1`, `R2`… écrites sur la ligne, leurs citations (liens et
+mentions, dans la fiche, l'index et ailleurs) et son statut `revised` ; une phrase que l'outil ne sait pas réécrire
+seul arrête `adr land`, nommée. `adr check` refuse un lien vers une ancre de révision que sa fiche ne définit pas.
+Aperçu sur l'arbre (sans lancer `land`) : `D-new-version-page` deviendrait D-076, sans R1 ni R2, aucune infraction
+restante. Firmware inchangé (outil hôte seul).
+
+Revue (contexte neuf, agent sans part au lot, `docs/agents/review.md`) : rien de bloquant ; corrigés : `#r` suivi
+d'une lettre (`#revisions`) et `#r0` étaient tronqués, des mentions de plusieurs révisions (`(R1, R2)`, `R1 and R2`,
+`R1 to R2`) et un `R2` nu dans la fiche passaient sans erreur, la ligne de l'index gardait `revised`, seule la forme
+`adopted, revised` était reconnue, un message d'erreur était mal formé, un lien imbriqué faisait paniquer.

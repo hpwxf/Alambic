@@ -2,7 +2,8 @@
 //!
 //! A line names a new entry `journal/D-new-<slug>.md`, and a new revision of an entry already on `master`
 //! `R-new-<word>` (its anchor `r-new-<word>`). Numbers are given once the line is rebased on `master`, just
-//! before it lands: two lines never take the same one, and an abandoned line leaves no gap. Each token is unique
+//! before it lands: two lines never take the same one, and an abandoned line leaves no gap. A new entry lands with
+//! its text in force alone: the revisions it took on its line stay in the line's commits. Each token is unique
 //! in the whole tree, so that numbering is a plain substitution wherever the token is cited.
 //!
 //! Every check is a pure function on the text of the files, tested below. This file writes example tokens that
@@ -31,6 +32,10 @@ const ANCHOR: &str = "r-new-";
 
 /// What precedes an anchor's name where the anchor is defined (`<a id="r2"></a>`), not cited.
 const ANCHOR_DEFINITION: &str = "<a id=\"";
+
+/// The anchor of a new entry's first own revision: what follows it, written while the line lived, is dropped on
+/// landing (journal/D-001, R-new-fold).
+const FIRST_OWN_REVISION: &str = "<a id=\"r1\"></a>";
 
 /// A provisional identifier, as a file writes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,6 +73,8 @@ struct Landing {
     rewrites: Vec<(String, File)>,
     /// Each provisional identifier with its number, as `("D-new-<slug>", "D-008")`, in the order given.
     numbers: Vec<(String, String)>,
+    /// Each new entry whose own revisions are dropped, by its number, with the last of them.
+    dropped: Vec<(String, u32)>,
 }
 
 /// Each provisional token of `text`, with its byte range, in order. A name is lowercase ASCII letters, digits and
@@ -201,8 +208,9 @@ fn last_revision(text: &str) -> Option<u32> {
 }
 
 /// The breaches of the journal's numbering in `files`, every text file git would commit: numbered entries from
-/// D-001 with neither gap nor repeat; every provisional token naming an entry or an anchor defined once; and, when
-/// the change is bound for `master`, no provisional identifier at all.
+/// D-001 with neither gap nor repeat; every link to a revision's anchor landing on one its entry defines; every
+/// provisional token naming an entry or an anchor defined once; and, when the change is bound for `master`, no
+/// provisional identifier at all.
 fn breaches(files: &[File], bound_for_master: bool) -> Vec<String> {
     let mut breaches = Vec::new();
 
@@ -259,6 +267,8 @@ fn breaches(files: &[File], bound_for_master: bool) -> Vec<String> {
         }
     }
 
+    breaches.extend(dangling_anchors(files));
+
     let defined = defined(files);
     for (word, paths) in &defined.revisions {
         if paths.len() > 1 {
@@ -303,6 +313,352 @@ fn breaches(files: &[File], bound_for_master: bool) -> Vec<String> {
     breaches
 }
 
+/// Each link to a revision's anchor that its entry does not define: a revision dropped or renumbered by hand
+/// leaves one.
+fn dangling_anchors(files: &[File]) -> Vec<String> {
+    let mut found = Vec::new();
+    for file in files.iter().filter(|file| file.path != GRAMMAR_FILE) {
+        for target in revision_links(&file.text) {
+            let Some((path, fragment)) = target.split_once('#') else {
+                continue;
+            };
+            let linked = if path.is_empty() {
+                Some(file.path.clone())
+            } else {
+                resolve(&file.path, path)
+            };
+            let Some(linked) = linked.and_then(|linked| {
+                files
+                    .iter()
+                    .find(|other| other.path == linked && entry(&other.path).is_some())
+            }) else {
+                continue;
+            };
+            if !linked
+                .text
+                .contains(&format!("{ANCHOR_DEFINITION}{fragment}\""))
+            {
+                found.push(format!(
+                    "{} links to {target}, an anchor {} does not define",
+                    file.path, linked.path
+                ));
+            }
+        }
+    }
+    found
+}
+
+/// The targets of `text`'s Markdown links to a revision's anchor (`](#r2)`, `](D-007-x.md#r-new-word)`), as
+/// written; a link to another site is not one.
+fn revision_links(text: &str) -> Vec<&str> {
+    text.match_indices("](")
+        .filter_map(|(start, opening)| {
+            let rest = &text[start + opening.len()..];
+            let target = &rest[..rest.find([')', ' ', '\n'])?];
+            let (_, fragment) = target.split_once('#')?;
+            let name = fragment.strip_prefix('r')?;
+            let revision = (!name.is_empty() && name.bytes().all(|b| b.is_ascii_digit()))
+                || name.strip_prefix("-new-").is_some_and(is_name);
+            (revision && !target.contains("://")).then_some(target)
+        })
+        .collect()
+}
+
+/// The path `target`, relative to the file `from`, names from the root; `None` above the root.
+fn resolve(from: &str, target: &str) -> Option<String> {
+    let mut parts: Vec<&str> = from.split('/').collect();
+    parts.pop();
+    for part in target.split('/') {
+        match part {
+            "." | "" => {}
+            ".." => {
+                parts.pop()?;
+            }
+            _ => parts.push(part),
+        }
+    }
+    Some(parts.join("/"))
+}
+
+/// The dropped revisions of the new entries landing, by slug: the last of each, `R1` to it dropped.
+type Dropping<'a> = BTreeMap<&'a str, u32>;
+
+/// Whether `target` links to a dropped revision (`#r2`, `…/D-new-x.md#r2`): one of `own`'s, the entry whose text it
+/// is, or of a new entry in `dropping`, numbered 1 or more.
+fn dropped_link(target: &str, own: bool, dropping: &Dropping<'_>) -> bool {
+    let Some((path, fragment)) = target.split_once('#') else {
+        return false;
+    };
+    let Some(number) = fragment
+        .strip_prefix('r')
+        .and_then(|number| number.parse::<u32>().ok())
+    else {
+        return false;
+    };
+    let ours = if path.is_empty() {
+        own
+    } else {
+        path.rsplit('/')
+            .next()
+            .and_then(|name| name.strip_prefix(ENTRY))
+            .and_then(|name| name.strip_suffix(".md"))
+            .is_some_and(|slug| dropping.contains_key(slug))
+    };
+    ours && number >= 1
+}
+
+/// What a sentence citing a dropped revision that `land` cannot rewrite alone says.
+fn left_to_rewrite(citation: &str) -> String {
+    format!(
+        "cites {citation}, a revision of a new entry that landing drops: rewrite the sentence without it"
+    )
+}
+
+/// The digits `text` starts with, and the number they make when they stand alone (no letter or digit after).
+fn number_at(text: &str) -> Option<(usize, u32)> {
+    let digits = text
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(text.len());
+    if digits == 0 || text[digits..].starts_with(char::is_alphanumeric) {
+        return None;
+    }
+    Some((digits, text[..digits].parse().ok()?))
+}
+
+/// `text` without its links to the dropped revisions, `[R2](#r2)` and `[R2](…/D-new-x.md#r2)`, a run of them
+/// joined by `, ` as one, wherever the sentence reads without them.
+fn drop_links(text: &str, own: bool, dropping: &Dropping<'_>) -> Result<String, String> {
+    let mut links: Vec<Range<usize>> = Vec::new();
+    for (start, _) in text.match_indices("[R") {
+        if links.last().is_some_and(|run| start < run.end) {
+            continue;
+        }
+        let rest = &text[start + 2..];
+        let digits = rest
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(rest.len());
+        let Some(target) = rest[digits..].strip_prefix("](") else {
+            continue;
+        };
+        let Some(close) = target.find([')', ' ', '\n']) else {
+            continue;
+        };
+        if digits == 0
+            || !target[close..].starts_with(')')
+            || !dropped_link(&target[..close], own, dropping)
+        {
+            continue;
+        }
+        let end = start + 2 + digits + 2 + close + 1;
+        match links.last_mut() {
+            Some(run) if &text[run.end..start] == ", " => run.end = end,
+            _ => links.push(start..end),
+        }
+    }
+    let mut text = text.to_owned();
+    for run in links.into_iter().rev() {
+        let (before, after) = (&text[..run.start], &text[run.end..]);
+        let cut = if after.starts_with(')') {
+            if let Some(open) = before
+                .strip_suffix('(')
+                .or_else(|| before.strip_suffix("(last revision, "))
+            {
+                open.trim_end().len()..run.end + 1
+            } else if before.ends_with("; ") || before.ends_with(", ") {
+                run.start - 2..run.end
+            } else {
+                return Err(left_to_rewrite(&text[run]));
+            }
+        } else if after.starts_with(": ") && before.ends_with("; ") {
+            // A header's cell of commits: the revisions' own segment, up to the next one or the cell's end.
+            let end = ["; ", " |", "\n"]
+                .into_iter()
+                .filter_map(|stop| after.find(stop))
+                .min()
+                .unwrap_or(after.len());
+            run.start - 2..run.end + end
+        } else {
+            return Err(left_to_rewrite(&text[run]));
+        };
+        text.replace_range(cut, "");
+    }
+    Ok(text)
+}
+
+/// What follows a new entry's name, `rest`, when it mentions one of its dropped revisions (1 to `last`): the bytes to
+/// drop and what to keep in their place; `Err` for a mention of several, which reads wrong without them.
+fn mention(rest: &str, last: u32) -> Result<Option<(usize, &'static str)>, ()> {
+    if let Some(fragment) = rest.strip_prefix(".md#r") {
+        return Ok(number_at(fragment)
+            .filter(|&(_, number)| (1..=last).contains(&number))
+            .map(|(digits, _)| (".md#r".len() + digits, ".md")));
+    }
+    for (prefix, closing) in [(", R", ""), ("'s R", ""), (" (R", ")")] {
+        let Some(number) = rest.strip_prefix(prefix) else {
+            continue;
+        };
+        let Some((digits, cited)) = number_at(number) else {
+            return Ok(None);
+        };
+        if !(1..=last).contains(&cited) {
+            return Ok(None);
+        }
+        let more = number[digits..].strip_prefix(closing).ok_or(())?;
+        if [", R", " and R", " to R"]
+            .into_iter()
+            .any(|then| more.starts_with(then))
+        {
+            return Err(());
+        }
+        return Ok(Some((prefix.len() + digits + closing.len(), "")));
+    }
+    Ok(None)
+}
+
+/// `text` without its plain mentions of the dropped revisions: `D-new-x, R2`, `D-new-x's R2`, `D-new-x (R2)`,
+/// `D-new-x.md#r2`.
+fn drop_mentions(text: &str, dropping: &Dropping<'_>) -> Result<String, String> {
+    let mut text = text.to_owned();
+    for (slug, &last) in dropping {
+        let name = format!("{ENTRY}{slug}");
+        let mut kept = String::with_capacity(text.len());
+        let mut copied = 0;
+        for (start, _) in text.match_indices(&name) {
+            let end = start + name.len();
+            let rest = &text[end..];
+            if rest.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+            {
+                continue;
+            }
+            let (skip, keep) = match mention(rest, last) {
+                Ok(Some(found)) => found,
+                Ok(None) => continue,
+                Err(()) => {
+                    let line = rest.lines().next().unwrap_or_default();
+                    let shown: String = line.chars().take(16).collect();
+                    return Err(left_to_rewrite(&format!("{name}{shown}")));
+                }
+            };
+            kept.push_str(&text[copied..end]);
+            kept.push_str(keep);
+            copied = end + skip;
+        }
+        kept.push_str(&text[copied..]);
+        text = kept;
+    }
+    Ok(text)
+}
+
+/// A dropped revision `text`, a new entry's, still names as a bare `R2` (1 to `last`), not as another entry's (`D-028,
+/// R2`, `D-028's R2`, `D-028 (R2)`, a link to another entry's anchor).
+fn stray_revision(text: &str, last: u32) -> Option<String> {
+    text.match_indices('R').find_map(|(start, _)| {
+        let glued = text[..start]
+            .chars()
+            .next_back()
+            .is_some_and(|c| c.is_alphanumeric() || c == '-');
+        let (digits, number) = number_at(&text[start + 1..])?;
+        if glued || !(1..=last).contains(&number) {
+            return None;
+        }
+        let after = &text[start + 1 + digits..];
+        let before = &text[..start];
+        let linked_elsewhere = before.ends_with('[')
+            && after
+                .strip_prefix("](")
+                .is_some_and(|target| !target.starts_with('#'));
+        let of_another = [", ", "'s ", " ("]
+            .into_iter()
+            .filter_map(|joint| before.strip_suffix(joint))
+            .any(|named| {
+                named
+                    .rsplit(|c: char| !(c.is_alphanumeric() || c == '-'))
+                    .next()
+                    .is_some_and(|word| word.starts_with("D-"))
+            });
+        (!linked_elsewhere && !of_another).then(|| text[start..start + 1 + digits].to_owned())
+    })
+}
+
+/// `line` without `revised` at the end of its status cell (`adopted, revised |`, `adopted (retrospective), revised |`).
+fn unrevised(line: &str) -> String {
+    line.strip_suffix(", revised |")
+        .map_or_else(|| line.to_owned(), |status| format!("{status} |"))
+}
+
+/// Each new entry with revisions of its own, by slug, with the last of them.
+fn own_revisions(files: &[File]) -> Dropping<'_> {
+    files
+        .iter()
+        .filter_map(|file| match entry(&file.path) {
+            Some(Entry::Provisional(slug)) => {
+                Some((slug, last_revision(&file.text).filter(|&last| last >= 1)?))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// `file`'s text once the own revisions of the new entries in `dropping` are gone, and every citation of them; the
+/// index's rows of those entries lose `revised` as the entries do. `Err` with what is left to rewrite by hand.
+fn without_dropped(file: &File, dropping: &Dropping<'_>) -> Result<String, String> {
+    match entry(&file.path) {
+        Some(Entry::Provisional(slug)) if dropping.contains_key(slug) => {
+            drop_own_revisions(&file.text, dropping[slug], dropping)
+        }
+        _ if dropping.is_empty() => Ok(file.text.clone()),
+        _ if file.path == INDEX => {
+            let text = drop_mentions(&drop_links(&file.text, false, dropping)?, dropping)?;
+            let rows: Vec<String> = dropping
+                .keys()
+                .map(|slug| format!("({ENTRY}{slug}.md)"))
+                .collect();
+            Ok(text
+                .split_inclusive('\n')
+                .map(|line| {
+                    let row = line.trim_end_matches('\n');
+                    if rows.iter().any(|link| row.contains(link.as_str())) {
+                        unrevised(row) + &line[row.len()..]
+                    } else {
+                        line.to_owned()
+                    }
+                })
+                .collect())
+        }
+        _ => drop_mentions(&drop_links(&file.text, false, dropping)?, dropping),
+    }
+}
+
+/// A new entry's text without its own revisions, `R1` to `last`: what follows its first, its citations, and the
+/// status `revised`; the text in force above is the last already. `Err` with what is left to rewrite by hand.
+fn drop_own_revisions(text: &str, last: u32, dropping: &Dropping<'_>) -> Result<String, String> {
+    let Some(first) = text.find(FIRST_OWN_REVISION) else {
+        return Err(format!("defines R{last} but not {FIRST_OWN_REVISION}"));
+    };
+    if text[first..].contains("\n## ") {
+        return Err(
+            "holds a section after its revisions, which landing would drop with them".to_owned(),
+        );
+    }
+    let kept: String = text[..first]
+        .trim_end()
+        .lines()
+        .map(|line| {
+            if line.starts_with("| **Status** |") {
+                unrevised(line)
+            } else {
+                line.to_owned()
+            }
+        })
+        .map(|line| line + "\n")
+        .collect();
+    let kept = drop_mentions(&drop_links(&kept, true, dropping)?, dropping)?;
+    match stray_revision(&kept, last) {
+        Some(revision) => Err(left_to_rewrite(&revision)),
+        None => Ok(kept),
+    }
+}
+
 /// The provisional identifiers a commit message cites. A message is not rewritten on landing, so it names a new
 /// entry or revision in words.
 fn cited_in(message: &str) -> Vec<&str> {
@@ -315,7 +671,9 @@ fn cited_in(message: &str) -> Vec<&str> {
 /// The numbers for every provisional identifier of `files`, and the files rewritten with them; `Err` with the
 /// breaches when the tree is not ready (a gap, a dead citation). New entries follow the order of their first
 /// citation in the journal's index, then their slug's; new revisions follow each entry's order, after its last
-/// numbered one. A tree without provisional identifiers gives an empty landing.
+/// numbered one. A new entry revised on its line lands with its text in force alone: its own revisions are
+/// dropped, and every citation of them ([`without_dropped`]). A tree without provisional identifiers gives an
+/// empty landing.
 fn landing(files: &[File]) -> Result<Landing, Vec<String>> {
     let breaches = breaches(files, false);
     if !breaches.is_empty() {
@@ -366,20 +724,33 @@ fn landing(files: &[File]) -> Result<Landing, Vec<String>> {
         }
     }
 
+    let dropping = own_revisions(files);
+    let dropped: Vec<(String, u32)> = dropping
+        .iter()
+        .map(|(slug, last)| (format!("D-{:03}", entries[slug]), *last))
+        .collect();
+    let mut left = Vec::new();
     let mut rewrites = Vec::new();
     for file in files.iter().filter(|file| file.path != GRAMMAR_FILE) {
         let path = match entry(&file.path) {
             Some(Entry::Provisional(slug)) => format!("{JOURNAL}D-{:03}-{slug}.md", entries[slug]),
             _ => file.path.clone(),
         };
-        let found = tokens(&file.text);
-        if found.is_empty() && path == file.path {
+        let source = match without_dropped(file, &dropping) {
+            Ok(source) => source,
+            Err(problem) => {
+                left.push(format!("{} {problem}", file.path));
+                continue;
+            }
+        };
+        let found = tokens(&source);
+        if found.is_empty() && path == file.path && source == file.text {
             continue;
         }
-        let mut text = String::with_capacity(file.text.len());
+        let mut text = String::with_capacity(source.len());
         let mut copied = 0;
         for (range, token) in found {
-            text.push_str(&file.text[copied..range.start]);
+            text.push_str(&source[copied..range.start]);
             let number = match token {
                 Token::Entry { slug, file: true } => format!("D-{:03}-{slug}.md", entries[slug]),
                 Token::Entry { slug, file: false } => format!("D-{:03}", entries[slug]),
@@ -389,15 +760,22 @@ fn landing(files: &[File]) -> Result<Landing, Vec<String>> {
                     anchor: false,
                 } => format!("R{}", revisions[word]),
                 // Refused by `breaches` above; kept as written.
-                Token::Malformed => file.text[range.clone()].to_owned(),
+                Token::Malformed => source[range.clone()].to_owned(),
             };
             text.push_str(&number);
             copied = range.end;
         }
-        text.push_str(&file.text[copied..]);
+        text.push_str(&source[copied..]);
         rewrites.push((file.path.clone(), File { path, text }));
     }
-    Ok(Landing { rewrites, numbers })
+    if !left.is_empty() {
+        return Err(left);
+    }
+    Ok(Landing {
+        rewrites,
+        numbers,
+        dropped,
+    })
 }
 
 /// `cargo xtask adr check`: the journal's rules, on the files git would commit and the messages not yet pushed.
@@ -423,9 +801,9 @@ pub(crate) fn check(root: &Path) -> Result<()> {
     report(&found, "of the journal's rules")
 }
 
-/// `cargo xtask adr land`: gives every provisional identifier its number, renames and rewrites the files, then
-/// checks that nothing provisional is left. Run on the line once rebased on `master`, as its last change before
-/// landing; running it again changes nothing.
+/// `cargo xtask adr land`: gives every provisional identifier its number, drops the new entries' own
+/// revisions, renames and rewrites the files, then checks that nothing provisional is left. Run on the line once
+/// rebased on `master`, as its last change before landing; running it again changes nothing.
 pub(crate) fn land(root: &Path) -> Result<()> {
     let files = repo::text_files(root)?;
     let landing = match landing(&files) {
@@ -445,6 +823,9 @@ pub(crate) fn land(root: &Path) -> Result<()> {
     }
     for (provisional, number) in &landing.numbers {
         println!("{provisional} -> {number}");
+    }
+    for (entry, last) in &landing.dropped {
+        println!("{entry}: its own revisions R1 to R{last} dropped, its text in force kept");
     }
     report(
         &breaches(&repo::text_files(root)?, true),
@@ -495,8 +876,7 @@ mod tests {
     }
 
     /// Two numbered entries, two new ones listed in the index out of alphabetical order, two new revisions of one
-    /// entry and one of the other, citations of each in the journal and elsewhere, and a new entry's own
-    /// revisions.
+    /// entry and one of the other, citations of each in the journal and elsewhere.
     fn line() -> Vec<File> {
         vec![
             file(
@@ -513,7 +893,7 @@ mod tests {
             ),
             file(
                 "journal/D-new-zeta.md",
-                "# D-new-zeta — Zeta\nRelations: journal/D-new-alpha (D-001, R-new-one)\n[R1](#r1)\n<a id=\"r0\"></a>\n<a id=\"r1\"></a>\n### R1\n",
+                "# D-new-zeta — Zeta\nRelations: journal/D-new-alpha (D-001, R-new-one)\n[R0](#r0)\n<a id=\"r0\"></a>\n",
             ),
             file(
                 "journal/D-new-alpha.md",
@@ -727,7 +1107,7 @@ mod tests {
         );
         assert_eq!(
             text("journal/D-003-zeta.md"),
-            "# D-003 — Zeta\nRelations: journal/D-004 (D-001, R2)\n[R1](#r1)\n<a id=\"r0\"></a>\n<a id=\"r1\"></a>\n### R1\n"
+            "# D-003 — Zeta\nRelations: journal/D-004 (D-001, R2)\n[R0](#r0)\n<a id=\"r0\"></a>\n"
         );
         assert_eq!(
             text("journal/D-004-alpha.md"),
@@ -758,6 +1138,163 @@ mod tests {
                 ("R-new-three (journal/D-002-b.md)", "R1"),
             ]
         );
+    }
+
+    /// A new entry revised on its line, cited from another new entry and from a working document.
+    fn revised_line() -> Vec<File> {
+        vec![
+            file(
+                "journal/README.md",
+                "| [D-001](D-001-a.md) | a | adopted, revised |\n| [D-new-x](D-new-x.md) | x | adopted (retrospective), revised |\n| [D-new-y](D-new-y.md) | y | adopted |\n",
+            ),
+            file(
+                "journal/D-001-a.md",
+                "<a id=\"r0\"></a>\n<a id=\"r1\"></a>\n",
+            ),
+            file(
+                "journal/D-new-x.md",
+                "# D-new-x — X\n\n\
+                 | **Date** | 2026-12-21 (last revision, [R2](#r2)) |\n\
+                 | **Status** | adopted (retrospective), revised |\n\
+                 | **Commits** | branch `b`: the entry; [R1](#r1), [R2](#r2): branch `b` |\n\
+                 | **Relations** | D-001, R1; D-001's R1; D-001 (R1); [R1](D-001-a.md#r1) |\n\n\
+                 * the name ([R1](#r1));\n\
+                 * the table (D-001; [R1](#r1), [R2](#r2));\n\
+                 * the click does nothing else\n  ([R2](#r2)).\n\n\
+                 ## Revisions\n\n<a id=\"r0\"></a>\n\n### R0 — 2026-12-21: initial decision\n\n* The text above.\n\n\
+                 <a id=\"r1\"></a>\n\n### R1 — 2026-12-21: a change\n\n* Changed.\n\n\
+                 <a id=\"r2\"></a>\n\n### R2 — 2026-12-21: another\n\n* Changed again.\n",
+            ),
+            file(
+                "journal/D-new-y.md",
+                "# D-new-y — Y\nshown by D-new-x, R2; D-new-x's R1 says so (D-new-x (R1)); [x](D-new-x.md#r2)\n\
+                 kept: D-new-x, R0; [s](D-new-x.md#r0) [t](D-new-x.md#revisions)\n<a id=\"r0\"></a>\n",
+            ),
+            file(
+                "docs/plan/p.md",
+                "Décisions : D-new-x\n([R1](../../journal/D-new-x.md#r1)), D-001\n",
+            ),
+        ]
+    }
+
+    /// A new entry lands with its text in force alone: its own revisions, written while the line lived, stay in
+    /// the line's commits, and every citation of them goes (journal/D-001).
+    #[test]
+    fn landing_drops_a_new_entrys_own_revisions_and_their_citations() {
+        let landed = landing(&revised_line()).unwrap();
+        let text = |path: &str| {
+            landed
+                .rewrites
+                .iter()
+                .find(|(_, after)| after.path == path)
+                .map_or_else(
+                    || panic!("{path} not rewritten"),
+                    |(_, after)| after.text.as_str(),
+                )
+        };
+        assert_eq!(
+            text("journal/D-002-x.md"),
+            "# D-002 — X\n\n\
+             | **Date** | 2026-12-21 |\n\
+             | **Status** | adopted (retrospective) |\n\
+             | **Commits** | branch `b`: the entry |\n\
+             | **Relations** | D-001, R1; D-001's R1; D-001 (R1); [R1](D-001-a.md#r1) |\n\n\
+             * the name;\n\
+             * the table (D-001);\n\
+             * the click does nothing else.\n\n\
+             ## Revisions\n\n<a id=\"r0\"></a>\n\n### R0 — 2026-12-21: initial decision\n\n* The text above.\n"
+        );
+        assert_eq!(
+            text("journal/D-003-y.md"),
+            "# D-003 — Y\nshown by D-002; D-002 says so (D-002); [x](D-002-x.md)\n\
+             kept: D-002, R0; [s](D-002-x.md#r0) [t](D-002-x.md#revisions)\n<a id=\"r0\"></a>\n"
+        );
+        assert_eq!(
+            text("journal/README.md"),
+            "| [D-001](D-001-a.md) | a | adopted, revised |\n| [D-002](D-002-x.md) | x | adopted (retrospective) |\n\
+             | [D-003](D-003-y.md) | y | adopted |\n",
+            "the index's row loses `revised` as its entry does"
+        );
+        assert_eq!(text("docs/plan/p.md"), "Décisions : D-002, D-001\n");
+        assert_eq!(landed.dropped, [("D-002".to_owned(), 2)]);
+
+        let mut files = revised_line();
+        for (before, after) in landed.rewrites {
+            files.retain(|file| file.path != before);
+            files.push(after);
+        }
+        assert_eq!(breaches(&files, true), Vec::<String>::new());
+        assert_eq!(landing(&files).unwrap(), Landing::default(), "landed once");
+    }
+
+    /// A citation of a dropped revision in a sentence `land` cannot rewrite alone is left to the line, named.
+    #[test]
+    fn landing_refuses_a_citation_of_an_own_revision_it_cannot_drop() {
+        for (path, text, named) in [
+            (
+                "PLAN.md",
+                "see [R1](journal/D-new-x.md#r1) for why\n",
+                "[R1]",
+            ),
+            ("PLAN.md", "D-new-x (R1, R2)\n", "D-new-x (R1"),
+            ("PLAN.md", "D-new-x, R1 and R2\n", "D-new-x, R1"),
+            ("PLAN.md", "D-new-x, R1 to R2\n", "D-new-x, R1"),
+        ] {
+            let mut files = revised_line();
+            files.push(file(path, text));
+            let found = landing(&files).unwrap_err();
+            assert_eq!(found.len(), 1, "{found:?}");
+            assert!(found[0].starts_with(path), "{found:?}");
+            assert!(found[0].contains(named), "{found:?}");
+        }
+        for (own, named) in [
+            ("* as R2 says.\n", "cites R2"),
+            ("## Annex\n", "a section after its revisions"),
+        ] {
+            let mut files = revised_line();
+            let x = files
+                .iter_mut()
+                .find(|file| file.path == "journal/D-new-x.md")
+                .unwrap();
+            if own.starts_with("##") {
+                x.text.push_str(own);
+            } else {
+                x.text = x
+                    .text
+                    .replacen("\n## Revisions", &format!("{own}\n## Revisions"), 1);
+            }
+            let found = landing(&files).unwrap_err();
+            assert_eq!(found.len(), 1, "{found:?}");
+            assert!(found[0].starts_with("journal/D-new-x.md"), "{found:?}");
+            assert!(found[0].contains(named), "{found:?}");
+        }
+    }
+
+    /// Text that only looks like a link to a dropped revision is no reason to panic.
+    #[test]
+    fn landing_reads_a_link_inside_another() {
+        let mut files = revised_line();
+        files.push(file("PLAN.md", "[R1](x[R2](/journal/D-new-x.md#r1)\n"));
+        let _ = landing(&files);
+    }
+
+    /// A link to a revision's anchor that its entry does not define is a breach, in an entry or elsewhere.
+    #[test]
+    fn a_link_to_an_anchor_its_entry_does_not_define_is_a_breach() {
+        let files = [
+            file(
+                "journal/D-001-a.md",
+                "<a id=\"r0\"></a>\n[R0](#r0), [R1](#r1)\n",
+            ),
+            file(
+                "docs/x.md",
+                "[a](../journal/D-001-a.md#r0) [b](../journal/D-001-a.md#r2) [c](https://example.org/#r3)\n",
+            ),
+        ];
+        let found = breaches(&files, false);
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert!(found[0].contains("#r1"), "{found:?}");
+        assert!(found[1].contains("D-001-a.md#r2"), "{found:?}");
     }
 
     #[test]

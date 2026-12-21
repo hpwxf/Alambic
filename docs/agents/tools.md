@@ -46,7 +46,7 @@ cargo probe save web/sim/demos/<id>.toml       # a demo of the simulator's page:
 cargo xtask deps                              # licences, sources, path dependencies, deny.toml's exceptions dated
 cargo xtask deps --dates                      # the exceptions' revisit dates against today
 cargo xtask adr check                         # the journal's numbers and a line's provisional identifiers
-cargo xtask adr land                          # numbers a line's provisional identifiers, once rebased on master
+cargo xtask adr land                          # numbers a line's provisional identifiers, once rebased on master; drops a new entry's own revisions
 cargo install --locked cargo-deny@0.20.2      # once: the version advisories.yml pins
 cargo deny check advisories                   # RustSec advisories, fetched from the network
 
