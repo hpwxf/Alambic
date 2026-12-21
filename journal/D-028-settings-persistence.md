@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Identifier** | D-028 |
-| **Date** | 2026-12-20 (last revision, [R9](#r9)) |
+| **Date** | 2026-12-21 (last revision, [R10](#r10)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | this entry (`92ab189`); implementation in lots 4b (encoding, storage, `3ac9e65`) and 4e (flash, `fb6f3a1`) of step 4; revisions: see [R1](#r1) to [R8](#r8); [R9](#r9): branch `panel-fixes` |
-| **Relations** | revises D-002 (one more platform capability), D-003 (`oc-firmware` "without `unsafe`"), D-006 ("not persisted"); serves D-026 and D-027; touches D-004 / D-016 (reserved flash, checked by `xtask`); the settings' content grows with D-053, D-055 and D-059; the patches take a second region with D-060; the page of D-075's encoders' chord ([R9](#r9)) |
+| **Commits** | this entry (`92ab189`); implementation in lots 4b (encoding, storage, `3ac9e65`) and 4e (flash, `fb6f3a1`) of step 4; revisions: see [R1](#r1) to [R8](#r8); [R9](#r9): branch `panel-fixes`; [R10](#r10): branch `screensaver-auto` |
+| **Relations** | revises D-002 (one more platform capability), D-003 (`oc-firmware` "without `unsafe`"), D-006 ("not persisted"); serves D-026 and D-027; touches D-004 / D-016 (reserved flash, checked by `xtask`); the settings' content grows with D-053, D-055 and D-059; the patches take a second region with D-060; the page of D-075's encoders' chord ([R9](#r9)); the screensaver's delay of D-070 ([R10](#r10)) |
 
 ## 1. Context
 
@@ -79,8 +79,8 @@ There is no single standard, but there are **de facto building blocks** in the e
 **In `oc-core`** (`oc_core::settings`):
 
 * `Settings` gathers what is persisted: calibration, screen, encoder directions and acceleration, the page of the
-  encoders' chord, trigger delay (D-053, D-055, D-059, D-075).
-* It is encoded with `postcard` behind a format byte, `FORMAT` (6 today, [R9](#r9)),
+  encoders' chord, trigger delay, the screensaver's delay (D-053, D-055, D-059, D-075, D-070).
+* It is encoded with `postcard` behind a format byte, `FORMAT` (7 today, [R10](#r10)),
   which is also the map's key.
 * `SettingsStore<F: NorFlash>` keeps it in a `sequential-storage` map over addresses `0..FLASH_BYTES` (four 4 KiB
   sectors) of the flash it is given, blocking through `embassy_futures::block_on` ([R1](#r1)).
@@ -88,9 +88,10 @@ There is no single standard, but there are **de facto building blocks** in the e
   falls back to the defaults) and passes the result to `Engine::apply_settings` ([R1](#r1)).
 * A change to `Settings` that `postcard` cannot read back bumps `FORMAT`; the older format may be read and converted
   for a while, so that a module keeps its calibration ([R3](#r3) to [R7](#r7)): behind a feature of the release that
-  wrote it, on by default for the release before (D-077). Format 5, v0.8.0's, is read so
-  (`formats::v0_8`, feature `formats-0.8`), by the store and by `decode`, the chord at its default
-  ([R9](#r9)). The store looks for the highest format it holds, the current one first,
+  wrote it, on by default for the release before (D-077). Format 5, v0.8.0's, and format 6,
+  written in development after it, are read so (`formats::v0_8`, feature `formats-0.8`), by the store and by
+  `decode`, what each lacks at its default: the chord at `GLOBAL` ([R9](#r9)), the screensaver's delay at `OFF`
+  ([R10](#r10)). The store looks for the highest format it holds, the current one first,
   and reports one it does not read (`SettingsStore::stored_format`), the defaults in use.
 
 **On the firmware** ([R2](#r2), [R6](#r6)):
@@ -269,3 +270,12 @@ Drifts between the text and the code, found when the entry moved to English:
   `GLOBAL`, so that the module keeps its calibration across the update: behind the feature `formats-0.8`, on by
   default, rather than removed once the module has saved format 6 (D-077). The store reports a key
   of a format it does not read, for the page `VERSION`.
+
+<a id="r10"></a>
+
+### R10 — 2026-12-21: format 7, formats 6 and 5 still read
+
+* `Settings` gains `screensaver_delay` (D-070, [R4](D-070-screensaver.md#r4)): `FORMAT`
+  becomes 7. Format 6 was never a release's, but modules built from `master` hold it, their calibration in it: it is
+  read and converted, the delay at `OFF`, behind `formats-0.8` with format 5, as D-077 puts what was written in
+  development after a release (D-077, [R1](D-077-format-support.md#r1)).

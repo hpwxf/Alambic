@@ -3,11 +3,12 @@
 //!
 //! [`Settings`] gathers everything the system settings screen edits: the
 //! calibration, the screen and the encoder directions and acceleration, the
-//! trigger delay. The patch the module starts with is the patch store's
-//! (journal/D-060), not a setting. It is encoded with `postcard` behind a format byte, and kept
-//! in flash by `sequential-storage`'s map over any `embedded-storage`
-//! [`NorFlash`]: wear levelling, CRCs and repair after a power cut mid-write
-//! come from there, not from code of our own.
+//! trigger delay, the screensaver's delay. The patch the module starts with
+//! is the patch store's (journal/D-060), not a setting. It is encoded with
+//! `postcard` behind a format byte, and kept in flash by
+//! `sequential-storage`'s map over any `embedded-storage` [`NorFlash`]: wear
+//! levelling, CRCs and repair after a power cut mid-write come from there,
+//! not from code of our own.
 //!
 //! Every backend provides the flash (the Teensy's own, a file, a buffer) but
 //! loads and saves through [`SettingsStore`], so the format and the fallback
@@ -40,13 +41,15 @@ use crate::platform::{AnalogIn, AnalogOut, Clock, Controls, DigitalIn, Display, 
 /// converted for a while, which keeps a module's calibration across the
 /// update. Format 5 drops the startup applet, the last patch taking its
 /// place (journal/D-060). Format 6 adds the page the encoders' chord opens
-/// (journal/D-075). The formats of the releases before are read behind a
-/// feature each ([`reads`], journal/D-077).
-pub const FORMAT: u8 = 6;
+/// (journal/D-075), format 7 the screensaver's delay (journal/D-070). The
+/// formats of the releases before, and those written in development after
+/// them, are read behind a feature each ([`reads`], journal/D-077).
+pub const FORMAT: u8 = 7;
 
 /// Whether this build reads settings stored in `format`: [`FORMAT`], and
-/// those of the releases whose feature it has ([`crate::formats`]; with
-/// `formats-0.8`, format 5, v0.8.0's).
+/// those of the releases whose feature it has, with what was written in
+/// development after each ([`crate::formats`]; with `formats-0.8`, format
+/// 5, v0.8.0's, and format 6, written after it).
 #[must_use]
 pub const fn reads(format: u8) -> bool {
     format == FORMAT || crate::formats::reads_settings(format)
@@ -155,6 +158,96 @@ impl ChordPage {
     }
 }
 
+/// How long the panel goes untouched before the screensaver starts by
+/// itself over an applet's screen (journal/D-070), as `SETUP`'s
+/// `SCR SAVER` sets it.
+///
+/// A new one goes last: `postcard` writes a variant by its rank.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ScreensaverDelay {
+    /// Never by itself: by hand or from the host only.
+    Off,
+    /// A minute.
+    OneMinute,
+    /// Two minutes.
+    TwoMinutes,
+    /// Five minutes.
+    FiveMinutes,
+    /// Ten minutes.
+    TenMinutes,
+    /// Thirty minutes.
+    ThirtyMinutes,
+    /// An hour.
+    OneHour,
+}
+
+/// A minute, in microseconds.
+const MINUTE_MICROS: u32 = 60_000_000;
+
+impl ScreensaverDelay {
+    /// Every delay, in the order `SETUP` walks them, shortest first after
+    /// `OFF`.
+    pub const ALL: [Self; 7] = [
+        Self::Off,
+        Self::OneMinute,
+        Self::TwoMinutes,
+        Self::FiveMinutes,
+        Self::TenMinutes,
+        Self::ThirtyMinutes,
+        Self::OneHour,
+    ];
+
+    /// How `SETUP` names it, within its value column.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Off => "OFF",
+            Self::OneMinute => "1 MIN",
+            Self::TwoMinutes => "2 MIN",
+            Self::FiveMinutes => "5 MIN",
+            Self::TenMinutes => "10 MIN",
+            Self::ThirtyMinutes => "30 MIN",
+            Self::OneHour => "60 MIN",
+        }
+    }
+
+    /// The time without a touch of the panel it waits, in microseconds:
+    /// `None` for [`Self::Off`]. The longest fits a `u32`, which the engine
+    /// counts in.
+    #[must_use]
+    pub const fn micros(self) -> Option<u32> {
+        let minutes = match self {
+            Self::Off => return None,
+            Self::OneMinute => 1,
+            Self::TwoMinutes => 2,
+            Self::FiveMinutes => 5,
+            Self::TenMinutes => 10,
+            Self::ThirtyMinutes => 30,
+            Self::OneHour => 60,
+        };
+        Some(minutes * MINUTE_MICROS)
+    }
+
+    /// Its place in [`Self::ALL`].
+    #[must_use]
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+}
+
+// `SETUP` walks the delays by their place: the list and the variants'
+// order must agree.
+const _: () = {
+    let mut index = 0;
+    while index < ScreensaverDelay::ALL.len() {
+        assert!(
+            ScreensaverDelay::ALL[index].index() == index,
+            "a delay out of its place in the list"
+        );
+        index += 1;
+    }
+};
+
 /// Everything the module remembers across power cycles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
@@ -175,11 +268,15 @@ pub struct Settings {
     /// The page the encoders' chord opens on an applet's screen
     /// (journal/D-075).
     pub encoder_chord: ChordPage,
+    /// How long the panel goes untouched before the screensaver starts by
+    /// itself (journal/D-070).
+    pub screensaver_delay: ScreensaverDelay,
 }
 
 impl Settings {
     /// A module that has never been set up: factory calibration, upright
-    /// screen, encoders as wired, accelerated by default.
+    /// screen, encoders as wired, accelerated by default, no screensaver
+    /// but by hand.
     pub const DEFAULT: Self = Self {
         calibration: Calibration::FACTORY,
         display: DisplaySettings::DEFAULT,
@@ -187,6 +284,7 @@ impl Settings {
         trigger_delay_micros: 0,
         encoder_acceleration: DEFAULT_ACCELERATION,
         encoder_chord: ChordPage::Global,
+        screensaver_delay: ScreensaverDelay::Off,
     };
 
     /// The acceleration in force, within its range whatever was stored.
@@ -233,8 +331,8 @@ pub fn encode(settings: &Settings, buffer: &mut [u8]) -> Option<usize> {
     Some(used + 1)
 }
 
-/// Decodes settings written by [`encode`], or in a format of a release
-/// before that this build reads ([`reads`]); `None` for anything else,
+/// Decodes settings written by [`encode`], or in an older format this
+/// build reads through a release's feature ([`reads`]); `None` for anything else,
 /// including settings in an older format. A calibration no module has
 /// ([`Calibration::is_plausible`]) comes back as the factory one, the rest
 /// of the record kept ([`Settings::with_plausible_calibration`]).
@@ -495,7 +593,7 @@ where
 mod tests {
     use super::{
         ChordPage, DisplaySettings, ENCODED_MAX, FORMAT, LoadOutcome, MAX_TRIGGER_DELAY_MICROS,
-        Settings, SettingsStore, StoreError, decode, encode, reads,
+        ScreensaverDelay, Settings, SettingsStore, StoreError, decode, encode, reads,
     };
     use crate::calibration::{Calibration, CvInputCalibration, CvOutputCalibration};
     use crate::testing::MemoryFlash;
@@ -552,6 +650,7 @@ mod tests {
             trigger_delay_micros: MAX_TRIGGER_DELAY_MICROS,
             encoder_acceleration: 0,
             encoder_chord: ChordPage::Patches,
+            screensaver_delay: ScreensaverDelay::OneHour,
         }
     }
 
@@ -590,11 +689,111 @@ mod tests {
         embassy_futures::block_on(store.map.store_item(&mut store.buffer, &key, &record)).unwrap();
     }
 
-    /// `unusual()` as read back from format 5: the chord at its default.
+    /// `unusual()` as read back from format 5: the chord and the
+    /// screensaver's delay at their defaults.
     fn unusual_from_v5() -> Settings {
         Settings {
             encoder_chord: Settings::DEFAULT.encoder_chord,
+            screensaver_delay: Settings::DEFAULT.screensaver_delay,
             ..unusual()
+        }
+    }
+
+    /// The format written in development after v0.8.0, before the
+    /// screensaver's delay (journal/D-077): read with v0.8.0's.
+    const FORMAT_V6: u8 = 6;
+
+    /// The fields of format 6, in its order: without the screensaver's
+    /// delay. The test's own, as [`V5`].
+    #[derive(serde::Serialize)]
+    struct V6 {
+        calibration: Calibration,
+        display: DisplaySettings,
+        encoder_reversed: [bool; 2],
+        trigger_delay_micros: u16,
+        encoder_acceleration: u8,
+        encoder_chord: ChordPage,
+    }
+
+    /// `settings` as format 6 held them, without the screensaver's delay.
+    fn as_v6(settings: Settings) -> V6 {
+        V6 {
+            calibration: settings.calibration,
+            display: settings.display,
+            encoder_reversed: settings.encoder_reversed,
+            trigger_delay_micros: settings.trigger_delay_micros,
+            encoder_acceleration: settings.encoder_acceleration,
+            encoder_chord: settings.encoder_chord,
+        }
+    }
+
+    /// Stores `unusual()` as format 6 wrote it, under its key.
+    fn store_v6(store: &mut SettingsStore<MemoryFlash>) {
+        let mut bytes = [0; ENCODED_MAX];
+        let used = postcard::to_slice(&as_v6(unusual()), &mut bytes)
+            .unwrap()
+            .len();
+        let record: &[u8] = &bytes[..used];
+        embassy_futures::block_on(store.map.store_item(&mut store.buffer, &FORMAT_V6, &record))
+            .unwrap();
+    }
+
+    /// `unusual()` as read back from format 6: the screensaver's delay
+    /// `OFF`, everything else as stored, the calibration first.
+    fn unusual_from_v6() -> Settings {
+        Settings {
+            screensaver_delay: ScreensaverDelay::Off,
+            ..unusual()
+        }
+    }
+
+    #[test]
+    fn a_store_of_format_6_is_told_and_read_with_formats_0_8_alone() {
+        let mut store = SettingsStore::new(MemoryFlash::erased());
+        store_v6(&mut store);
+        assert_eq!(store.load().unwrap().is_some(), reads(FORMAT_V6));
+        assert_eq!(store.stored_format(), Some(FORMAT_V6), "told either way");
+        if !cfg!(feature = "formats-0.8") {
+            assert_eq!(
+                store.load_or_default().1,
+                LoadOutcome::Unread(FORMAT_V6),
+                "the defaults, not a misreading"
+            );
+        }
+    }
+
+    #[cfg(feature = "formats-0.8")]
+    #[test]
+    fn settings_of_format_6_load_with_the_delay_off_and_the_calibration_kept() {
+        let mut store = SettingsStore::new(MemoryFlash::erased());
+        store_v6(&mut store);
+        assert_eq!(store.load(), Ok(Some(unusual_from_v6())));
+        assert_eq!(store.stored_format(), Some(FORMAT_V6), "told, for VERSION");
+        assert_eq!(
+            store.load_or_default(),
+            (unusual_from_v6(), LoadOutcome::Loaded),
+            "a module's calibration, not the factory one"
+        );
+        // Saved again, in the current format, which wins from then on.
+        store.save(&unusual()).unwrap();
+        let mut again = SettingsStore::new(store.map.flash().clone());
+        assert_eq!(again.load(), Ok(Some(unusual())));
+        assert_eq!(again.stored_format(), Some(FORMAT));
+    }
+
+    #[test]
+    fn settings_of_format_6_decode_with_the_delay_off_or_not_at_all() {
+        let mut buffer = [0; ENCODED_MAX];
+        buffer[0] = FORMAT_V6;
+        let used = postcard::to_slice(&as_v6(unusual()), &mut buffer[1..])
+            .unwrap()
+            .len();
+        let decoded = decode(&buffer[..=used]);
+        assert_eq!(reads(FORMAT_V6), cfg!(feature = "formats-0.8"));
+        if cfg!(feature = "formats-0.8") {
+            assert_eq!(decoded, Some(unusual_from_v6()));
+        } else {
+            assert_eq!(decoded, None, "read with formats-0.8 alone");
         }
     }
 

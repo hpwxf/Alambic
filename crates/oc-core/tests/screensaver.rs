@@ -1,5 +1,6 @@
 //! The screensaver (journal/D-070): started from the global
-//! page, stopped by any button or a turn of an encoder, the applets playing
+//! page, or by itself once the panel has gone untouched for `SETUP`'s delay,
+//! stopped by any button or a turn of an encoder, the applets playing
 //! on behind it, and an OLED that no pixel of it wears.
 
 #![expect(
@@ -14,8 +15,11 @@ use oc_core::buttons::LONG_PRESS_TICKS;
 use oc_core::engine::Busy;
 use oc_core::framebuffer::{FrameBuffer, HEIGHT, WIDTH};
 use oc_core::global::GlobalLine;
-use oc_core::platform::{Button, CvChannel};
+use oc_core::platform::{Button, CvChannel, TriggerChannel};
 use oc_core::screensaver::{self, FRAME_MICROS, FRAMES, Screensaver};
+use oc_core::settings::{self as settings_format, ScreensaverDelay, Settings};
+use oc_core::splash;
+use oc_core::system::Line;
 use oc_core::testing::{MockEngine, mock_engine, mock_engine_at_boot};
 
 /// Ticks a switch stays down, and then up: past the debounce, short of a
@@ -533,4 +537,334 @@ fn the_pictures_are_pinned() {
         }
     }
     assert_eq!(hash, 0xae7d_1512_0172_da3c, "the loop's pictures changed");
+}
+
+/// A minute, in microseconds.
+const MINUTE_MICROS: u64 = 60_000_000;
+
+/// Ticks of [`IDLE_STEP_MICROS`] for the long waits below: the engine counts
+/// the time the ticks report, whatever their period, so that a minute
+/// takes six thousand ticks rather than sixty thousand.
+const IDLE_STEP_MICROS: u64 = 10_000;
+
+/// Lets `micros` go by without a touch of the panel, in ticks of
+/// [`IDLE_STEP_MICROS`].
+fn wait(engine: &mut MockEngine, micros: u64) {
+    for _ in 0..micros / IDLE_STEP_MICROS {
+        engine.clock().advance(IDLE_STEP_MICROS);
+        engine.tick();
+    }
+}
+
+/// `id` running, the screensaver set to start after `delay`.
+fn idle_after(id: AppId, delay: ScreensaverDelay) -> MockEngine {
+    let mut engine = running(id);
+    engine.apply_settings(Settings {
+        screensaver_delay: delay,
+        ..Settings::DEFAULT
+    });
+    engine
+}
+
+#[test]
+fn the_delay_is_off_until_set_then_a_few_minutes() {
+    assert_eq!(Settings::DEFAULT.screensaver_delay, ScreensaverDelay::Off);
+    let minutes: Vec<_> = ScreensaverDelay::ALL
+        .iter()
+        .map(|delay| delay.micros().map(|micros| micros / 60_000_000))
+        .collect();
+    assert_eq!(
+        minutes,
+        [
+            None,
+            Some(1),
+            Some(2),
+            Some(5),
+            Some(10),
+            Some(30),
+            Some(60)
+        ]
+    );
+    let labels: Vec<_> = ScreensaverDelay::ALL.iter().map(|d| d.label()).collect();
+    assert_eq!(
+        labels,
+        [
+            "OFF", "1 MIN", "2 MIN", "5 MIN", "10 MIN", "30 MIN", "60 MIN"
+        ]
+    );
+}
+
+#[test]
+fn it_starts_after_the_delay_and_not_before() {
+    for (delay, minutes) in [
+        (ScreensaverDelay::OneMinute, 1),
+        (ScreensaverDelay::FiveMinutes, 5),
+    ] {
+        let mut engine = idle_after(AppId::Diagnostic, delay);
+        wait(&mut engine, minutes * MINUTE_MICROS - 100_000);
+        assert!(!engine.screensaver_is_on(), "{delay:?}: not before");
+        wait(&mut engine, 200_000);
+        assert!(engine.screensaver_is_on(), "{delay:?}: once it has passed");
+        // It shows its frames, as when started by hand.
+        ticks_to_next_frame(&mut engine, usize::from(screensaver::STEPS));
+        let first = shown(&mut engine);
+        assert!((0..8).any(|rank| frame(rank) == first), "{delay:?}");
+    }
+}
+
+#[test]
+fn any_touch_of_the_panel_starts_the_count_again() {
+    // A press of each button, a button held, a turn of either encoder.
+    let touches: [&dyn Fn(&mut MockEngine); 7] = [
+        &|engine| press_for(engine, Button::Up, CLICK_TICKS),
+        &|engine| press_for(engine, Button::Down, CLICK_TICKS),
+        &|engine| press_for(engine, Button::LeftEncoder, CLICK_TICKS),
+        &|engine| press_for(engine, Button::RightEncoder, CLICK_TICKS),
+        &|engine| {
+            engine.parts_mut().3.turn(0, 1);
+            run_ticks(engine, 1);
+        },
+        &|engine| {
+            engine.parts_mut().3.turn(1, -1);
+            run_ticks(engine, 1);
+        },
+        // A gate held by hand for most of a minute (`CONTOUR`'s): the
+        // panel is in use all the while.
+        &|engine| {
+            engine.parts_mut().3.hold(Button::RightEncoder, true);
+            wait(engine, MINUTE_MICROS - 10_000_000);
+            engine.parts_mut().3.hold(Button::RightEncoder, false);
+            run_ticks(engine, CLICK_TICKS);
+        },
+    ];
+    for (index, touch) in touches.iter().enumerate() {
+        let mut engine = idle_after(AppId::Ratchet, ScreensaverDelay::OneMinute);
+        wait(&mut engine, MINUTE_MICROS - 10_000_000);
+        touch(&mut engine);
+        // Closing whatever the touch opened is a touch too; none opens.
+        assert!(!engine.global_is_open() && !engine.routing_is_open());
+        wait(&mut engine, MINUTE_MICROS - 1_000_000);
+        assert!(!engine.screensaver_is_on(), "touch {index}: counted afresh");
+        wait(&mut engine, 2_000_000);
+        assert!(engine.screensaver_is_on(), "touch {index}: a minute after");
+    }
+}
+
+#[test]
+fn the_inputs_and_the_probe_are_no_touch() {
+    let mut engine = idle_after(AppId::Diagnostic, ScreensaverDelay::OneMinute);
+    for step in 0..60 {
+        let level = if step % 2 == 0 { 2_000 } else { -1_000 };
+        engine.parts_mut().0.patch(CvChannel::Two, level);
+        engine.parts_mut().2.set(TriggerChannel::One, step % 2 == 0);
+        engine.force_output(CvChannel::One, Some(level));
+        wait(&mut engine, 1_000_000);
+    }
+    wait(&mut engine, 100_000);
+    assert!(engine.screensaver_is_on());
+}
+
+#[test]
+fn it_never_starts_over_a_page() {
+    // The global page, opened by a long `down`, then `SETUP` from it.
+    let mut engine = idle_after(AppId::Diagnostic, ScreensaverDelay::OneMinute);
+    press_for(
+        &mut engine,
+        Button::Down,
+        usize::try_from(LONG_PRESS_TICKS).unwrap() + 1,
+    );
+    assert!(engine.global_is_open());
+    wait(&mut engine, 2 * MINUTE_MICROS);
+    assert!(!engine.screensaver_is_on(), "over GLOBAL");
+    assert!(engine.global_is_open());
+    while engine.global_page().line() != GlobalLine::Setup {
+        engine.parts_mut().3.turn(0, 1);
+        run_ticks(&mut engine, 1);
+    }
+    press_for(&mut engine, Button::RightEncoder, CLICK_TICKS);
+    assert!(engine.system_is_open());
+    wait(&mut engine, 2 * MINUTE_MICROS);
+    assert!(!engine.screensaver_is_on(), "over SETUP");
+    assert!(engine.system_is_open());
+    // The app menu, on the chord.
+    let mut engine = idle_after(AppId::Diagnostic, ScreensaverDelay::OneMinute);
+    for button in [Button::Up, Button::Down] {
+        engine.parts_mut().3.hold(button, true);
+    }
+    run_ticks(&mut engine, CLICK_TICKS);
+    for button in [Button::Up, Button::Down] {
+        engine.parts_mut().3.hold(button, false);
+    }
+    run_ticks(&mut engine, CLICK_TICKS);
+    assert!(engine.menu_is_open());
+    wait(&mut engine, 2 * MINUTE_MICROS);
+    assert!(!engine.screensaver_is_on(), "over the menu");
+    assert!(engine.menu_is_open());
+    // Left for the applet by a click, which is a touch: a minute again.
+    press_for(&mut engine, Button::LeftEncoder, CLICK_TICKS);
+    assert!(!engine.menu_is_open());
+    wait(&mut engine, MINUTE_MICROS - 1_000_000);
+    assert!(!engine.screensaver_is_on());
+    wait(&mut engine, 2_000_000);
+    assert!(engine.screensaver_is_on());
+}
+
+#[test]
+fn started_by_itself_it_wakes_to_the_applet() {
+    for button in Button::ALL {
+        let mut engine = idle_after(AppId::Ratchet, ScreensaverDelay::OneMinute);
+        // A second applet, for a leaked `up` or `down` to move the focus to.
+        assert!(engine.select_app_at(1, AppId::Diagnostic));
+        let focus = engine.apps().focus();
+        let selected = engine.app::<RatchetApp>().selected();
+        let settings = *engine.app::<RatchetApp>().settings();
+        wait(&mut engine, MINUTE_MICROS + 100_000);
+        assert!(engine.screensaver_is_on());
+        press_for(&mut engine, button, CLICK_TICKS);
+        assert!(!engine.screensaver_is_on(), "{button:?} stops it");
+        assert!(!engine.menu_is_open() && !engine.global_is_open());
+        assert_eq!(engine.apps().focus(), focus, "{button:?} moved the focus");
+        assert_eq!(engine.app::<RatchetApp>().assigning(), None, "{button:?}");
+        assert_eq!(
+            (
+                engine.app::<RatchetApp>().selected(),
+                *engine.app::<RatchetApp>().settings()
+            ),
+            (selected, settings),
+            "{button:?} reached the applet"
+        );
+        run_ticks(&mut engine, FRAME_TICKS);
+        let shown = shown(&mut engine);
+        assert!(
+            (0..FRAMES).all(|rank| frame(rank) != shown),
+            "{button:?}: the applet's screen is back"
+        );
+        // And the count starts again from the press that woke it.
+        wait(&mut engine, MINUTE_MICROS - 1_000_000);
+        assert!(!engine.screensaver_is_on(), "{button:?}");
+        wait(&mut engine, 2_000_000);
+        assert!(engine.screensaver_is_on(), "{button:?}: again");
+    }
+    // A turn wakes it too, and does nothing else.
+    let mut engine = idle_after(AppId::Ratchet, ScreensaverDelay::OneMinute);
+    let settings = *engine.app::<RatchetApp>().settings();
+    wait(&mut engine, MINUTE_MICROS + 100_000);
+    engine.parts_mut().3.turn(1, 1);
+    run_ticks(&mut engine, 1);
+    assert!(!engine.screensaver_is_on());
+    assert_eq!(*engine.app::<RatchetApp>().settings(), settings);
+}
+
+#[test]
+fn off_never_starts_it() {
+    let mut engine = idle_after(AppId::Diagnostic, ScreensaverDelay::Off);
+    wait(&mut engine, 75 * MINUTE_MICROS);
+    assert!(!engine.screensaver_is_on());
+    // Nor does the default, which a module whose settings say nothing of
+    // it runs with.
+    let mut engine = running(AppId::Diagnostic);
+    wait(&mut engine, 75 * MINUTE_MICROS);
+    assert!(!engine.screensaver_is_on());
+}
+
+#[test]
+fn the_boot_splash_starts_the_count() {
+    // A module powered up with no hand near it: a minute from the end of
+    // the splash, not from power-up.
+    let mut engine = mock_engine_at_boot(0);
+    engine.apply_settings(Settings {
+        screensaver_delay: ScreensaverDelay::OneMinute,
+        ..Settings::DEFAULT
+    });
+    run_ticks(
+        &mut engine,
+        usize::try_from(splash::DURATION_MICROS / 1_000).unwrap() + 2,
+    );
+    wait(&mut engine, MINUTE_MICROS - 1_000_000);
+    assert!(!engine.screensaver_is_on());
+    wait(&mut engine, 2_000_000);
+    assert!(engine.screensaver_is_on());
+}
+
+#[test]
+fn chosen_in_setup_and_saved_it_starts_by_itself() {
+    // As a player does: a long `down`, `SETUP`, `SCR SAVER` a detent up to
+    // `1 MIN`, `SAVE`.
+    let mut engine = running(AppId::Diagnostic);
+    press_for(
+        &mut engine,
+        Button::Down,
+        usize::try_from(LONG_PRESS_TICKS).unwrap() + 1,
+    );
+    while engine.global_page().line() != GlobalLine::Setup {
+        engine.parts_mut().3.turn(0, 1);
+        run_ticks(&mut engine, 1);
+    }
+    press_for(&mut engine, Button::RightEncoder, CLICK_TICKS);
+    assert!(engine.system_is_open());
+    while engine.system().line() != Line::Screensaver {
+        engine.parts_mut().3.turn(0, 1);
+        run_ticks(&mut engine, 1);
+    }
+    engine.parts_mut().3.turn(1, 1);
+    run_ticks(&mut engine, 1);
+    while engine.system().line() != Line::Save {
+        engine.parts_mut().3.turn(0, 1);
+        run_ticks(&mut engine, 1);
+    }
+    press_for(&mut engine, Button::RightEncoder, CLICK_TICKS);
+    assert!(!engine.system_is_open());
+    assert!(engine.take_save_request(), "stored");
+    assert_eq!(
+        engine.settings().screensaver_delay,
+        ScreensaverDelay::OneMinute
+    );
+    wait(&mut engine, MINUTE_MICROS - 1_000_000);
+    assert!(!engine.screensaver_is_on());
+    wait(&mut engine, 2_000_000);
+    assert!(engine.screensaver_is_on());
+}
+
+#[test]
+fn over_the_boot_notice_it_starts_and_wakes_to_the_applet() {
+    // A module powered up with settings of an older format and no hand
+    // near it: the notice, which opens by itself, would stay lit.
+    let mut engine = mock_engine_at_boot(0);
+    engine.apply_settings(Settings {
+        screensaver_delay: ScreensaverDelay::OneMinute,
+        ..Settings::DEFAULT
+    });
+    engine.set_stored_settings_format(Some(settings_format::FORMAT - 1));
+    run_ticks(
+        &mut engine,
+        usize::try_from(splash::DURATION_MICROS / 1_000).unwrap() + 2,
+    );
+    assert!(engine.notice_is_open());
+    wait(&mut engine, MINUTE_MICROS + 100_000);
+    assert!(engine.screensaver_is_on(), "over the notice");
+    press_for(&mut engine, Button::RightEncoder, CLICK_TICKS);
+    assert!(!engine.screensaver_is_on());
+    assert!(
+        !engine.notice_is_open() && !engine.version_is_open(),
+        "to the applet, as `LATER`, the press doing nothing else"
+    );
+}
+
+#[test]
+fn after_a_reset_the_count_starts_again() {
+    // VCV Rack's Initialize: the splash again, then a minute from its end,
+    // whatever the time untouched before.
+    let mut engine = idle_after(AppId::Diagnostic, ScreensaverDelay::OneMinute);
+    wait(&mut engine, MINUTE_MICROS + 100_000);
+    assert!(engine.screensaver_is_on());
+    engine.reset();
+    run_ticks(
+        &mut engine,
+        usize::try_from(splash::DURATION_MICROS / 1_000).unwrap() + 2,
+    );
+    assert!(!engine.screensaver_is_on());
+    wait(&mut engine, MINUTE_MICROS - 1_000_000);
+    assert!(!engine.screensaver_is_on(), "counted afresh");
+    wait(&mut engine, 2_000_000);
+    assert!(engine.screensaver_is_on());
 }

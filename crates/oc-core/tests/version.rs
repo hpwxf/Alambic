@@ -165,8 +165,8 @@ fn nothing_older_and_no_notice() {
     }
 }
 
-/// v0.8.0's settings, read with the feature `formats-0.8`
-/// (journal/D-077).
+/// The settings of the format before, written in development after
+/// v0.8.0 and read with its feature `formats-0.8` (journal/D-077).
 #[cfg(feature = "formats-0.8")]
 #[test]
 fn the_right_click_on_the_page_migrates_older_settings() {

@@ -43,7 +43,7 @@ const _: () = {
 #[must_use]
 pub const fn reads_settings(format: u8) -> bool {
     #[cfg(feature = "formats-0.8")]
-    if format == v0_8::SETTINGS_FORMAT_V5 {
+    if matches!(format, v0_8::SETTINGS_FORMAT_V5 | v0_8::SETTINGS_FORMAT_V6) {
         return true;
     }
     let _ = format;
@@ -55,8 +55,8 @@ pub const fn reads_settings(format: u8) -> bool {
 #[must_use]
 pub(crate) fn convert_settings(format: u8, body: &[u8]) -> Option<Settings> {
     #[cfg(feature = "formats-0.8")]
-    if format == v0_8::SETTINGS_FORMAT_V5 {
-        return v0_8::convert_settings(body);
+    if matches!(format, v0_8::SETTINGS_FORMAT_V5 | v0_8::SETTINGS_FORMAT_V6) {
+        return v0_8::convert_settings(format, body);
     }
     let _ = (format, body);
     None

@@ -167,6 +167,34 @@ coquilles. Le prototype Python traduit en anglais à la demande (`close_up.py`, 
 Laissé : sous une charge qui ne laisse jamais une demi-période, l'image reste figée (rien de tel aujourd'hui : `tick`
 160 µs au plus sans l'économiseur, sous le patch lourd).
 
+## Départ seul après un délai (2026-12-21, branche `screensaver-auto`)
+
+Demandé : l'économiseur démarre seul après un temps sans toucher le panneau, réglé dans `SETUP`. Nouvelle ligne
+`SCR SAVER` après `SCR SHIFT` : `OFF` (par défaut), `1 MIN`, `2 MIN`, `5 MIN`, `10 MIN`, `30 MIN`, `60 MIN`
+(`settings::ScreensaverDelay`), liste de noms qui s'arrête aux bouts. L'engine compte, dans le temps des ticks, depuis
+le dernier contact (`idle_micros`, 4 o) : un bouton enfoncé, tenu compris, ou un cran d'encodeur ; ni les entrées ni
+la sonde, ni ce qu'un hôte fait. Le délai passé, il lance `Screen::Screensaver` sur l'écran d'une applet ou sur
+l'avis des formats anciens du démarrage seulement (le réveil quitte l'avis comme `LATER`) ; sur une autre page, il
+attend qu'on la quitte. Le réveil ne change pas. Réglages au format 7 ; le format 6, jamais publié mais présent sur les
+modules construits depuis `master`, est relu derrière `formats-0.8` avec le 5, le délai à `OFF` et la calibration
+gardée (D-028, D-077).
+
+Tests : `crates/oc-core/tests/screensaver.rs` (`it_starts_after_the_delay_and_not_before`,
+`chosen_in_setup_and_saved_it_starts_by_itself`, `over_the_boot_notice_it_starts_and_wakes_to_the_applet`,
+`after_a_reset_the_count_starts_again`,
+`any_touch_of_the_panel_starts_the_count_again`, `the_inputs_and_the_probe_are_no_touch`,
+`it_never_starts_over_a_page`, `started_by_itself_it_wakes_to_the_applet`, `off_never_starts_it`,
+`the_boot_splash_starts_the_count`, `the_delay_is_off_until_set_then_a_few_minutes`) ; `oc_core::settings`
+(`settings_of_format_6_load_with_the_delay_off_and_the_calibration_kept`,
+`settings_of_format_6_decode_with_the_delay_off_or_not_at_all`,
+`a_store_of_format_6_is_told_and_read_with_formats_0_8_alone`, aller-retour avec le délai) ; `oc_core::system`
+(`the_screensaver_s_delay_follows_the_screen_s_lines_and_stops_at_either_end`). Écrans de référence régénérés :
+`setup_menu` (la ligne de plus) et `version_page` (`LATEST` 7).
+
+Coût (`cargo xtask size`, 2026-12-21, `c8a9d406` puis ce lot) : `.text` 303 460 → 304 424 o (+964 o, 22,7 Kio
+d'ITCM libres) ; `.bss` 28 732 → 28 740 o, `ENGINE` 10 120 → 10 128 o (le compteur et le réglage) ; pile estimée
+11 816 → 11 824 o (4 560 o libres).
+
 ## Réserves
 
 * Pas encore vus sur le module : la rotation et le décalage de colonnes, le refus de `cargo probe screensaver` sur
@@ -190,3 +218,13 @@ Laissé : sous une charge qui ne laisse jamais une demi-période, l'image reste 
   empreinte (`the_pictures_are_pinned`) ; le compteur d'étapes nommé `step` ; règle du cache de rendu dans
   `AGENTS.md` et `code-map.md` ; part du cache dans `ENGINE` dite dans l'entrée du journal. Laissé : la pile de
   `stamp` et `shade` non mesurée une à une (le chemin le plus profond, 11 440 o depuis `main`, est inchangé).
+* Départ seul (2026-12-21) : essayé sur l'hôte seulement ; sur le module, `TESTING.md` 9.3t étape 6 et 9.3w étape 8
+  restent à faire.
+* Revue en contexte neuf du départ seul (2026-12-21, agent sans part au lot, `docs/agents/review.md`) : aucun défaut
+  bloquant. Corrigé dans le lot : l'avis des formats anciens, ouvert sans main au démarrage, empêchait le départ
+  pour toujours sur un module gardant un patch ancien (il démarre aussi sur l'avis) ; le compteur remis à zéro par
+  `Engine::reset` et la ligne réglée par `SETUP` sont testés ; le mode sans échec dit ce qu'il remet par défaut
+  (D-026, `README.md`) ; deux commentaires de format corrigés ; D-069 nomme `SCR SAVER` parmi les listes qui
+  s'arrêtent ; le nom `SCR SAVER` (et non `SCREENSAVER`, trop long pour la colonne) justifié dans D-026 ; un second
+  emplacement rend utile le test du focus ; coût mesuré ci-dessus. Laissé, consigné dans D-070 : une action de
+  l'hôte (sonde, menu de Rack) n'est pas un contact.

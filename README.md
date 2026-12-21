@@ -313,6 +313,17 @@ turned. The apps play on behind it, their inputs and outputs live. The press
 or the turn that stops it does nothing else: the app's screen comes back as
 it was. No pixel stays lit over the loop, which spares the OLED.
 
+It also starts by itself once the panel has gone untouched for the delay
+`SETUP`'s `SCR SAVER` sets ([System settings](#system-settings)): `OFF`, the
+default, or 1, 2, 5, 10, 30 or 60 minutes. Any button down, held or pressed,
+and any detent of either encoder count as a touch; the inputs and the probe
+do not. It starts only over an app's screen, or the notice of older formats
+shown after the splash (waking from it goes on to the app, as `LATER` does):
+on any other page (the global page, `SETUP`, the app menu, the routing page,
+`PATCHES`…) it waits until the page is left, the click that leaves counting
+as a touch. What a host does (an app chosen or a patch loaded from the
+probe or VCV Rack's menu) is no touch.
+
 <p align="center"><img src="docs/images/screensaver.png" alt="The screensaver: the bottom of the still's gourd, the liquid boiling in it and the fire licking the glass, its whole loop of 24 seconds"></p>
 
 ### Version
@@ -361,14 +372,16 @@ reads, it converts to its own format when loading, and migrates when asked
 `formats-X.Y`; they add up: build with more to read further back (`cargo
 xtask flash --features formats-0.y`), or with `--no-default-features` to read
 the current formats alone. VCV Rack and the simulators read every release's
-formats. The formats of v0.7.0 and before have no feature: no build reads
-them.
+formats. A format written in development after a release, never released
+itself, is read with that release's (settings 6, after v0.8.0, which builds
+of `master` wrote). The formats of v0.7.0 and before have no feature: no
+build reads them.
 
 | Firmware | Settings written | Patches written | USB protocol | Reads by default |
 |----------|------------------|-----------------|--------------|------------------|
 | v0.7.0   | 1                | none            | 10           | settings 1 |
 | v0.8.0   | 5                | 1               | 14           | settings 5; patches 1 |
-| next     | 6                | 3               | 24           | settings 6, 5; patches 3, 2, 1 (`formats-0.8`) |
+| next     | 7                | 3               | 24           | settings 7, 6, 5; patches 3, 2, 1 (`formats-0.8`) |
 
 A format older than every one read is shown too old on `VERSION`: its
 settings are not loaded, the defaults in use; its patches stay in their
@@ -458,6 +471,7 @@ back what was in force.
 | `CONTRAST` | 0 to 255, by 16 (207) | the screen's brightness |
 | `SCR ROTATE` | `OFF`, `ON` | turns the picture over, for a module mounted upside down |
 | `SCR SHIFT` | −8 to +8 | moves the picture sideways, for a screen whose picture sits off centre |
+| `SCR SAVER` | `OFF`, `1 MIN`, `2 MIN`, `5 MIN`, `10 MIN`, `30 MIN`, `60 MIN` (`OFF`) | how long the panel goes untouched before the [screensaver](#screensaver) starts by itself |
 | `ENC LEFT`, `ENC RIGHT` | `NORMAL`, `REVERSED` | each encoder's direction |
 | `ENC ACCEL` | `OFF`, 1 to 4 (2) | bigger steps when the right encoder turns fast, on settings of 32 values or more (`NOTE`, an input's `ADD`); lists of names always move one a detent |
 | `ENC CHORD` | `ROUTING`, `GLOBAL`, `CLOCK&CELLS`, `SCREENSAVER`, `PATCHES` (`GLOBAL`) | the page both encoders held together open |
@@ -478,7 +492,7 @@ splash screen ends (it recalls them at its bottom):
 | Held through the splash | Opens |
 |-------------------------|-------|
 | left encoder switch | the [calibration wizard](#calibration-wizard) |
-| `up` + `down` | the settings in **safe mode**: screen and encoders at their defaults until saved |
+| `up` + `down` | the settings in **safe mode**: the screen's contrast, rotation and shift and the encoders' direction and acceleration at their defaults until saved, the other settings as stored |
 
 The settings live at the top of the module's flash, kept across firmware
 updates; the browser simulator keeps them in the browser, the terminal one
