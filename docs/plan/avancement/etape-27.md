@@ -1,6 +1,6 @@
 # Avancement — étape 27 : applet `MORTAR` (D-072, terminée le 2026-12-21)
 
-Branche `mortar`. Plan, retiré à la clôture : `git show 584739ea:docs/plan/etape-27-mortar.md`.
+Branche `mortar`. Plan, retiré à la clôture : `git show c8a9d406:docs/plan/etape-27-mortar.md`.
 
 ## Bilan
 
@@ -143,8 +143,9 @@ sur `origin/master` (économiseur d'écran, D-070, et cache de rendu, D-071). Co
 
 ADR : R2.
 
+Réserve levée par l'essai 27e : une frappe atteint la voix au tick suivant (jusqu'à 1 ms, D-040) ; l'étape 5 de
+`TESTING.md` 9.3u fait frapper trois `MORTAR` par `CATALYST`, en mesure avec l'horloge.
+
 ## Réserves
 
-* Une frappe atteint la voix au tick suivant (jusqu'à 1 ms, D-040) : réserve levée par l'essai 27e, dont l'étape 5 de
-  `TESTING.md` 9.3u fait frapper trois `MORTAR` par `CATALYST`, en mesure avec l'horloge.
 * Un changement de `MODEL` en plein coup, sans frappe, fait sauter la sortie (revue 27f, point 3).

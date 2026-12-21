@@ -169,6 +169,10 @@ achieved instead.
 
 The module stays powered by the case while USB is plugged in: check its
 build first ([Before the first flash](../README.md#before-the-first-flash)).
+A firmware cannot brick the module (HalfKay is in ROM); its residual risks
+are electrical, a pin wired as an input driven, a voltage out of range, and
+are met by one reviewed pinout table in `crates/oc-board/src/lib.rs`, the
+only file allowed to name a pin, not by the upload tool.
 
 ```sh
 cargo xtask flash --dry-run    # validate everything, upload nothing

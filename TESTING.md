@@ -582,7 +582,7 @@ cargo xtask flash --yes        # skip confirmation (CI only)
 shows the exact digest that would be written.
 **Does not prove:** the module works — it only gates what reaches it. Only
 Level 9 confirms the firmware runs correctly, and note that even a *rejected*
-image cannot brick the module — see *Before the first flash* in `README.md`.
+image cannot brick the module — see *Flashing* in `README.md`.
 
 ## Level 9 — Manual hardware validation
 
@@ -594,7 +594,7 @@ Record the results in the step's progress file, not here.
 
 ### 9.0 — Before touching anything
 
-* Re-read *Before the first flash* in `README.md`: the HalfKay bootloader is in ROM
+* Re-read *Flashing* in `README.md`: the HalfKay bootloader is in ROM
   on a separate chip, so a bad firmware cannot brick the module or block a
   future upload — pressing PROGRAM always recovers it. The residual risk is
   electrical, not "bricking".
@@ -867,7 +867,7 @@ For each of the four trigger jacks:
    edge counter must increment by exactly one per pulse, including for a
    1 ms trigger, matching the behaviour proven on the host in Level 1.
 3. Hold the left encoder one second: all four trigger counters must reset to zero
-   (`README.md`, encoder table).
+   (`DIAGNOSTIC`'s guide, `crates/oc-core/src/apps/diagnostic/README.md`).
 
 Because trigger inputs accept a level on its first sample (journal/D-019),
 also check that nothing counts *too much*. Reset the counter before each

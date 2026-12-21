@@ -1,6 +1,6 @@
 # Avancement — étape 24 : simulateur dans le navigateur, avec le son (D-064, terminée le 2026-12-21)
 
-Fusionnée (PR #69), publiée en 0.8.0. Plan, retiré à la clôture : `git show 584739ea:docs/plan/etape-24-simulateur-web.md`.
+Fusionnée (PR #69), publiée en 0.8.0. Plan, retiré à la clôture : `git show c8a9d406:docs/plan/etape-24-simulateur-web.md`.
 
 ## Bilan
 

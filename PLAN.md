@@ -21,7 +21,7 @@ côté, pour qu'une session ne recharge que ce dont elle a besoin (journal/D-001
 | `.junie/plans/oc-rust-firmware-foundation.md` | plan de l'étape 0 |
 | `docs/hardware.md`, `docs/audio/` | le matériel du module et ses mesures ; étude audio (base de D-023) |
 | `docs/screensaver/` | les calculs de l'économiseur expliqués, avec schémas, démo et prototype Python (D-070) |
-| `AGENTS.md`, `docs/agents/`, `TESTING.md`, `crates/oc-firmware/MEMORY.md`, `README.md` | en anglais : règles des agents et annexes, protocole de test, carte mémoire, usage |
+| `AGENTS.md`, `docs/agents/`, `TESTING.md`, `crates/oc-firmware/MEMORY.md`, `README.md`, `docs/developing.md`, `docs/simulator.md` | en anglais : règles des agents et annexes, protocole de test, carte mémoire, usage |
 
 ## Contexte
 

@@ -1,6 +1,6 @@
 # Avancement — étape 28 : sources partagées (D-074, terminée le 2026-12-21)
 
-Branche `shared-sources`. Plan, retiré à la clôture : `git show 584739ea:docs/plan/etape-28-sources-partagees.md`.
+Branche `shared-sources`. Plan, retiré à la clôture : `git show c8a9d406:docs/plan/etape-28-sources-partagees.md`.
 
 ## Bilan
 
@@ -14,8 +14,8 @@ toute source choisie commence en `SET`, aucune entrée n'est assignée d'office.
 dessinée par l'hôte : source, `MODE`, jusqu'à quatre opérations dans l'ordre voulu, le signal des quatre dernières
 secondes avant et après, chacun à son échelle. Chemin faisant, à l'usage : un rôle par encodeur partout (D-075), plus
 de ligne `EXIT`, `CENTER` retiré, le freeze retiré (D-049 abandonnée) ; jusqu'à douze sorties par app, `WEAVE` et
-`CATALYST` donnant chaque signal sous son nom. Patch au format 3, le seul que le module lise (les formats 1 et 2
-gardés en flash, leurs fichiers lus par la sonde), horloge et cases dans le patch, le fichier TOML, la sonde
+`CATALYST` donnant chaque signal sous son nom. Patch au format 3 ; les formats 1 et 2, d'abord laissés en flash et lus par la sonde seule (28r), sont relus par le
+module depuis D-077 et D-060 R14 (`formats-0.8`, par défaut), `MIGRATE` les réécrivant, horloge et cases dans le patch, le fichier TOML, la sonde
 (`cargo probe clock`, `global`, protocole 23) et la page web ; démos `ambient`, `electro` et `groove`. Une revue en
 contexte neuf par lot ; essai sur le module par la sonde (2026-12-20), puis au panneau (`TESTING.md` 9.3v, 9.3c,
 9.3k, 9.3o, 9.5 étape 6, 9.5b, 9.3n, 9.3s), bon.
@@ -1246,6 +1246,6 @@ l'échelle des traces de la page de modulation (28s), la page web reliée au mod
   cran de l'encodeur gauche (28x).
 * Démos : leur équilibre est jugé à l'oreille, dans la page ; aucune n'a été écoutée sur le module (28af), et les
   corrections de la revue de 28af n'ont pas été revues à nouveau.
-* À dire dans le `CHANGELOG.md` de la prochaine version : les patches de la 0.8.0 s'affichent `????`, et comment les
-  reprendre (28r).
+* À dire dans le `CHANGELOG.md` de la prochaine version : les patches de la 0.8.0 sont lus et convertis, `MIGRATE`
+  les réécrit au format 3 (28r, puis D-077).
 * Rack : non essayé (réserve générale de la feuille de route).

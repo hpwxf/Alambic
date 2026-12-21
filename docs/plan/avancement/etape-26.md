@@ -1,6 +1,6 @@
 # Avancement — étape 26 : applet `CATALYST` (D-068, terminée le 2026-12-21)
 
-Branche `catalyst`. Plan, retiré à la clôture : `git show 584739ea:docs/plan/etape-26-catalyst.md`.
+Branche `catalyst`. Plan, retiré à la clôture : `git show c8a9d406:docs/plan/etape-26-catalyst.md`.
 
 ## Bilan
 

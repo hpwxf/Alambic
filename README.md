@@ -480,7 +480,10 @@ splash screen ends (it recalls them at its bottom):
 | `up` + `down` | the settings in **safe mode**: screen and encoders at their defaults until saved |
 
 The settings live at the top of the module's flash, kept across firmware
-updates (in a file for the simulators, in the patch for VCV Rack). A
+updates; the browser simulator keeps them in the browser, the terminal one
+in its `--settings` file, VCV Rack in the patch (`SAVE` then says
+`SAVED WITH THE PATCH`). On the module, `SAVE` may cut the sound for a few
+milliseconds while it writes the flash. A
 firmware that used Teensyduino's EEPROM emulation there, Phazerville for
 one, finds its settings gone: the module starts here on the defaults.
 
@@ -727,13 +730,17 @@ button always brings it back, and a bad image can always be replaced.
 ### In the browser: nothing to install
 
 1. Download the firmware from the
-   [latest release](https://github.com/hpwxf/Alambic/releases): the `.hex`
-   for your screen (SH1106 unless you know otherwise).
+   [latest release](https://github.com/hpwxf/Alambic/releases), and its
+   `SHA256SUMS`: `oc-firmware-X.Y.Z.elf` for the usual SH1106 screen (the
+   page checks an ELF fully), `oc-firmware-X.Y.Z-ssd1306.hex` or
+   `-ssd1309.hex` for those screens.
 2. Open **https://hpwxf.github.io/Alambic/** in Chrome or Edge on a desktop
    (Firefox and Safari lack the Web Serial and WebHID it needs).
-3. Plug the module in, pick the file, read the checks and the file's
-   SHA-256 the page shows, and confirm. A module running Alambic restarts
-   into its bootloader by itself; another needs its PROGRAM button pressed.
+3. Plug the module in, pick the file, read the checks, compare the
+   SHA-256 the page shows with the one in `SHA256SUMS`, and confirm. If you
+   connected the module first (*Connect…*), a module running Alambic switches
+   to install mode by itself; otherwise press its PROGRAM button when the
+   page asks.
 
 The page checks the file before writing it: an ELF fully, a HEX as far as
 its bytes allow ([what is checked](docs/developing.md#elf-or-hex)).
@@ -746,6 +753,7 @@ and PJRC's `teensy_loader_cli` (`brew install teensy_loader_cli` on macOS):
 ```sh
 cargo xtask flash --dry-run    # build and check, upload nothing
 cargo xtask flash              # build, check, show the digest, ask, upload
+cargo xtask flash --features ssd1306   # for an SSD1306 screen (or ssd1309)
 ```
 
 The command checks the image before any upload and stops on the least
@@ -765,7 +773,7 @@ port, says what happened ([docs/developing.md](docs/developing.md#the-boot-log))
 The module's second USB serial port carries a live probe: its screen
 captured, every app's settings and CV inputs read and set, the clock and the
 cells, outputs held at a voltage, the loop's timing. The web page above has
-it under *Probe*, with nothing to install; from a terminal, `cargo probe`
+it under *Look inside the module*, with nothing to install; from a terminal, `cargo probe`
 does the same and more, saving and loading whole patches as files
 ([docs/developing.md](docs/developing.md#performance-and-the-probe)).
 
