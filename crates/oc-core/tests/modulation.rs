@@ -303,7 +303,7 @@ fn the_source_and_the_mode_stop_at_their_ends() {
     panel.turn_line(AssignLine::Input, 9);
     assert_eq!(
         panel.assign.input,
-        Some(Source::Global(CellId::ALL[0])),
+        Some(Source::Cell(CellId::ALL[0])),
         "stops at the first free cell"
     );
     panel.turn(-1);
@@ -363,7 +363,7 @@ fn every_source_sets_when_it_is_picked() {
     let sources = [
         Source::Jack(CvChannel::Two),
         Source::Lane { slot: 0, port: 3 },
-        Source::Global(CellId::ALL[0]),
+        Source::Cell(CellId::ALL[0]),
     ];
     for source in sources {
         let picked = Assign::NONE.plugged(Some(source));

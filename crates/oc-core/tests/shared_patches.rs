@@ -53,7 +53,7 @@ fn acidity(gate: InputSource, cells: &[CellSettings], moved: Option<&str>) -> Mo
     if let Some(name) = moved {
         let at = specs.iter().position(|spec| spec.name == name).unwrap();
         let last = CellId::ALL[cells.len() - 1];
-        let assign = Assign::starting(Some(Source::Global(last)));
+        let assign = Assign::starting(Some(Source::Cell(last)));
         host.set_assign(0, at, assign).unwrap();
     }
     engine
@@ -74,7 +74,7 @@ fn gate_of(input: InputSource, hold_ms: u16) -> CellSettings {
 #[test]
 fn a_hold_is_the_length_of_every_note() {
     let sixteenths = InputSource::Clock(Ratio::times(4).unwrap());
-    let first = InputSource::Global(CellId::ALL[0]);
+    let first = InputSource::Cell(CellId::ALL[0]);
     for hold_ms in [20, 60, 100] {
         let mut engine = acidity(first, &[gate_of(sixteenths, hold_ms)], None);
         let mut notes = Vec::new();
@@ -135,7 +135,7 @@ fn a_cv_opened_by_an_envelope_moves_the_cutoff_while_it_lasts() {
     let opened = CellSettings {
         kind: CellKind::Vca,
         signal: InputSource::Jack(0),
-        input: InputSource::Global(CellId::ALL[0]),
+        input: InputSource::Cell(CellId::ALL[0]),
         ..CellSettings::DEFAULT
     };
     let envelope = CellSettings {

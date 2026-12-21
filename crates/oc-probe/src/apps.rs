@@ -170,7 +170,7 @@ pub fn parse_input_source(
         };
     }
     if let Some(cell) = parse_cell(text) {
-        return Ok(InputSource::Global(cell));
+        return Ok(InputSource::Cell(cell));
     }
     parse_jack(text, trigger).map(InputSource::Jack)
 }
@@ -280,7 +280,7 @@ pub fn input_source_text(source: InputSource, trigger: bool, ports: &PortNames) 
         InputSource::Off => "OFF".to_owned(),
         InputSource::Clock(ratio) => format!("CLK{ratio}"),
         InputSource::ClockReset => "RST".to_owned(),
-        InputSource::Global(cell) => source_text(Source::Global(cell), ports),
+        InputSource::Cell(cell) => source_text(Source::Cell(cell), ports),
     }
 }
 
@@ -485,7 +485,7 @@ impl PortNames {
 pub fn source_text(source: Source, ports: &PortNames) -> String {
     match source {
         Source::Jack(channel) => format!("CV{}", channel.index() + 1),
-        Source::Global(cell) => cell.name().to_owned(),
+        Source::Cell(cell) => cell.name().to_owned(),
         Source::Lane { slot, port } => {
             let slot = usize::from(slot);
             let port = usize::from(port);
@@ -665,7 +665,7 @@ fn parse_source(text: &str, ports: &PortNames) -> Option<Source> {
         return CvChannel::ALL.get(index).copied().map(Source::Jack);
     }
     if let Some(cell) = parse_cell(text) {
-        return Some(Source::Global(cell));
+        return Some(Source::Cell(cell));
     }
     let (slot, port) = parse_lane(text, ports)?;
     Source::lane(slot, port)
@@ -983,7 +983,7 @@ mod tests {
         assert_eq!(parse("2:gate"), Ok(Some(Source::Lane { slot: 1, port: 3 })));
         assert_eq!(parse("2:CH1"), Ok(Some(Source::Lane { slot: 1, port: 1 })));
         assert_eq!(parse("1:#2"), Ok(Some(Source::Lane { slot: 0, port: 1 })));
-        assert_eq!(parse("G8"), Ok(Some(Source::Global(CellId::ALL[7]))));
+        assert_eq!(parse("G8"), Ok(Some(Source::Cell(CellId::ALL[7]))));
         assert_eq!(parse("none"), Ok(None));
         for wrong in [
             "g0", "g9", "cv5", "2:sub", "1:note", "5:#1", "2:#13", "0:#1", "2", "1a",
@@ -1056,7 +1056,7 @@ mod tests {
         for wrong in ["cv1", "1:sub", "5:#1", "1", "g9"] {
             assert!(parse(wrong).is_err(), "{wrong}");
         }
-        let cell = InputSource::Global(CellId::ALL[1]);
+        let cell = InputSource::Cell(CellId::ALL[1]);
         for trigger in [true, false] {
             assert_eq!(parse_input_source("g2", trigger, &ports), Ok(cell));
             assert_eq!(input_source_text(cell, trigger, &ports), "G2");

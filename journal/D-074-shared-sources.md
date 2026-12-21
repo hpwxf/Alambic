@@ -86,8 +86,8 @@ Own ports and shaped ports are a revision of D-048. This entry is about what bel
 ## 3. Decision
 
 **A shared source** belongs to the module, not to an applet: the clock `CLK`, its reset `RST`, and eight cells `G1` to
-`G8` (`oc_core::shared`). An assignment reads a cell (`Source::Global`); an input port reads the clock at a ratio, its
-reset, or a cell (`InputSource::Clock`, `ClockReset`, `Global`).
+`G8` (`oc_core::shared`). An assignment reads a cell (`Source::Cell`); an input port reads the clock at a ratio, its
+reset, or a cell (`InputSource::Clock`, `ClockReset`, `Cell`).
 
 **The clock** (`shared::clock`):
 
@@ -400,5 +400,6 @@ setting of the cell. An elbow now ties it to the line over it, and its name is s
   `SETUP`'s `ENC CHORD` names it `CLOCK&CELLS`: a cell is what the code, the guides and the web page call `G1` to
   `G8`, where a parameter is an applet's setting, and a cell gives an LFO or an envelope as well as a number.
 * `cargo probe global` becomes `cargo probe cells`, `global` kept as another name for it; a patch file's tables
-  become `[[cells]]`, `[[global]]` still read (D-050, R-new-cells-tables).
+  become `[[cells]]`, `[[global]]` still read (D-050, R-new-cells-tables). In the code, the variants that
+  read a cell are `Source::Cell` and `InputSource::Cell`, no longer `Global`.
 * Asked for after a review of the README's terms.

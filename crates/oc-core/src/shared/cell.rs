@@ -1033,7 +1033,7 @@ fn scaled(
     snapshot: &InputSnapshot,
 ) -> MilliVolts {
     let by = match input {
-        InputSource::Lane { .. } | InputSource::Global(_) => input.level(snapshot).max(0),
+        InputSource::Lane { .. } | InputSource::Cell(_) => input.level(snapshot).max(0),
         _ if high => TOP_MV,
         _ => 0,
     };
@@ -1135,7 +1135,7 @@ impl Cells {
             }
             let late = match cell.settings.input {
                 InputSource::Lane { .. } => true,
-                InputSource::Global(read) => read.index() >= index,
+                InputSource::Cell(read) => read.index() >= index,
                 _ => false,
             };
             let delay = delay.saturating_sub(u8::from(late));

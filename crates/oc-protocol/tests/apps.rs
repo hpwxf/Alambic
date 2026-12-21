@@ -660,7 +660,7 @@ fn the_clock_and_the_cells_are_listed_and_set_from_afar() {
         rate_mhz: 99_000,
         ratio: Ratio::every(64).unwrap(),
         input: burst,
-        signal: InputSource::Global(CellId::ALL[6]),
+        signal: InputSource::Cell(CellId::ALL[6]),
         ..CellSettings::DEFAULT
     };
     let request = Request::SetCell {

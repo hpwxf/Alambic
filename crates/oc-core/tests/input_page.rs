@@ -287,7 +287,7 @@ fn the_cursor_is_the_whole_line_then_the_value_alone() {
 
 #[test]
 fn an_arrow_shows_where_the_right_click_goes_on() {
-    let cell = |index: usize| Some(Source::Global(CellId::ALL[index]));
+    let cell = |index: usize| Some(Source::Cell(CellId::ALL[index]));
     let jack = Some(Source::Jack(CvChannel::One));
     let mult = [Op::new(OpKind::Mult, 50)];
     for (source, name, ops) in [
@@ -641,7 +641,7 @@ fn a_number_is_shown_before_and_after_its_operations() {
     let cell = CellId::ALL[0];
     let mut engine = ratchet_page(Assign {
         ops: Ops::of(&[Op::new(OpKind::Mult, 50), Op::new(OpKind::Add, 300)]),
-        ..Assign::starting(Some(Source::Global(cell)))
+        ..Assign::starting(Some(Source::Cell(cell)))
     });
     let sixteen = CellSettings {
         kind: CellKind::Number,
@@ -670,7 +670,7 @@ fn every_applet_traces_the_input_of_its_page() {
         engine.select_app(id);
         run(&mut engine, 1);
         engine.apps_mut().set_cell(cell, lfo).unwrap();
-        let read = Assign::starting(Some(Source::Global(cell)));
+        let read = Assign::starting(Some(Source::Cell(cell)));
         let count = engine.apps().focused().param_specs().len();
         let inputs = (0..count)
             .filter(|&index| engine.apps_mut().set_assign(0, index, read).is_ok())
@@ -737,7 +737,7 @@ fn page_of(id: AppId, index: usize, level: MilliVolts, effect: Effect) -> MockEn
     };
     let read = Assign {
         effect,
-        ..Assign::starting(Some(Source::Global(cell)))
+        ..Assign::starting(Some(Source::Cell(cell)))
     };
     for line in 0..24 {
         let mut engine = mock_engine(0);

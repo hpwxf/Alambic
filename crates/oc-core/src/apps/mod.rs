@@ -242,7 +242,7 @@ pub enum InputSource {
     /// a trigger input's only.
     ClockReset,
     /// A cell of the module: its level, 0 V for one that gives none.
-    Global(CellId),
+    Cell(CellId),
 }
 
 impl InputSource {
@@ -271,7 +271,7 @@ impl InputSource {
         match self {
             Self::Jack(jack) => input.cv.get(usize::from(jack)).copied().unwrap_or(0),
             Self::Lane { slot, port } => input.bus.level(usize::from(slot), usize::from(port)),
-            Self::Global(cell) => input.bus.cell(cell).level(),
+            Self::Cell(cell) => input.bus.cell(cell).level(),
             Self::Off | Self::Clock(_) | Self::ClockReset => 0,
         }
     }
@@ -288,7 +288,7 @@ impl InputSource {
                 .copied()
                 .unwrap_or(false),
             Self::Lane { .. } => self.level(input) >= INTERNAL_TRIGGER_MV,
-            Self::Global(cell) => input.bus.cell(cell).is_high(),
+            Self::Cell(cell) => input.bus.cell(cell).is_high(),
             Self::Off | Self::Clock(_) | Self::ClockReset => false,
         }
     }
@@ -315,7 +315,7 @@ impl InputSource {
     const fn lane_read(self) -> Option<(u8, u8)> {
         match self {
             Self::Lane { slot, port } => Some((slot, port)),
-            Self::Jack(_) | Self::Off | Self::Clock(_) | Self::ClockReset | Self::Global(_) => None,
+            Self::Jack(_) | Self::Off | Self::Clock(_) | Self::ClockReset | Self::Cell(_) => None,
         }
     }
 
@@ -459,7 +459,7 @@ impl InputRoute {
             | InputSource::Off
             | InputSource::Clock(_)
             | InputSource::ClockReset
-            | InputSource::Global(_) => None,
+            | InputSource::Cell(_) => None,
         }
     }
 
@@ -476,7 +476,7 @@ impl InputRoute {
             InputSource::Off => true,
             InputSource::Clock(ratio) => kind == InputKind::Trigger && ratio.is_known(),
             InputSource::ClockReset => kind == InputKind::Trigger,
-            InputSource::Global(cell) => cell.is_known(),
+            InputSource::Cell(cell) => cell.is_known(),
         };
         let lanes = match kind {
             InputKind::Cv => &mut self.cv,
@@ -522,7 +522,7 @@ impl InputRoute {
                 | InputSource::Off
                 | InputSource::Clock(_)
                 | InputSource::ClockReset
-                | InputSource::Global(_) => None,
+                | InputSource::Cell(_) => None,
             })
     }
 
@@ -1728,7 +1728,7 @@ impl AppHost {
             InputSource::Jack(jack) => usize::from(jack) < TRIGGER_CHANNELS,
             InputSource::Lane { slot, port } => self.offers(usize::from(slot), usize::from(port)),
             InputSource::Clock(ratio) => ratio.is_known(),
-            InputSource::Global(cell) => cell.is_known(),
+            InputSource::Cell(cell) => cell.is_known(),
         }
     }
 

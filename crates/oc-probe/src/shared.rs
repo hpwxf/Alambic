@@ -779,7 +779,7 @@ mod tests {
         );
         let vca = CellSettings {
             signal: InputSource::Jack(0),
-            input: InputSource::Global(CellId::ALL[0]),
+            input: InputSource::Cell(CellId::ALL[0]),
             ..odd(CellKind::Vca)
         };
         assert_eq!(line(vca, 2_500), "G3 KIND=VCA SOURCE=CV1 IN=G1: 2.5V");

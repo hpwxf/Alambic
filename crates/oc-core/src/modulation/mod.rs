@@ -257,7 +257,7 @@ pub enum Source {
         port: u8,
     },
     /// A cell of the module, `G1` to `G8`.
-    Global(CellId),
+    Cell(CellId),
 }
 
 impl Source {
@@ -279,7 +279,7 @@ impl Source {
         match self {
             Self::Jack(_) => true,
             Self::Lane { slot, port } => Self::lane(usize::from(slot), usize::from(port)).is_some(),
-            Self::Global(cell) => cell.is_known(),
+            Self::Cell(cell) => cell.is_known(),
         }
     }
 
@@ -291,7 +291,7 @@ impl Source {
         match self {
             Self::Jack(channel) => cv[channel.index()],
             Self::Lane { slot, port } => bus.level(usize::from(slot), usize::from(port)),
-            Self::Global(cell) => bus.cell(cell).level(),
+            Self::Cell(cell) => bus.cell(cell).level(),
         }
     }
 
@@ -304,7 +304,7 @@ impl Source {
             Self::Lane { slot, port } => bus
                 .port(usize::from(slot), usize::from(port))
                 .map(|port| port.name()),
-            Self::Global(cell) => Some(bus.cell(cell).kind.offer()),
+            Self::Cell(cell) => Some(bus.cell(cell).kind.offer()),
         }
     }
 
@@ -319,7 +319,7 @@ impl Source {
                 let name = port_name.unwrap_or("--");
                 write!(out, "{}:{name}", u32::from(slot) + 1)
             }
-            Self::Global(cell) => match port_name {
+            Self::Cell(cell) => match port_name {
                 Some(name) => write!(out, "{cell}:{name}"),
                 None => write!(out, "{cell}"),
             },
@@ -356,11 +356,11 @@ fn inputs(bus: &Bus, numbers: bool) -> ([Option<Source>; MAX_INPUTS], usize) {
         .map(Source::Jack)
         .for_each(&mut offer);
     bus.cells_in_use(numbers)
-        .map(Source::Global)
+        .map(Source::Cell)
         .for_each(&mut offer);
     bus.sources().for_each(&mut offer);
     bus.free_cell()
-        .map(Source::Global)
+        .map(Source::Cell)
         .into_iter()
         .for_each(&mut offer);
     (inputs, count)
@@ -420,7 +420,7 @@ impl Assign {
     /// it reads anything else.
     #[must_use]
     pub fn cell_number(&self, bus: &Bus) -> Option<i32> {
-        let Some(Source::Global(cell)) = self.input else {
+        let Some(Source::Cell(cell)) = self.input else {
             return None;
         };
         bus.cell(cell).number()
@@ -482,7 +482,7 @@ impl Assign {
             Effect::Mul => '*',
         };
         let _ = write!(out, "{symbol}");
-        if let Source::Global(cell) = source {
+        if let Source::Cell(cell) = source {
             let _ = write!(out, "{cell}");
             return;
         }

@@ -327,7 +327,7 @@ impl AssignEditor {
             goes_on,
         };
         let on = |line| Picked::line(line == self.line);
-        let opens = matches!(assign.input, Some(Source::Global(_)));
+        let opens = matches!(assign.input, Some(Source::Cell(_)));
         let mode = assign.effect.label();
         for line in [
             line(0, "SRC", source.as_str(), on(AssignLine::Input), opens),

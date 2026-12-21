@@ -211,7 +211,7 @@ fn patched() -> Client<Loopback> {
     };
     let opened = CellSettings {
         signal: InputSource::Jack(1),
-        input: InputSource::Global(CellId::ALL[2]),
+        input: InputSource::Cell(CellId::ALL[2]),
         ..cell(CellKind::Vca)
     };
     for (index, settings) in [(0, number), (2, envelope), (3, opened)] {

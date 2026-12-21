@@ -782,7 +782,7 @@ fn a_cell_lets_a_cv_through_as_an_envelope_opens_it() {
     let settings = *cells.settings(vca);
     assert_eq!(settings.kind, CellKind::Vca);
     assert_eq!(settings.signal, InputSource::Jack(0));
-    assert_eq!(settings.input, InputSource::Global(envelope));
+    assert_eq!(settings.input, InputSource::Cell(envelope));
     assert_eq!(cells.reading(vca).level(), adc_reading(3_000));
     assert_screen_matches(&mut simulator, "shared_vca");
 }
@@ -796,7 +796,7 @@ fn a_cell_is_made_from_the_submenu_that_will_read_it() {
     assert_eq!(host.cells().settings(cell).kind, CellKind::Lfo);
     assert_eq!(host.cells().settings(cell).rate_mhz, 3_000);
     let detune = host.assign(0, 1).and_then(|assign| assign.input);
-    assert_eq!(detune, Some(Source::Global(cell)));
+    assert_eq!(detune, Some(Source::Cell(cell)));
     assert_screen_matches(&mut simulator, "cell_from_submenu");
 }
 
@@ -804,7 +804,7 @@ fn a_cell_is_made_from_the_submenu_that_will_read_it() {
 fn an_inputs_page_traces_it_before_and_after_its_operations() {
     let mut simulator = replay("input_page");
     let detune = simulator.apps().assign(0, 1).expect("assignable");
-    assert_eq!(detune.input, Some(Source::Global(CellId::ALL[0])));
+    assert_eq!(detune.input, Some(Source::Cell(CellId::ALL[0])));
     let ops: Vec<(OpKind, i32)> = detune
         .ops
         .iter()

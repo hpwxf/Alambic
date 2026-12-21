@@ -207,7 +207,7 @@ impl SharedView {
     /// ratio and its reset if `clock`, the cells, the ports.
     fn sources(&self, trigger: bool, clock: bool) -> Vec<String> {
         let jacks = (0..4).map(InputSource::Jack);
-        let cells = CellId::ALL.into_iter().map(InputSource::Global);
+        let cells = CellId::ALL.into_iter().map(InputSource::Cell);
         let clocks = Ratio::ALL.into_iter().map(InputSource::Clock);
         let clocks = clocks.chain([InputSource::ClockReset]);
         [InputSource::Off]
