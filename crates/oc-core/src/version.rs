@@ -14,7 +14,7 @@
 use crate::buttons::ButtonEvents;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT, WIDTH_I32};
-use crate::gfx::{self, Ink, Point};
+use crate::gfx::{self, Ink, Point, controls};
 use crate::platform::Button;
 use crate::text::fonts::{FONT_4X6, FONT_5X8};
 use crate::text::{self, Alignment, ColumnFont, TextStyle};
@@ -60,9 +60,6 @@ const SAVED_X: i32 = 78;
 
 /// The middle of the column `LATEST`.
 const LATEST_X: i32 = 110;
-
-/// The top edge of the frame, through the middle of the title.
-const FRAME_TOP: i32 = 3;
 
 /// The first row inside the frame.
 const FIRST_ROW: i32 = 10;
@@ -293,7 +290,7 @@ pub fn render_page(frame: &mut FrameBuffer, about: &About) {
         use core::fmt::Write as _;
         let _ = write!(version, "v{VERSION}");
     }
-    render_frame(frame, NAME, version.as_str());
+    controls::titled_frame(frame, NAME, version.as_str());
     let lit = TextStyle::lit(&FONT_5X8);
     let mut top = FIRST_ROW;
     for row in &about.rows() {
@@ -379,7 +376,7 @@ pub fn update_notice(buttons: &ButtonEvents) -> Option<NoticeOutcome> {
 /// Draws the notice: the table, `LATER` at the left and `VERSION` at the
 /// right, under the clicks that do them.
 pub fn render_notice(frame: &mut FrameBuffer, stored: StoredFormats) {
-    render_frame(frame, NOTICE_TITLE, "");
+    controls::titled_frame(frame, NOTICE_TITLE, "");
     // The table halfway between the title and the bottom line.
     render_formats(frame, FIRST_ROW + 8, stored);
     let lit = TextStyle::lit(&FONT_5X8);
@@ -396,36 +393,6 @@ pub fn render_notice(frame: &mut FrameBuffer, stored: StoredFormats) {
         Point::new(WIDTH_I32 - INSET, bottom),
         lit.aligned(Alignment::Right),
     );
-}
-
-/// Clears the screen and draws the frame, `title` in a gap of its top edge
-/// at the left, `right`, if any, in one at the right, as the assignment
-/// page (journal/D-036).
-fn render_frame(frame: &mut FrameBuffer, title: &str, right: &str) {
-    frame.clear();
-    gfx::rect(
-        frame,
-        0,
-        FRAME_TOP,
-        WIDTH_I32,
-        HEIGHT_I32 - FRAME_TOP,
-        Ink::Lit,
-    );
-    let edge = WIDTH_I32 - 6;
-    for (label, left) in [(title, 6), (right, edge - FONT_5X8.width_of(right))] {
-        if label.is_empty() {
-            continue;
-        }
-        gfx::fill_rect(
-            frame,
-            left - 2,
-            0,
-            FONT_5X8.width_of(label) + 4,
-            ROW_HEIGHT - 1,
-            Ink::Dark,
-        );
-        text::draw(frame, label, Point::new(left, 0), TextStyle::lit(&FONT_5X8));
-    }
 }
 
 #[cfg(test)]

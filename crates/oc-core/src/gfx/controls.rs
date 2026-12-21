@@ -146,6 +146,41 @@ pub fn bipolar_hbar(
     }
 }
 
+/// The row of a framed page's top edge: its labels sit in gaps cut into it,
+/// over the rows above.
+pub const FRAME_TOP: i32 = 3;
+
+/// Clears the screen and draws the frame of a page that fills it (the
+/// assignment page, `VERSION`): `left` and `right` each in a gap of its top
+/// edge, a pixel clear either side; an empty one cuts no gap.
+pub fn titled_frame(frame: &mut FrameBuffer, left: &str, right: &str) {
+    use crate::framebuffer::HEIGHT_I32;
+    fill_rect(frame, 0, 0, WIDTH_I32, HEIGHT_I32, Ink::Dark);
+    rect(
+        frame,
+        0,
+        FRAME_TOP,
+        WIDTH_I32,
+        HEIGHT_I32 - FRAME_TOP,
+        Ink::Lit,
+    );
+    let edge = WIDTH_I32 - 6;
+    for (label, x) in [(left, 6), (right, edge - FONT_5X8.width_of(right))] {
+        if label.is_empty() {
+            continue;
+        }
+        fill_rect(
+            frame,
+            x - 2,
+            0,
+            FONT_5X8.width_of(label) + 4,
+            ROW_HEIGHT - 1,
+            Ink::Dark,
+        );
+        text::draw(frame, label, Point::new(x, 0), TextStyle::lit(&FONT_5X8));
+    }
+}
+
 /// Where every applet's title starts on its top row: right of the column
 /// where the engine marks the instances running, a pixel apart, where a
 /// list's rows start (journal/D-046).
