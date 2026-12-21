@@ -855,8 +855,7 @@ where
             Screen::App => {
                 self.move_focus(&snapshot.buttons);
                 if snapshot.buttons.long_pressed(Button::Up) {
-                    self.routing.open();
-                    self.screen = Screen::Routing;
+                    self.open_page(ChordPage::Routing, Screen::App);
                 } else if snapshot.buttons.long_pressed(Button::Down) {
                     self.open_global();
                 } else if snapshot.buttons.encoder_chord() {
@@ -1092,20 +1091,10 @@ where
                 self.toast = Some(Toast::new(Notice::Patch(PatchOutcome::Reset)));
                 self.screen = Screen::App;
             }
-            Some(GlobalOutcome::OpenShared) => {
-                self.shared.open();
-                self.screen = Screen::Shared;
-            }
-            Some(GlobalOutcome::OpenPatches) => {
-                self.patches.open();
-                self.opened_from = Screen::Global;
-                self.screen = Screen::Patches;
-                // The patch page acts on the right switch's tap: the release
-                // of the click that opened it is not one.
-                self.buttons.swallow();
-            }
+            Some(GlobalOutcome::OpenShared) => self.open_page(ChordPage::Shared, Screen::Global),
+            Some(GlobalOutcome::OpenPatches) => self.open_page(ChordPage::Patches, Screen::Global),
             Some(GlobalOutcome::StartScreensaver) => {
-                self.screen = Screen::Screensaver(Screensaver::new());
+                self.open_page(ChordPage::Screensaver, Screen::Global);
             }
             Some(GlobalOutcome::OpenVersion) => {
                 self.opened_from = Screen::Global;
@@ -1187,21 +1176,36 @@ where
     /// Opens the page the encoders' chord is set to, from the applet's
     /// screen, which its left switch goes back to (journal/D-075).
     fn open_by_chord(&mut self) {
-        match self.settings.encoder_chord {
+        self.open_page(self.settings.encoder_chord, Screen::App);
+    }
+
+    /// Opens `page` from `from`, the applet's screen or the global page, which
+    /// its left switch goes back to: the one way to open each page, by the
+    /// encoders' chord as from its line (journal/D-054, D-075).
+    fn open_page(&mut self, page: ChordPage, from: Screen) {
+        match page {
             ChordPage::Routing => {
                 self.routing.open();
                 self.screen = Screen::Routing;
             }
             ChordPage::Global => self.open_global(),
             ChordPage::Shared => {
-                self.shared.open_from(Origin::App);
+                let origin = if from == Screen::Global {
+                    Origin::Global
+                } else {
+                    Origin::App
+                };
+                self.shared.open_from(origin);
                 self.screen = Screen::Shared;
             }
             ChordPage::Screensaver => self.screen = Screen::Screensaver(Screensaver::new()),
             ChordPage::Patches => {
                 self.patches.open();
-                self.opened_from = Screen::App;
+                self.opened_from = from;
                 self.screen = Screen::Patches;
+                // The patch page acts on the right switch's tap: the release
+                // of the click that opened it is not one.
+                self.buttons.swallow();
             }
         }
     }

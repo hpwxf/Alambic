@@ -151,11 +151,6 @@ impl SharedPage {
         }
     }
 
-    /// Opens on the list, from the global page.
-    pub const fn open(&mut self) {
-        *self = Self::new();
-    }
-
     /// Opens on the list, from `origin`.
     pub const fn open_from(&mut self, origin: Origin) {
         *self = Self {
