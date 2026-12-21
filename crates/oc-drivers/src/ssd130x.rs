@@ -301,6 +301,17 @@ pub enum Ssd130xError {
     Pin,
 }
 
+impl Ssd130xError {
+    /// One word for a log, without the formatting machinery of `Debug`.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Bus => "SPI transfer failed",
+            Self::Pin => "control pin failed",
+        }
+    }
+}
+
 /// A 128x64 OLED on a four-wire SPI bus.
 ///
 /// `CS` is the chip select, `DC` selects data (high) or command (low), and
@@ -546,6 +557,14 @@ const _: () = assert!(LEN == WIDTH * PAGES);
 #[cfg(test)]
 mod tests {
     use std::vec::Vec;
+
+    #[test]
+    fn each_error_has_a_word_of_its_own_for_the_log() {
+        assert_ne!(
+            super::Ssd130xError::Bus.word(),
+            super::Ssd130xError::Pin.word()
+        );
+    }
 
     use embedded_hal::delay::DelayNs;
     use embedded_hal::digital::{ErrorType as PinErrorType, OutputPin};

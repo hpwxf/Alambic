@@ -269,6 +269,21 @@ pub enum StoreError {
     Internal,
 }
 
+impl StoreError {
+    /// One word for a log, without the formatting machinery of `Debug`,
+    /// which the firmware would otherwise carry for its log alone.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Flash => "flash error",
+            Self::Corrupted => "corrupted",
+            Self::Full => "full",
+            Self::Format => "undecodable",
+            Self::Internal => "internal error",
+        }
+    }
+}
+
 impl<E> From<sequential_storage::Error<E>> for StoreError {
     fn from(error: sequential_storage::Error<E>) -> Self {
         match error {
@@ -297,6 +312,22 @@ pub enum LoadOutcome {
     Unread(u8),
     /// The store failed; defaults in use, and the reason.
     Failed(StoreError),
+}
+
+impl LoadOutcome {
+    /// One word for a log, without the formatting machinery of `Debug`:
+    /// the format of [`Self::Unread`] and the error of [`Self::Failed`]
+    /// are the log's to add.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Loaded => "loaded",
+            Self::FactoryCalibration => "loaded, factory calibration",
+            Self::Empty => "none stored, defaults",
+            Self::Unread(_) => "format not read, defaults",
+            Self::Failed(_) => "store failed, defaults",
+        }
+    }
 }
 
 /// No RAM cache: one record, read once at boot and written on request, does
@@ -463,10 +494,36 @@ where
 mod tests {
     use super::{
         ChordPage, DisplaySettings, ENCODED_MAX, FORMAT, LoadOutcome, MAX_TRIGGER_DELAY_MICROS,
-        Settings, SettingsStore, decode, encode, reads,
+        Settings, SettingsStore, StoreError, decode, encode, reads,
     };
     use crate::calibration::{Calibration, CvInputCalibration, CvOutputCalibration};
     use crate::testing::MemoryFlash;
+
+    #[test]
+    fn every_outcome_and_error_has_a_word_of_its_own_for_the_log() {
+        let errors = [
+            StoreError::Flash,
+            StoreError::Corrupted,
+            StoreError::Full,
+            StoreError::Format,
+            StoreError::Internal,
+        ];
+        let outcomes = [
+            LoadOutcome::Loaded,
+            LoadOutcome::FactoryCalibration,
+            LoadOutcome::Empty,
+            LoadOutcome::Unread(5),
+            LoadOutcome::Failed(StoreError::Flash),
+        ];
+        let errors = errors.map(StoreError::word);
+        let outcomes = outcomes.map(LoadOutcome::word);
+        for words in [&errors[..], &outcomes[..]] {
+            for (at, word) in words.iter().enumerate() {
+                assert_ne!(word.len(), 0);
+                assert!(!words[..at].contains(word), "{word} twice");
+            }
+        }
+    }
 
     /// Settings with every field away from its default, and as wide as the
     /// encoding can make them, the calibration still one a module could

@@ -90,6 +90,17 @@ pub(crate) enum Mode {
     Failed,
 }
 
+impl Mode {
+    /// One word for the log, without the formatting machinery of `Debug`.
+    pub(crate) const fn word(self) -> &'static str {
+        match self {
+            Self::Hardware => "hardware",
+            Self::Software => "software",
+            Self::Failed => "failed",
+        }
+    }
+}
+
 /// What the boot found, for the log.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ChainReport {
