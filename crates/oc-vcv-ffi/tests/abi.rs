@@ -452,7 +452,7 @@ fn the_patches_round_trip_through_the_document() {
 /// The patches go to a file and come back as the browser's simulator and
 /// `oc-sim`'s `--patches` keep them: a flash image of the patch store, the
 /// last one loaded on the way in, as at power-up (journal/D-015,
-/// R-new-patch-files).
+/// R5).
 #[test]
 fn the_patches_go_to_a_file_as_the_simulators_flash_image() {
     let mut store = store_of(oc_core::apps::AppId::Scope);
@@ -535,7 +535,7 @@ fn a_file_of_another_size_leaves_the_patches_as_they_were() {
 /// Rack's undo after a load puts back a document whose bank has no patch to
 /// load: the module then plays nothing, as one without patches starts,
 /// rather than the applets of the file just undone (journal/D-015,
-/// R-new-patch-files).
+/// R5).
 #[test]
 fn patches_with_none_to_load_empty_the_slots() {
     let mut store = store_of(oc_core::apps::AppId::Scope);

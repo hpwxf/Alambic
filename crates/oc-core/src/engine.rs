@@ -605,7 +605,7 @@ where
     /// Puts the module back as it starts without a patch, as `PATCH RESET`
     /// does but without its notice: for a host that replaces the stored
     /// patches by some with none to load, VCV Rack's undo of a load among
-    /// them (journal/D-015, R-new-patch-files). The stored patches are not
+    /// them (journal/D-015, R5). The stored patches are not
     /// touched.
     pub fn reset_patch(&mut self) {
         self.apps.reset_patch();

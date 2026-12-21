@@ -238,7 +238,7 @@ struct Alambic : Module {
     // The module's patches to and from a file, as the browser's simulator
     // downloads and loads them: the flash image that `oc-sim --patches`
     // keeps and `cargo xtask patches export` reads (journal/D-015,
-    // R-new-patch-files). The context menu runs on the UI thread, beside
+    // R5). The context menu runs on the UI thread, beside
     // process(): the ABI takes the engine's lock (R4).
     void savePatchesFile() {
         std::vector<uint8_t> image(oc_engine_patches_image_len());

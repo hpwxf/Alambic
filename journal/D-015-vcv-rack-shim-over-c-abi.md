@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-015 |
-| **Date** | 2026-12-21 (last revision, [R-new-patch-files](#r-new-patch-files)) |
+| **Date** | 2026-12-21 (last revision, [R5](#r5)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
-| **Commits** | `40e8c3f` (ABI, plugin, `xtask vcv`), `350ee90` (panel matching the module), `0c2cc90` (boot splash through the ABI), `f12fd71` (`OrnamentCrimeRust` → `OrnamentCrimeAlambic`, `vcv clean`), `190fb3f` (SDK ignored); revisions: `8bdd9bc`, `a839a03` ([R1](#r1)), `c87b305`, `4766d31` ([R2](#r2)), `7993063`, `c771353`, `b3eed29`, `c3cc2eb` ([R3](#r3)), the fix of [R4](#r4), and the commit of [R-new-patch-files](#r-new-patch-files) |
+| **Commits** | `40e8c3f` (ABI, plugin, `xtask vcv`), `350ee90` (panel matching the module), `0c2cc90` (boot splash through the ABI), `f12fd71` (`OrnamentCrimeRust` → `OrnamentCrimeAlambic`, `vcv clean`), `190fb3f` (SDK ignored); revisions: `8bdd9bc`, `a839a03` ([R1](#r1)), `c87b305`, `4766d31` ([R2](#r2)), `7993063`, `c771353`, `b3eed29`, `c3cc2eb` ([R3](#r3)), the fix of [R4](#r4), and the commit of [R5](#r5) |
 | **Relations** | applies D-002 (one core); built by D-016's `xtask`; outside the CI of D-017; no cable state since D-019; the voice of D-033 and D-040; the settings of D-028, the patches of D-060, the arena of D-062 |
 
 ## 1. Context
@@ -28,7 +28,7 @@ Needs that appeared later:
   [R4](#r4)).
 * Rack kept the module's patches in its own document only: a patch could not come in from the browser simulator, a
   demo included, nor go out to it, as the two simulators exchange theirs by a file
-  ([R-new-patch-files](#r-new-patch-files)).
+  ([R5](#r5)).
 
 ## 2. Options considered
 
@@ -56,7 +56,7 @@ Needs that appeared later:
 * a lock inside the engine behind the ABI, taken by every exported function;
 * `process()` handing the UI thread snapshots (settings, patches, frame) it makes itself.
 
-**The patches to and from a file** ([R-new-patch-files](#r-new-patch-files)):
+**The patches to and from a file** ([R5](#r5)):
 
 * the bank Rack's document keeps (`oc_engine_patches_save`), in a file;
 * the flash image of the patch store, the file the browser simulator downloads and `oc-sim --patches` keeps;
@@ -98,7 +98,7 @@ Needs that appeared later:
 * The context menu's *Save patches…* writes the module's patches as a flash image of the patch store
   (`oc_engine_patches_image`), the browser simulator's and `oc-sim`'s file; *Load patches…* replaces every patch by
   such a file's and loads the last one, as at power-up (`oc_engine_patches_image_load`), an entry of Rack's undo
-  ([R-new-patch-files](#r-new-patch-files)). An image that does not read changes nothing. Patches with none to load,
+  ([R5](#r5)). An image that does not read changes nothing. Patches with none to load,
   from a file or from Rack's document (the undo of a load), empty every slot (`Engine::reset_patch`), as a module
   without patches starts.
 * The module is `Alambic`, in the plugin `OrnamentCrimeAlambic` ([R1](#r1)).
@@ -116,7 +116,7 @@ Needs that appeared later:
 * **A lock rather than snapshots made by `process()`** ([R4](#r4)). A patch export and a patch load need the live
   engine and its store; exporting the patches at every tick for a save that comes every few minutes would cost
   more than an uncontended lock per call, which is a few nanoseconds.
-* **The simulators' flash image rather than Rack's bank or a TOML patch** ([R-new-patch-files](#r-new-patch-files)).
+* **The simulators' flash image rather than Rack's bank or a TOML patch** ([R5](#r5)).
   One file then goes between the three hosts, and `cargo xtask patches export` reads it. The bank is Rack's own
   form, which nothing else reads; a TOML patch is one patch, not the eight slots, and the browser simulator loads
   none either.
@@ -145,7 +145,7 @@ Needs that appeared later:
   thread of lower priority): the export made from a copy taken under the lock ([R4](#r4)). `dataFromJson` and
   `onReset` do not run beside it: Rack locks its engine exclusively for them.
 * Players wanting a single patch of `cargo probe save` in Rack: a TOML import, in every host at once
-  ([R-new-patch-files](#r-new-patch-files)).
+  ([R5](#r5)).
 
 ## Open points (review of 2026-11-16)
 
@@ -219,9 +219,9 @@ These changes came with other entries, or with none, and were not recorded here.
 * Options weighed: a lock in the C++ (untested by any CI, and the ABI left unsafe for another caller); snapshots
   made by `process()` (an export of every patch at every tick).
 
-<a id="r-new-patch-files"></a>
+<a id="r5"></a>
 
-### R-new-patch-files — 2026-12-21: the patches to and from a file
+### R5 — 2026-12-21: the patches to and from a file
 
 * Rack kept the module's patches in its document only, while the browser simulator downloads and loads them as a
   file, the flash image `oc-sim --patches` keeps: a demo of the browser could not play in Rack.

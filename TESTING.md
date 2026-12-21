@@ -205,7 +205,7 @@ and forth, another reads the patches, the settings and the frame, each whole
 (`oc_engine_framebuffer_copy`), nothing for a null engine or buffer, or one
 too short. The patches go to a file and come back as the simulators' flash
 image (`oc_engine_patches_image`, `oc_engine_patches_image_load`, journal/D-015,
-R-new-patch-files): an image of a store built as `oc-sim` builds one loads its
+R5): an image of a store built as `oc-sim` builds one loads its
 last patch and leaves Rack's document the same bank, another module reads
 the image written back; an image of another size, or one that does not
 read, changes nothing; and patches with none to load, as Rack's undo of a
@@ -1991,7 +1991,7 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
   no CI, so the atomic chord counter and the screen drawing a copied frame
   were only compiled; an autosave while audio applets play has not been
   listened to. The context menu's *Load patches…* and *Save patches…*
-  (journal/D-015, R-new-patch-files) were only compiled too: their file
+  (journal/D-015, R5) were only compiled too: their file
   dialogs, a demo of the browser simulator loaded through them, and Rack's
   undo after a load are not checked.
 * **Renode boot smoke test** — dropped as originally specified because the

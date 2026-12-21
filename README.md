@@ -1365,7 +1365,7 @@ this way: *Play the demo*, *Download patches*, then *Load patches…* in Rack.
 The file holds the patches alone: what the page plugs into the inputs and
 where it sends the outputs are Rack's cables to patch.
 `cargo xtask patches export` turns the file into patch files for `cargo
-probe load` (journal/D-015, R-new-patch-files).
+probe load` (journal/D-015, R5).
 
 The plugin builds and links against a real Rack SDK (2.6.x) and loads in
 Rack, but it has not been checked systematically there, nor its audio

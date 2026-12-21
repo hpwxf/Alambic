@@ -623,7 +623,7 @@ pub unsafe extern "C" fn oc_engine_patches_save(
 /// then loads the one last loaded or saved, as the module does at power-up;
 /// with none to load, every slot is emptied, as a module without patches
 /// starts: Rack's undo of a load comes back this way (journal/D-015,
-/// R-new-patch-files).
+/// R5).
 ///
 /// Returns whether the bytes were read; bytes it did not write leave no
 /// patch, and the applets as they were.
@@ -668,7 +668,7 @@ pub extern "C" fn oc_engine_patches_image_len() -> usize {
 
 /// Writes the module's patches into `buffer` as a flash image, the file the
 /// browser's simulator downloads and `oc-sim`'s `--patches` keeps, for the
-/// plugin's *Save patches* (journal/D-015, R-new-patch-files); returns the
+/// plugin's *Save patches* (journal/D-015, R5); returns the
 /// number of bytes written.
 ///
 /// Returns `0` for a null `engine` or `buffer`, or a buffer shorter than
@@ -703,7 +703,7 @@ pub unsafe extern "C" fn oc_engine_patches_image(
 /// Replaces the module's patches by those of a flash image
 /// ([`oc_engine_patches_image`]'s, the browser's simulator's, `oc-sim`'s),
 /// for the plugin's *Load patches*, then loads the one last loaded or saved,
-/// as the module does at power-up (journal/D-015, R-new-patch-files).
+/// as the module does at power-up (journal/D-015, R5).
 ///
 /// Returns what the browser's simulator tells its page: `0` no patch to
 /// load, every slot then emptied; `1` the last one loaded; `2` the image
