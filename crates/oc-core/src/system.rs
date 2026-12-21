@@ -20,7 +20,7 @@
 //! setting, so that a wrong setting cannot make the very screen that fixes it
 //! unusable.
 
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_STYLE, row_highlight, scroll_window};
+use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, row_highlight, scroll_window};
 use crate::gfx::{self, Ink, Point};
 
 use crate::acceleration::MAX_ACCELERATION;
@@ -389,7 +389,7 @@ impl SystemScreen {
     /// the commit are the page `VERSION`'s (journal/D-new-version-page).
     pub fn render(&self, frame: &mut FrameBuffer) {
         frame.clear();
-        text::draw(frame, TITLE, Point::zero(), TITLE_STYLE);
+        draw_title(frame, TITLE);
         if self.safe_mode {
             text::draw(
                 frame,

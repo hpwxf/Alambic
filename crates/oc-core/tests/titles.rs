@@ -25,11 +25,7 @@ fn settle(engine: &mut MockEngine) {
 /// Whether the title row of `frame` shows `title` proportional from
 /// [`TITLE_LEFT`], nothing else lit over the columns its cells would take.
 fn shows_proportional(frame: &FrameBuffer, title: &str) -> bool {
-    shows_proportional_at(frame, title, TITLE_LEFT)
-}
-
-/// As [`shows_proportional`], from column `left`.
-fn shows_proportional_at(frame: &FrameBuffer, title: &str, left: i32) -> bool {
+    let left = TITLE_LEFT;
     let mut expected = FrameBuffer::new();
     text::draw(
         &mut expected,
@@ -121,15 +117,9 @@ fn the_pages_of_the_global_page_draw_their_titles_proportional() {
                 || engine.calibration_is_open(),
             "{title} opened"
         );
-        // SETUP and the wizard have no slot marks: their titles start at
-        // the left edge.
-        let left = if matches!(line, GlobalLine::Patches | GlobalLine::Shared) {
-            TITLE_LEFT
-        } else {
-            0
-        };
+        // Every title starts where the lists do, slot marks or not.
         assert!(
-            shows_proportional_at(engine.frame(), title, left),
+            shows_proportional(engine.frame(), title),
             "{title} not drawn proportional"
         );
     }

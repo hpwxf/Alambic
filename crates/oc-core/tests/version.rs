@@ -308,7 +308,8 @@ fn setup_shows_its_title_alone_the_version_being_the_pages() {
     }
     right(&mut engine);
     assert!(engine.system_is_open());
-    let title_end = oc_core::text::fonts::FONT_5X8.width_of("SETUP");
+    let title_end =
+        oc_core::gfx::controls::TITLE_LEFT + oc_core::text::fonts::FONT_5X8.width_of("SETUP");
     let frame = engine.frame();
     let lit = (title_end + 1..128)
         .flat_map(|x| (0..7).map(move |y| (x, y)))

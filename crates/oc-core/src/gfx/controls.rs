@@ -181,9 +181,10 @@ pub fn titled_frame(frame: &mut FrameBuffer, left: &str, right: &str) {
     }
 }
 
-/// Where every applet's title starts on its top row: right of the column
-/// where the engine marks the instances running, a pixel apart, where a
-/// list's rows start (journal/D-046).
+/// Where every title starts on its top row, an applet's and a page's: right
+/// of the column where the engine marks the instances running, a pixel
+/// apart, where a list's rows start (journal/D-046), on the pages without
+/// those marks too (`SETUP`, the calibration wizard).
 pub const TITLE_LEFT: i32 = LIST_LEFT;
 
 /// How every title is drawn: lit, in 5x8, proportional, so that a name's

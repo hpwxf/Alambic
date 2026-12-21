@@ -35,7 +35,7 @@
 use core::fmt::Write as _;
 
 use crate::gfx::Point;
-use crate::gfx::controls::TITLE_STYLE;
+use crate::gfx::controls::draw_title;
 
 use crate::buttons::ButtonEvents;
 use crate::calibration::{
@@ -530,8 +530,7 @@ impl CalibrationWizard {
 
         // The title proportional, as every page's, its step counter after it
         // in cells (journal/D-009); the other lines are a text console.
-        text::draw(frame, TITLE, Point::zero(), TITLE_STYLE);
-        let end = FONT_5X8.proportional_width_of(TITLE);
+        let end = draw_title(frame, TITLE);
         let _ = write!(lines[0], "{}/{STEPS}", self.step + 1);
         text::draw(
             frame,
