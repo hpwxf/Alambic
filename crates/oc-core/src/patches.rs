@@ -24,10 +24,8 @@
 
 use crate::buttons::ButtonEvents;
 use crate::fmt::TextBuf;
-use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, ROWS, WIDTH_I32};
-use crate::gfx::controls::{
-    LIST_LEFT, SCROLL_WIDTH, choice_row, draw_title, row_highlight, scroll_window,
-};
+use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
+use crate::gfx::controls::{LIST_LEFT, choice_row, draw_title, list_rows, row_style};
 use crate::gfx::{self, Ink, Point, dotted_hline};
 use crate::patch::{
     NAME_LEN, NAME_SYMBOLS, PATCH_SLOTS, PatchDirectory, PatchName, PatchRequest, PatchSlot,
@@ -43,9 +41,6 @@ const TITLE: &str = "PATCHES";
 
 /// Where a line's text starts, right of the scroll track.
 const TEXT_INSET: i32 = LIST_LEFT + 2;
-
-/// Lines under the title.
-const VISIBLE_LINES: usize = (ROWS - 1) as usize;
 
 /// What the right encoder offers on a slot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -481,13 +476,6 @@ impl PatchPage {
         Some(PatchPageOutcome::Request(request))
     }
 
-    /// First line shown, so that the one picked stays on screen.
-    fn first_visible(&self) -> usize {
-        self.cursor
-            .saturating_sub(VISIBLE_LINES - 1)
-            .min(PATCH_SLOTS - VISIBLE_LINES)
-    }
-
     /// Draws the title and the lines in view, the one picked in inverse
     /// video with its action at the right.
     pub fn render(&self, frame: &mut FrameBuffer) {
@@ -497,30 +485,10 @@ impl PatchPage {
         }
         frame.clear();
         draw_title(frame, TITLE);
-        let first = self.first_visible();
-        let rows = i32::try_from(VISIBLE_LINES).unwrap_or(1);
-        scroll_window(
-            frame,
-            0,
-            ROW_HEIGHT,
-            SCROLL_WIDTH,
-            rows * ROW_HEIGHT,
-            first,
-            VISIBLE_LINES,
-            PATCH_SLOTS,
-        );
-        let shown = PatchSlot::ALL.iter().enumerate().skip(first);
-        for (row, (index, &slot)) in (1..).zip(shown.take(VISIBLE_LINES)) {
-            let top = row * ROW_HEIGHT;
+        for (top, index) in list_rows(frame, self.cursor, PATCH_SLOTS) {
             let picked = index == self.cursor;
-            if picked {
-                row_highlight(frame, top, ROW_HEIGHT, Ink::Lit);
-            }
-            let style = if picked {
-                TextStyle::dark(&FONT_5X8)
-            } else {
-                TextStyle::lit(&FONT_5X8)
-            };
+            let style = row_style(frame, top, picked);
+            let slot = PatchSlot::ALL[index];
             draw_line(frame, top, slot, &self.directory, style);
             if picked && let Some(action) = self.action() {
                 let shown = if self.armed { "SURE?" } else { action.label() };

@@ -8,7 +8,7 @@
 use super::Point;
 use super::trig::{TURN, polar};
 use super::{Ink, Ratio, circle, dotted_vline, fill_rect, hline, line, pixel, rect, vline};
-use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
+use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, ROWS, WIDTH_I32};
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, Baseline, TextStyle};
 
@@ -279,6 +279,92 @@ pub const LIST_LEFT: i32 = SCROLL_WIDTH + 1;
 /// [`LIST_LEFT`] to the right edge: the scroll bar stays outside it.
 pub fn row_highlight(frame: &mut FrameBuffer, top: i32, height: i32, ink: Ink) {
     fill_rect(frame, LIST_LEFT, top, WIDTH_I32 - LIST_LEFT, height, ink);
+}
+
+/// Rows of a list under a page's title: the rest of the screen.
+pub const LIST_ROWS: usize = (ROWS - 1) as usize;
+
+/// The first of `lines` lines in view under a title, so that every line
+/// down to `last` is: the picked one, or one under it that goes with it.
+#[must_use]
+pub const fn first_in_view(last: usize, lines: usize) -> usize {
+    let first = last.saturating_sub(LIST_ROWS - 1);
+    let last_start = lines.saturating_sub(LIST_ROWS);
+    if first < last_start {
+        first
+    } else {
+        last_start
+    }
+}
+
+/// Draws the scroll bar of a list of `lines` lines under a page's title,
+/// its track alone if they all show, so that every line down to `last` is
+/// in view ([`first_in_view`]), and gives the top and the index of each
+/// line in view: one way for every list of the engine's pages.
+pub fn list_rows(frame: &mut FrameBuffer, last: usize, lines: usize) -> ListRows {
+    let shown = lines.min(LIST_ROWS);
+    let first = first_in_view(last, lines);
+    if lines > shown {
+        let height = i32::try_from(shown).unwrap_or(1) * ROW_HEIGHT;
+        scroll_window(
+            frame,
+            0,
+            ROW_HEIGHT,
+            SCROLL_WIDTH,
+            height,
+            first,
+            shown,
+            lines,
+        );
+    } else {
+        // An empty list keeps a row of track, in line with the others.
+        let height = i32::try_from(shown.max(1)).unwrap_or(1) * ROW_HEIGHT;
+        scroll_track(frame, 0, ROW_HEIGHT, SCROLL_WIDTH, height);
+    }
+    ListRows {
+        top: ROW_HEIGHT,
+        index: first,
+        end: first + shown,
+    }
+}
+
+/// The lines of a list in view, from [`list_rows`]: the top of each and its
+/// index in the list.
+#[derive(Debug, Clone)]
+pub struct ListRows {
+    /// The top of the next line.
+    top: i32,
+    /// The index of the next line.
+    index: usize,
+    /// The index past the last line in view.
+    end: usize,
+}
+
+impl Iterator for ListRows {
+    type Item = (i32, usize);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.index >= self.end {
+            return None;
+        }
+        let line = (self.top, self.index);
+        self.top += ROW_HEIGHT;
+        self.index += 1;
+        Some(line)
+    }
+}
+
+/// The style of a list's line at `top`, its band drawn in inverse video if
+/// `picked` ([`row_highlight`]). Kept out of line: inlined into each of the
+/// lists that call it, it cost the firmware some 340 bytes of ITCM.
+#[inline(never)]
+pub fn row_style(frame: &mut FrameBuffer, top: i32, picked: bool) -> TextStyle {
+    if picked {
+        row_highlight(frame, top, ROW_HEIGHT, Ink::Lit);
+        TextStyle::dark(&FONT_5X8)
+    } else {
+        TextStyle::lit(&FONT_5X8)
+    }
 }
 
 /// The track of a [`scroll_bar`] without its thumb: the place of one on a

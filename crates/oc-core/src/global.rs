@@ -18,12 +18,11 @@
 //! (journal/D-075).
 
 use crate::buttons::ButtonEvents;
-use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, row_highlight, scroll_track};
-use crate::gfx::{Ink, Point};
+use crate::framebuffer::{FrameBuffer, WIDTH_I32};
+use crate::gfx::Point;
+use crate::gfx::controls::{LIST_LEFT, draw_title, list_rows, row_style};
 use crate::platform::Button;
-use crate::text::fonts::FONT_5X8;
-use crate::text::{self, Alignment, TextStyle};
+use crate::text::{self, Alignment};
 use crate::walk::Walk;
 
 /// Title, at the left of the top row.
@@ -178,19 +177,10 @@ impl GlobalPage {
     pub fn render(&self, frame: &mut FrameBuffer) {
         frame.clear();
         draw_title(frame, TITLE);
-        let lines = i32::try_from(GlobalLine::ALL.len()).unwrap_or(1);
-        scroll_track(frame, 0, ROW_HEIGHT, SCROLL_WIDTH, lines * ROW_HEIGHT);
-        for (row, (index, line)) in (1..).zip(GlobalLine::ALL.into_iter().enumerate()) {
-            let top = row * ROW_HEIGHT;
+        for (top, index) in list_rows(frame, self.cursor, GlobalLine::ALL.len()) {
             let picked = index == self.cursor;
-            if picked {
-                row_highlight(frame, top, ROW_HEIGHT, Ink::Lit);
-            }
-            let style = if picked {
-                TextStyle::dark(&FONT_5X8)
-            } else {
-                TextStyle::lit(&FONT_5X8)
-            };
+            let style = row_style(frame, top, picked);
+            let line = GlobalLine::ALL[index];
             text::draw(
                 frame,
                 line.label(),

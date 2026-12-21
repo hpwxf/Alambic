@@ -20,13 +20,13 @@
 //! setting, so that a wrong setting cannot make the very screen that fixes it
 //! unusable.
 
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, row_highlight, scroll_window};
+use crate::gfx::controls::{LIST_LEFT, draw_title, list_rows, row_style};
 use crate::gfx::{self, Ink, Point};
 
 use crate::acceleration::MAX_ACCELERATION;
 use crate::buttons::ButtonEvents;
 use crate::fmt::TextBuf;
-use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, ROWS, WIDTH_I32};
+use crate::framebuffer::{FrameBuffer, WIDTH_I32};
 use crate::platform::Button;
 use crate::settings::{ChordPage, DisplaySettings, MAX_TRIGGER_DELAY_MICROS, Settings};
 use crate::text::fonts::FONT_5X8;
@@ -47,9 +47,6 @@ const VALUE_COLUMN: i32 = 68;
 
 /// Horizontal padding of a line, so text does not touch the highlight edge.
 const TEXT_INSET: i32 = LIST_LEFT + 2;
-
-/// Screen rows available for lines, below the title.
-const VISIBLE_LINES: usize = (ROWS - 1) as usize;
 
 /// One line of the settings screen, top to bottom.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -377,14 +374,6 @@ impl SystemScreen {
         };
     }
 
-    /// First line shown, so that the highlight stays on screen.
-    fn first_visible(&self) -> usize {
-        let last_start = Line::ALL.len().saturating_sub(VISIBLE_LINES);
-        self.cursor
-            .saturating_sub(VISIBLE_LINES - 1)
-            .min(last_start)
-    }
-
     /// Draws the title and the visible lines, the highlight in inverse video;
     /// `SAFE MODE` at the right of the title while it holds. The version and
     /// the commit are the page `VERSION`'s (journal/D-new-version-page).
@@ -400,30 +389,9 @@ impl SystemScreen {
             );
         }
 
-        let first = self.first_visible();
-        let rows = i32::try_from(VISIBLE_LINES).unwrap_or(1);
-        scroll_window(
-            frame,
-            0,
-            ROW_HEIGHT,
-            SCROLL_WIDTH,
-            rows * ROW_HEIGHT,
-            first,
-            VISIBLE_LINES,
-            Line::ALL.len(),
-        );
-        for (slot, &line) in Line::ALL.iter().skip(first).take(VISIBLE_LINES).enumerate() {
-            let row = 1 + i32::try_from(slot).unwrap_or(0);
-            let top = row * ROW_HEIGHT;
-            let highlighted = line.index() == self.cursor;
-            if highlighted {
-                row_highlight(frame, top, ROW_HEIGHT, Ink::Lit);
-            }
-            let style = if highlighted {
-                TextStyle::dark(&FONT_5X8)
-            } else {
-                TextStyle::lit(&FONT_5X8)
-            };
+        for (top, index) in list_rows(frame, self.cursor, Line::ALL.len()) {
+            let style = row_style(frame, top, index == self.cursor);
+            let line = Line::ALL[index];
             text::draw(
                 frame,
                 line.label(),
@@ -445,12 +413,11 @@ impl SystemScreen {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        CONTRAST_STEP, Line, MAX_COLUMN_SHIFT, SystemOutcome, SystemScreen, VISIBLE_LINES,
-    };
+    use super::{CONTRAST_STEP, Line, MAX_COLUMN_SHIFT, SystemOutcome, SystemScreen};
     use crate::buttons::{ButtonEvents, ButtonReader};
     use crate::fmt::TextBuf;
     use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT};
+    use crate::gfx::controls::{LIST_ROWS as VISIBLE_LINES, first_in_view};
     use crate::platform::{BUTTONS, Button, ControlEvents, ENCODERS};
     use crate::settings::{DisplaySettings, Settings};
 
@@ -639,9 +606,9 @@ mod tests {
     fn the_highlight_always_stays_on_screen() {
         for line in Line::ALL {
             let screen = opened_at(line);
-            let first = screen.first_visible();
+            let first = first_in_view(screen.cursor, Line::ALL.len());
             assert!(
-                (first..first + super::VISIBLE_LINES).contains(&line.index()),
+                (first..first + VISIBLE_LINES).contains(&line.index()),
                 "{line:?}"
             );
             let mut frame = FrameBuffer::new();
@@ -655,6 +622,7 @@ mod tests {
 mod warning_tests {
     use super::{Line, SystemScreen, TEXT_INSET, VALUE_COLUMN};
     use crate::framebuffer::{FrameBuffer, ROW_HEIGHT};
+    use crate::gfx::controls::first_in_view;
     use crate::settings::Settings;
 
     #[test]
@@ -686,7 +654,7 @@ mod warning_tests {
         // Opened past the delay's line, so that it is on screen but not
         // highlighted, and only the sign can light the end of it.
         screen.open(Settings::DEFAULT, Line::Save);
-        let shown = Line::TriggerDelay as usize - screen.first_visible();
+        let shown = Line::TriggerDelay as usize - first_in_view(screen.cursor, Line::ALL.len());
         let row = 1 + i32::try_from(shown).unwrap();
         let mut frame = FrameBuffer::new();
         screen.render(&mut frame);

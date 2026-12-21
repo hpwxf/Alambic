@@ -21,10 +21,8 @@ use crate::acceleration::Turn;
 use crate::apps::param::{ParamSpec, Unit};
 use crate::apps::{AppHost, InputKind, InputSnapshot, InputSource};
 use crate::fmt::TextBuf;
-use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, ROWS, WIDTH_I32};
-use crate::gfx::controls::{
-    LIST_LEFT, SCROLL_WIDTH, draw_title, row_highlight, scroll_track, scroll_window,
-};
+use crate::framebuffer::{FrameBuffer, WIDTH_I32};
+use crate::gfx::controls::{LIST_LEFT, draw_title, list_rows, row_style};
 use crate::gfx::pictogram::Pictogram;
 use crate::gfx::{Ink, Point, fill_rect};
 use crate::modulation::write_volts;
@@ -36,9 +34,6 @@ use crate::walk::Walk;
 
 /// Title of the list, at the left of the top row.
 const TITLE: &str = "CLOCK & PARAMETERS";
-
-/// Rows of a list under the title.
-const VISIBLE: usize = (ROWS - 1) as usize;
 
 /// Where a line's name starts, right of the scroll track.
 const TEXT_INSET: i32 = LIST_LEFT + 2;
@@ -293,7 +288,7 @@ impl SharedPage {
     /// value.
     fn render_list(&self, frame: &mut FrameBuffer, host: &AppHost) {
         draw_title(frame, TITLE);
-        for (top, index) in rows(frame, self.line, SharedId::COUNT) {
+        for (top, index) in list_rows(frame, self.line, SharedId::COUNT) {
             let style = row_style(frame, top, index == self.line);
             let at = Point::new(TEXT_INSET, top);
             let source = SharedId::ALL[index];
@@ -342,7 +337,7 @@ impl SharedPage {
             fill_rect(frame, left, 1, BEAT_SIDE, BEAT_SIDE, Ink::Lit);
         }
         let picked = usize::from(place.line);
-        for (top, index) in rows(frame, picked, Setting::count(host, place.source)) {
+        for (top, index) in list_rows(frame, picked, Setting::count(host, place.source)) {
             let style = row_style(frame, top, index == picked);
             let setting = Setting::of(
                 host,
@@ -478,43 +473,6 @@ impl Setting {
                 let _ = host.set_cell(cell, settings);
             }
         }
-    }
-}
-
-/// Draws the scroll bar of `lines` lines, `picked` the one picked, its track
-/// alone if they all show, and gives the top and the index of each in view.
-fn rows(
-    frame: &mut FrameBuffer,
-    picked: usize,
-    lines: usize,
-) -> impl Iterator<Item = (i32, usize)> + use<> {
-    let shown = lines.min(VISIBLE);
-    let first = picked.saturating_sub(VISIBLE - 1).min(lines - shown);
-    let height = i32::try_from(shown).unwrap_or(1) * ROW_HEIGHT;
-    if lines > shown {
-        scroll_window(
-            frame,
-            0,
-            ROW_HEIGHT,
-            SCROLL_WIDTH,
-            height,
-            first,
-            shown,
-            lines,
-        );
-    } else {
-        scroll_track(frame, 0, ROW_HEIGHT, SCROLL_WIDTH, height);
-    }
-    (1..).map(|row| row * ROW_HEIGHT).zip(first..first + shown)
-}
-
-/// The style of a line at `top`, its band drawn in inverse video if `picked`.
-fn row_style(frame: &mut FrameBuffer, top: i32, picked: bool) -> TextStyle {
-    if picked {
-        row_highlight(frame, top, ROW_HEIGHT, Ink::Lit);
-        TextStyle::dark(&FONT_5X8)
-    } else {
-        TextStyle::lit(&FONT_5X8)
     }
 }
 
