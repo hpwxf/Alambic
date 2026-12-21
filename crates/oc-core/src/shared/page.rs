@@ -1,4 +1,4 @@
-//! The page `CLOCK & PARAMETERS` (journal/D-074): the shared
+//! The page `CLOCK & CELLS` (journal/D-074): the shared
 //! sources, a line each, and the settings of one at a time.
 //!
 //! Opened on its list from the global page, or straight on the settings of
@@ -33,7 +33,7 @@ use crate::text::{self, Alignment, TextStyle};
 use crate::walk::Walk;
 
 /// Title of the list, at the left of the top row.
-const TITLE: &str = "CLOCK & PARAMETERS";
+const TITLE: &str = "CLOCK & CELLS";
 
 /// Where a line's name starts, right of the scroll track.
 const TEXT_INSET: i32 = LIST_LEFT + 2;
@@ -114,7 +114,7 @@ struct Place {
     line: u8,
 }
 
-/// The page `CLOCK & PARAMETERS`.
+/// The page `CLOCK & CELLS`.
 #[derive(Debug, Clone, Copy)]
 pub struct SharedPage {
     /// The line picked on the list.

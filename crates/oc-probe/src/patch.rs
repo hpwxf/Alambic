@@ -67,8 +67,15 @@ pub struct Patch {
     /// left out, or the whole, is as the module starts.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub clock: BTreeMap<String, String>,
-    /// Each of the module's cells in use; the others are free.
-    #[serde(rename = "global", default, skip_serializing_if = "Vec::is_empty")]
+    /// Each of the module's cells in use; the others are free. `[[global]]`
+    /// was their tables' name before (journal/D-050, R-new-cells-tables),
+    /// still read.
+    #[serde(
+        rename = "cells",
+        alias = "global",
+        default,
+        skip_serializing_if = "Vec::is_empty"
+    )]
     pub cells: Vec<CellPatch>,
     /// Each slot that runs an applet; the others are empty.
     #[serde(rename = "slot", default)]
@@ -81,7 +88,7 @@ pub struct Patch {
 
 /// The tables and the values at the top of the file.
 #[cfg(feature = "cli")]
-const TOP: [&str; 5] = ["format", "focus", "clock", "global", "slot"];
+const TOP: [&str; 6] = ["format", "focus", "clock", "cells", "global", "slot"];
 
 /// Those of a slot.
 #[cfg(feature = "cli")]

@@ -115,7 +115,7 @@ pub enum ChordPage {
     Routing,
     /// The global settings page, as a long `down` opens it.
     Global,
-    /// The shared sources' list, `CLOCK & PARAMETERS` of the global page.
+    /// The shared sources' list, `CLOCK & CELLS` of the global page.
     Shared,
     /// The screensaver, started at once.
     Screensaver,
@@ -139,9 +139,10 @@ impl ChordPage {
         match self {
             Self::Routing => "ROUTING",
             Self::Global => "GLOBAL",
-            // The line of `GLOBAL` that opens it, `CLOCK & PARAMETERS`, is
-            // wider than the column; `SCREENSAVER` fits whole.
-            Self::Shared => "CLOCK&PARAMS",
+            // The line of `GLOBAL` that opens it, `CLOCK & CELLS`, is
+            // wider than the column; without its spaces it fits.
+            // `SCREENSAVER` fits whole.
+            Self::Shared => "CLOCK&CELLS",
             Self::Screensaver => "SCREENSAVER",
             Self::Patches => "PATCHES",
         }
@@ -611,6 +612,14 @@ mod tests {
         let mut again = SettingsStore::new(store.map.flash().clone());
         assert!(again.load().unwrap().is_some());
         assert_eq!(again.stored_format(), Some(FORMAT));
+    }
+
+    #[test]
+    fn the_chord_names_the_cells_page_as_the_global_page_does() {
+        // `GLOBAL`'s line reads `CLOCK & CELLS` (journal/D-054,
+        // R-new-cells-line); the value column holds its words without the
+        // spaces.
+        assert_eq!(ChordPage::Shared.label(), "CLOCK&CELLS");
     }
 
     #[cfg(feature = "formats-0.8")]

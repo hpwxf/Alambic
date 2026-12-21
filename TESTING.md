@@ -1370,7 +1370,7 @@ Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
 ### 9.3o — Patches on the module (journal/D-060)
 
 1. Hold `down` one second: the global page lists
-   `CLOCK & PARAMETERS`, `PATCH SAVE/LOAD`,
+   `CLOCK & CELLS`, `PATCH SAVE/LOAD`,
    `PATCH RESET`, `SETUP`, `CALIBRATE`, `SCREENSAVER` and `VERSION`, no `EXIT`,
    and `SETUP` no longer has a `CALIBRATE` line. The left encoder's click
    goes back to the applet from any line. Click
@@ -1669,8 +1669,8 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `TRG1`), accents on `TR2`.
    turned from 120 to 60 halves what A gives as it turns. The left click
    comes back to `RATCHET`'s routing page, the same row picked, and another to
    its screen, no burst fired. The same page from a long `down`,
-   `CLOCK & PARAMETERS`, a right click on `CLK`: its left click goes
-   back to `CLOCK & PARAMETERS`, then to the global page.
+   `CLOCK & CELLS`, a right click on `CLK`: its left click goes
+   back to `CLOCK & CELLS`, then to the global page.
 3. An external clock: a square wave at 2 Hz on `TR1`, `SOURCE` on `TR1`,
    `PPB` 1: the scope shows four bursts a period, the first on the edge.
    The wave unplugged: A stops within four periods; plugged back, it starts
@@ -1686,7 +1686,7 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `TRG1`), accents on `TR2`.
 6. A number shared: `MELODY` and `WEAVE` in slots 1 and 2, both on `CLKx4`,
    `LENGTH` of each set to `G1:NEW` in its submenu, the right click there,
    `KIND` on `NUM`, `VALUE` 16, the left click. Both loop over 16 steps;
-   `G1` turned to 12 from `CLOCK & PARAMETERS`: both over 12.
+   `G1` turned to 12 from `CLOCK & CELLS`: both over 12.
 7. A gate's length: `ACIDITY`'s `GATE` on `G2`, an `ENV` in `MODE TRIG`, `IN`
    on `CLKx4`, `ATTACK` and `DECAY` at 0: `HOLD` turned from 20 to 100 ms
    lengthens each note, heard, and seen on its port `OUT` with a scope. At
@@ -1705,11 +1705,11 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `TRG1`), accents on `TR2`.
    `G7`, `MODE` at `ADD`: the wobble comes and goes with each step, round the
    panel's cutoff.
 10. Saved and reached from the host: `PATCH SAVE/LOAD`, `SAVE`, `PATCH RESET`
-   (`cargo probe global` lists eight `KIND=OFF`, `cargo probe clock` says
+   (`cargo probe cells` lists eight `KIND=OFF`, `cargo probe clock` says
    `120 BPM`), then `LOAD`: both list what they did before, and the module
    plays as before. The same through `cargo probe save shared.toml`, a reset
    and `cargo probe load shared.toml`, with nothing said skipped; `[clock]` and
-   a `[[global]]` per cell in use read as their pages do. `cargo probe global
+   a `[[cells]]` per cell in use read as their pages do. `cargo probe cells
    g1 value=8` changes both sequencers of step 6 at once. The web page's
    *Clock and cells*: the same values, one changed there heard at once, its
    `KIND` changing the settings beside it. A patch saved on the module by
@@ -1815,7 +1815,7 @@ its sleeve, so the sign reads directly.
    opens, and no burst fires; the left click goes back to `RATCHET`. The
    right one first: the same. A click of the left one alone fires the burst
    at its release. In `SETUP`, `ENC CHORD` walks `ROUTING`, `GLOBAL`,
-   `CLOCK&PARAMS`, `SCREENSAVER`, `PATCHES`: saved on each, the chord opens that page
+   `CLOCK&CELLS`, `SCREENSAVER`, `PATCHES`: saved on each, the chord opens that page
    (the screensaver at once), and the left click leaves it for the app. The
    chord made again on that page, either switch first, opens nothing and
    leaves it as the left click does, or wakes the screensaver: no burst, no

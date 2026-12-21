@@ -133,9 +133,9 @@ cargo probe instances          # the four slots, @1 to @4, where their ports go
 cargo probe route @1 sub=off   # its routing page from afar: sub=off, brst=d, clock=tr2, clock=1:thru, reset=off
 cargo probe route @1 clock=clkx4  # the module's clock at a ratio (clk, clkx4, clk/2), its reset: rst, or a cell: g1
 cargo probe clock              # the module's clock; `clock bpm=96`, `clock source=tr1 ppb=4`, `clock run=off`
-cargo probe global             # its cells, G1 to G8, and what each gives
-cargo probe global g1 kind=num value=16  # one set field by field, named as on its page
-cargo probe global g2 kind=env in=clkx4 hold=80ms decay=0  # also kind=lfo rate=0.5hz (or rate=x4, the clock's), kind=sh source=cv1 in=tr2
+cargo probe cells             # its cells, G1 to G8, and what each gives
+cargo probe cells g1 kind=num value=16  # one set field by field, named as on its page
+cargo probe cells g2 kind=env in=clkx4 hold=80ms decay=0  # also kind=lfo rate=0.5hz (or rate=x4, the clock's), kind=sh source=cv1 in=tr2
 cargo probe assign @1 length input=g1  # a setting on a cell
 cargo probe set @2 prob 50     # @N names the instance in slot N; a name, the first of that app
 cargo probe focus @2           # show it on the screen; `remove @2` empties the slot
@@ -252,7 +252,7 @@ side does what `cargo probe` does: screen capture (live too), profile, sample
 stream, held outputs, and an *Apps* panel that reads and sets each applet's
 settings and their CV inputs as `cargo probe set` and `assign` do. Under it,
 *Clock and cells* shows and sets the module's clock and `G1` to `G8`, as
-`cargo probe clock` and `global` do. The flash side takes the firmware **ELF**, with the
+`cargo probe clock` and `cells` do. The flash side takes the firmware **ELF**, with the
 same checks as `cargo xtask flash`, or an Intel **HEX** (the CI artefact,
 say) with reduced checks ([ELF or HEX](#elf-or-hex)); it shows the file's
 SHA-256 and writes it through the bootloader (HalfKay) after an explicit

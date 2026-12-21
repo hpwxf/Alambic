@@ -1,7 +1,7 @@
 //! The module's clock and its cells as the host reads and writes them
 //! (journal/D-074): their settings as text, under the names
 //! their pages give them, and text back into settings. What `cargo probe
-//! clock` and `cargo probe global` print and take, the tables of a patch file
+//! clock` and `cargo probe cells` print and take, the tables of a patch file
 //! (journal/D-050) and the fields of the browser page.
 //!
 //! The page rounds what it shows; a time, a rate or a level is written whole

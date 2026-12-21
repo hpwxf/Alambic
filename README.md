@@ -208,7 +208,7 @@ A long press of `down` (journal/D-054); the apps play on behind it. The left
 encoder picks a line, round the page, the right click opens it, and the left
 click goes back to the app:
 
-* `CLOCK & PARAMETERS`: the [module's clock](#the-modules-clock) and
+* `CLOCK & CELLS`: the [module's clock](#the-modules-clock) and
   its [cells](#the-shared-cells);
 * `PATCH SAVE/LOAD`: the module's [patches](#patches);
 * `PATCH RESET`: empties the patch playing;
@@ -224,7 +224,7 @@ any trigger input reads at its own ratio. Two inputs on `CLKx4` and `CLK/2`
 share their phase, whenever they were plugged in. It plays from power-up at
 120 beats a minute; nothing hears it until an input reads it.
 
-Its settings open from the global page (`CLOCK & PARAMETERS`, then a
+Its settings open from the global page (`CLOCK & CELLS`, then a
 right click on the `CLK` line), or straight from a row of the routing page that
 reads it, by a right click. The left encoder picks a setting, the right one
 changes it, the left click closes the page and goes back where it was opened
@@ -299,7 +299,7 @@ the first line is the first free cell, `G3:NEW`. The right click opens its page,
 still open on the same setting. The same goes for a row of the routing page,
 and for `IN`, `SOURCE` or `RESET` on a cell's page.
 
-`CLOCK & PARAMETERS` on the global page lists them all: the left
+`CLOCK & CELLS` on the global page lists them all: the left
 encoder picks one, the right one turns its main value there, the right click
 opens its settings. `PATCH RESET` frees every cell.
 
@@ -459,7 +459,7 @@ back what was in force.
 | `SCR SHIFT` | −8 to +8 | moves the picture sideways, for a screen whose picture sits off centre |
 | `ENC LEFT`, `ENC RIGHT` | `NORMAL`, `REVERSED` | each encoder's direction |
 | `ENC ACCEL` | `OFF`, 1 to 4 (2) | bigger steps when the right encoder turns fast, on settings of 32 values or more (`NOTE`, an input's `ADD`); lists of names always move one a detent |
-| `ENC CHORD` | `ROUTING`, `GLOBAL`, `CLOCK&PARAMS`, `SCREENSAVER`, `PATCHES` (`GLOBAL`) | the page both encoders held together open |
+| `ENC CHORD` | `ROUTING`, `GLOBAL`, `CLOCK&CELLS`, `SCREENSAVER`, `PATCHES` (`GLOBAL`) | the page both encoders held together open |
 | `TRIG DELAY` | 0 to 31 ms (1 ms on the module, 0 in the simulators and Rack) | how much later every app sees its triggers |
 | `SAVE` | | stores them (`SETTINGS SAVED`, or `SAVE FAILED!`) |
 
