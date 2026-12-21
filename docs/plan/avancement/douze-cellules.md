@@ -1,7 +1,7 @@
 # Douze cellules (avancement, 2026-12-21)
 
 Travail hors étape, sur la branche `twelve-cells`, posée sur `readme-v0.9`. Décision : D-074
-([R-new-twelve](../../../journal/D-074-shared-sources.md#r-new-twelve)).
+([R13](../../../journal/D-074-shared-sources.md#r13)).
 
 ## Fait
 

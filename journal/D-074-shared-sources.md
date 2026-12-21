@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-074 |
-| **Date** | 2026-12-21 (last revision, [R-new-twelve](#r-new-twelve)) |
+| **Date** | 2026-12-21 (last revision, [R13](#r13)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `shared-sources`, step 28; [R11](#r11): branch `panel-fixes`; [R12](#r12): branch `readme-v0.9`; [R-new-twelve](#r-new-twelve): branch `twelve-cells` |
+| **Commits** | branch `shared-sources`, step 28; [R11](#r11): branch `panel-fixes`; [R12](#r12): branch `readme-v0.9`; [R13](#r13): branch `twelve-cells` |
 | **Relations** | read through D-048's `Source` and `InputSource`, and D-035's `Assign`; the assignment submenu's state in the applet, its request to open a cell in the host's pool (D-056); the trigger delay applied once, at the reader's input (D-053), but for `S&H`, which pairs an edge with a CV converted after it (D-055); the page from `GLOBAL` (D-054); kept in the patch (D-060) and its file (D-050); the left encoder's lists (D-069); the switch that enters and the one that leaves (D-075) |
 
 ## 1. Context
@@ -83,7 +83,7 @@ Own ports and shaped ports are a revision of D-048. This entry is about what bel
 * in the system settings;
 * **in the patch**.
 
-**How many cells** ([R-new-twelve](#r-new-twelve)):
+**How many cells** ([R13](#r13)):
 
 * eight, the first count;
 * **twelve**;
@@ -92,7 +92,7 @@ Own ports and shaped ports are a revision of D-048. This entry is about what bel
 ## 3. Decision
 
 **A shared source** belongs to the module, not to an applet: the clock `CLK`, its reset `RST`, and twelve cells `G1` to
-`G12` (`oc_core::shared`, [R-new-twelve](#r-new-twelve)). An assignment reads a cell (`Source::Cell`); an input port reads the clock at a ratio, its
+`G12` (`oc_core::shared`, [R13](#r13)). An assignment reads a cell (`Source::Cell`); an input port reads the clock at a ratio, its
 reset, or a cell (`InputSource::Clock`, `ClockReset`, `Cell`).
 
 **The clock** (`shared::clock`):
@@ -169,7 +169,7 @@ it on this tick, itself and those after it on the previous one.
 
 **On the panel:**
 
-* the global page opens `CLOCK & CELLS`, the page named as its first line ([R11](#r11), [R12](#r12)): a line for the clock and one per cell, thirteen that scroll ([R-new-twelve](#r-new-twelve)). The left encoder
+* the global page opens `CLOCK & CELLS`, the page named as its first line ([R11](#r11), [R12](#r12)): a line for the clock and one per cell, thirteen that scroll ([R13](#r13)). The left encoder
   picks, the right one turns the main value (`BPM`, a number, a level, an LFO's rate, an envelope's `HOLD`, or
   its `RELEASE` under a gate, the `SOURCE` of `S&H` and `VCA`); a free cell has none ([R2](#r2));
 * the **right click opens the source read** ([R5](#r5)), wherever `CLK` or a cell is named: in the assignment submenu, on
@@ -192,12 +192,12 @@ it on this tick, itself and those after it on the previous one.
 **In a patch:** the clock and the cells are saved with it, each with its length, so that a kind or a setting a
 firmware does not know is passed over and counted, and one that is missing takes its default (D-060); in its file, as
 `[clock]` and `[[cells]]` (D-050, R9). `PATCH RESET` gives `INT`, 120 BPM and every cell `OFF`. A cell is listed by its
-number, and only if it is not free ([R-new-twelve](#r-new-twelve)): a patch of eight cells reads with `G9` to `G12`
+number, and only if it is not free ([R13](#r13)): a patch of eight cells reads with `G9` to `G12`
 free, and a cell past the last of the firmware that reads the patch is passed over and counted, as an unknown kind is;
 neither asks for a new format of the patch or of its file.
 
 **From the host** ([R4](#r4)), protocol 18: `ListShared` answers the clock with the tempo it goes at, then each cell with
-what it gives, twelve from protocol 24 ([R-new-twelve](#r-new-twelve)); `SetClock` and `SetCell` set all the settings of one at a time, within what the page allows, and answer
+what it gives, twelve from protocol 24 ([R13](#r13)); `SetClock` and `SetCell` set all the settings of one at a time, within what the page allows, and answer
 it as it now is. `cargo probe clock` and `cells` take its settings under the names of its page, in any order; the web
 page shows them all, each list offering what the module takes.
 
@@ -227,11 +227,11 @@ page shows them all, each list offering what the module takes.
 * **Cells before the slots rather than among them.** A link order per cell would add twelve nodes to the graph for a
   tick saved on a modulation; the clock and an envelope started by a jack reach the applets on the tick as it is.
 * **In the patch rather than in the system settings.** A patch that reads `G1` means nothing without it.
-* **Twelve cells rather than eight or sixteen** ([R-new-twelve](#r-new-twelve)). Twelve were asked for; sixteen were
+* **Twelve cells rather than eight or sixteen** ([R13](#r13)). Twelve were asked for; sixteen were
   not. Each cell costs its state in the engine, its reading in each `InputSnapshot` and, once set, its share of a
   tick (measured in `docs/plan/avancement/douze-cellules.md`). The page holds the count by scrolling, as it did nine
   lines.
-* **The count raises the protocol rather than leaving it** ([R-new-twelve](#r-new-twelve)). No message changes its
+* **The count raises the protocol rather than leaving it** ([R13](#r13)). No message changes its
   encoding, but a tool of protocol 23 would name `G9` to `G12` `?`, and its web page refuse the list as incomplete;
   a raised protocol says to update the tool, as it did for the ports past the fourth (D-046).
 
@@ -421,9 +421,9 @@ setting of the cell. An elbow now ties it to the line over it, and its name is s
   read a cell are `Source::Cell` and `InputSource::Cell`, no longer `Global`.
 * Asked for after a review of the README's terms.
 
-<a id="r-new-twelve"></a>
+<a id="r13"></a>
 
-### R-new-twelve — 2026-12-21: twelve cells
+### R13 — 2026-12-21: twelve cells
 
 * The module has twelve cells, `G1` to `G12`, where it had eight. Asked for by the user.
 * `CLOCK & CELLS` lists thirteen lines, which scroll and go round as the nine did (D-069). `G10` to `G12` take a

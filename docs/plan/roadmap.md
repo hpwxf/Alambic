@@ -29,7 +29,7 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
   et listes communes (D-075 R5, D-069 R2, D-074 R11, hors étape,
   [geste-encodeurs](avancement/geste-encodeurs.md)) : pas encore essayés sur le module (`TESTING.md` 9.5b,
   9.5 étape 7) ; l'emplacement chargé en dernier, relu après la mise à jour depuis 0.8.0, non plus.
-* Douze cellules (D-074 R-new-twelve, hors étape, [douze-cellules](avancement/douze-cellules.md)) : pas encore
+* Douze cellules (D-074 R13, hors étape, [douze-cellules](avancement/douze-cellules.md)) : pas encore
   essayées sur le module (`TESTING.md` 9.3v étapes 5 et 6) ; le coût d'un tick avec les douze occupées n'y est pas
   mesuré, ni `G12` lu par un sous-menu sur l'écran réel.
 * Fronts perdus entre deux gates qui se touchent, trouvés par lecture et mesurés sur l'hôte (étape 28, revue du lot 28y) :
