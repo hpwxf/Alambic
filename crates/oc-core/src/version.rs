@@ -34,17 +34,19 @@ const NOTICE_TITLE: &str = "OLDER FORMAT";
 /// click migrates them.
 const MIGRATE_SETTINGS: &str = "PRESS RIGHT ENC TO MIGRATE";
 
-/// What it says while a patch alone is older, where this firmware converts
-/// it: `MIGRATE` on the patch page (journal/D-060).
-#[cfg(feature = "older-patches")]
+/// What it says while the settings are in a format this build does not
+/// read: the defaults are in use, which `SETUP`'s `SAVE` writes in the
+/// current one (journal/D-new-format-support).
+const SETTINGS_TOO_OLD: &str = "TOO OLD: SAVE IN SETUP";
+
+/// What it says while a patch alone is older, in a format this build
+/// converts: `MIGRATE` on the patch page (journal/D-060).
 const MIGRATE_PATCHES: &str = "MIGRATE IN PATCH SAVE/LOAD";
 
-/// What it says while a patch alone is older, where this firmware does not
-/// read it: the page where its slot can be saved over or deleted, true on
-/// every backend, Rack and the simulators included, which never take the
-/// feature (journal/D-060).
-#[cfg(not(feature = "older-patches"))]
-const MIGRATE_PATCHES: &str = "SEE PATCH SAVE/LOAD";
+/// What it says while a patch alone is older, in a format this build does
+/// not read: the page where its slot, `????`, is saved over or deleted
+/// (journal/D-new-format-support).
+const PATCHES_TOO_OLD: &str = "TOO OLD: SEE PATCH SAVE/LOAD";
 
 /// The font of the bottom line, small enough for its longest.
 const CTA_FONT: ColumnFont = FONT_4X6;
@@ -99,6 +101,20 @@ impl StoredFormats {
     #[must_use]
     pub const fn patches_older(self) -> bool {
         matches!(self.patches, Some(format) if format < patch::FORMAT)
+    }
+
+    /// Whether the settings are older and this build reads them
+    /// ([`settings::reads`]): the right click migrates them.
+    #[must_use]
+    pub const fn settings_migrate(self) -> bool {
+        matches!(self.settings, Some(format) if format < settings::FORMAT && settings::reads(format))
+    }
+
+    /// Whether the oldest patch is older and this build reads it
+    /// ([`patch::reads`]): `MIGRATE` on the patch page.
+    #[must_use]
+    pub const fn patches_migrate(self) -> bool {
+        matches!(self.patches, Some(format) if format < patch::FORMAT && patch::reads(format))
     }
 
     /// Whether anything stored is older than this firmware's formats: the
@@ -216,13 +232,20 @@ impl About {
     }
 
     /// The bottom line: what to do while something is older, the settings
-    /// first, which the right click migrates; nothing otherwise.
+    /// first, which the right click migrates when this build reads them; a
+    /// format it does not read is too old (journal/D-new-format-support).
+    /// Nothing otherwise.
     #[must_use]
     pub const fn call_to_action(&self) -> Option<&'static str> {
-        if self.stored.settings_older() {
+        let stored = self.stored;
+        if stored.settings_migrate() {
             Some(MIGRATE_SETTINGS)
-        } else if self.stored.patches_older() {
+        } else if stored.settings_older() {
+            Some(SETTINGS_TOO_OLD)
+        } else if stored.patches_migrate() {
             Some(MIGRATE_PATCHES)
+        } else if stored.patches_older() {
+            Some(PATCHES_TOO_OLD)
         } else {
             None
         }
@@ -255,7 +278,7 @@ pub enum VersionOutcome {
 pub fn update_page(buttons: &ButtonEvents, stored: StoredFormats) -> Option<VersionOutcome> {
     if buttons.pressed(Button::LeftEncoder) {
         Some(VersionOutcome::Close)
-    } else if buttons.pressed(Button::RightEncoder) && stored.settings_older() {
+    } else if buttons.pressed(Button::RightEncoder) && stored.settings_migrate() {
         Some(VersionOutcome::MigrateSettings)
     } else {
         None
@@ -520,23 +543,29 @@ mod tests {
     fn the_call_to_action_says_what_to_do_the_settings_first() {
         let current = (Some(settings::FORMAT), Some(patch::FORMAT));
         assert_eq!(about(current.0, current.1).call_to_action(), None);
-        let settings_older = Some(settings::FORMAT - 1);
+        // v0.8.0's settings, read with formats-0.8; v0.7.0's, never.
+        let migrate = if cfg!(feature = "formats-0.8") {
+            "PRESS RIGHT ENC TO MIGRATE"
+        } else {
+            "TOO OLD: SAVE IN SETUP"
+        };
         for patches in [current.1, Some(1)] {
+            assert_eq!(about(Some(5), patches).call_to_action(), Some(migrate));
             assert_eq!(
-                about(settings_older, patches).call_to_action(),
-                Some("PRESS RIGHT ENC TO MIGRATE"),
+                about(Some(1), patches).call_to_action(),
+                Some("TOO OLD: SAVE IN SETUP")
             );
         }
         let patches = about(current.0, Some(1)).call_to_action();
-        if cfg!(feature = "older-patches") {
+        if cfg!(feature = "formats-0.8") {
             assert_eq!(patches, Some("MIGRATE IN PATCH SAVE/LOAD"));
         } else {
-            assert_eq!(patches, Some("SEE PATCH SAVE/LOAD"));
+            assert_eq!(patches, Some("TOO OLD: SEE PATCH SAVE/LOAD"));
         }
     }
 
     #[test]
-    fn the_right_click_migrates_only_older_settings() {
+    fn the_right_click_migrates_only_older_settings_this_build_reads() {
         let older = StoredFormats {
             settings: Some(settings::FORMAT - 1),
             patches: None,
@@ -545,11 +574,21 @@ mod tests {
             settings: Some(settings::FORMAT),
             patches: Some(1),
         };
+        // v0.8.0's, read with formats-0.8 alone.
         assert_eq!(
             update_page(&press(Button::RightEncoder), older),
-            Some(VersionOutcome::MigrateSettings)
+            cfg!(feature = "formats-0.8").then_some(VersionOutcome::MigrateSettings)
         );
         assert_eq!(update_page(&press(Button::RightEncoder), current), None);
+        let not_read = StoredFormats {
+            settings: Some(1),
+            patches: None,
+        };
+        assert_eq!(
+            update_page(&press(Button::RightEncoder), not_read),
+            None,
+            "a format not read has nothing to migrate"
+        );
         assert_eq!(
             update_page(&press(Button::LeftEncoder), current),
             Some(VersionOutcome::Close)
@@ -588,7 +627,8 @@ mod tests {
         for text in [
             "PRESS RIGHT ENC TO MIGRATE",
             "MIGRATE IN PATCH SAVE/LOAD",
-            "SEE PATCH SAVE/LOAD",
+            "TOO OLD: SAVE IN SETUP",
+            "TOO OLD: SEE PATCH SAVE/LOAD",
         ] {
             assert!(CTA_FONT.width_of(text) <= WIDTH_I32 - 2 * INSET, "{text}");
         }

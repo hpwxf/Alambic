@@ -113,7 +113,6 @@ impl<'a> Views<'a> {
 /// Whether `bytes` are a patch of [`FORMAT`] that [`AppHost::restore`]
 /// would read: what `MIGRATE` checks before it writes a record converted
 /// over the one it came from (journal/D-060).
-#[cfg(feature = "older-patches")]
 pub(crate) fn reads_whole(bytes: &[u8]) -> bool {
     Views::read(bytes).is_ok()
 }

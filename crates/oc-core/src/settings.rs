@@ -38,14 +38,18 @@ use crate::platform::ENCODERS;
 /// rather than misreading them, unless the previous format is still read and
 /// converted for a while, which keeps a module's calibration across the
 /// update. Format 5 drops the startup applet, the last patch taking its
-/// place (journal/D-060); the older ones are no longer read, the one module
-/// that held them having been saved again (journal/D-028). Format 6 adds
-/// the page the encoders' chord opens; format 5 is still read, the chord at
-/// its default (journal/D-075).
+/// place (journal/D-060). Format 6 adds the page the encoders' chord opens
+/// (journal/D-075). The formats of the releases before are read behind a
+/// feature each ([`reads`], journal/D-new-format-support).
 pub const FORMAT: u8 = 6;
 
-/// The format before [`FORMAT`], still read ([`SettingsV5`]).
-const FORMAT_V5: u8 = 5;
+/// Whether this build reads settings stored in `format`: [`FORMAT`], and
+/// those of the releases whose feature it has ([`crate::formats`]; with
+/// `formats-0.8`, format 5, v0.8.0's).
+#[must_use]
+pub const fn reads(format: u8) -> bool {
+    format == FORMAT || crate::formats::reads_settings(format)
+}
 
 /// The acceleration a module starts with until set otherwise
 /// (journal/D-059): noticeable, short of the strongest.
@@ -169,32 +173,6 @@ pub struct Settings {
     pub encoder_chord: ChordPage,
 }
 
-/// [`Settings`] as format 5 wrote them, before the encoders' chord: read and
-/// brought over, so that a module keeps its calibration across the update
-/// (journal/D-028).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct SettingsV5 {
-    calibration: Calibration,
-    display: DisplaySettings,
-    encoder_reversed: [bool; ENCODERS],
-    trigger_delay_micros: u16,
-    encoder_acceleration: u8,
-}
-
-impl From<SettingsV5> for Settings {
-    /// Every field as stored, the chord at its default.
-    fn from(old: SettingsV5) -> Self {
-        Self {
-            calibration: old.calibration,
-            display: old.display,
-            encoder_reversed: old.encoder_reversed,
-            trigger_delay_micros: old.trigger_delay_micros,
-            encoder_acceleration: old.encoder_acceleration,
-            encoder_chord: Settings::DEFAULT.encoder_chord,
-        }
-    }
-}
-
 impl Settings {
     /// A module that has never been set up: factory calibration, upright
     /// screen, encoders as wired, accelerated by default.
@@ -251,9 +229,9 @@ pub fn encode(settings: &Settings, buffer: &mut [u8]) -> Option<usize> {
     Some(used + 1)
 }
 
-/// Decodes settings written by [`encode`], or by the encoder of format 5
-/// ([`SettingsV5`]); `None` for anything else, including settings in an
-/// older format. A calibration no module has
+/// Decodes settings written by [`encode`], or in a format of a release
+/// before that this build reads ([`reads`]); `None` for anything else,
+/// including settings in an older format. A calibration no module has
 /// ([`Calibration::is_plausible`]) comes back as the factory one, the rest
 /// of the record kept ([`Settings::with_plausible_calibration`]).
 #[must_use]
@@ -262,15 +240,13 @@ pub fn decode(bytes: &[u8]) -> Option<Settings> {
     decode_body(format, body).map(|settings| settings.with_plausible_calibration().0)
 }
 
-/// The settings `body` holds in `format`, as stored: [`FORMAT`] or format 5,
-/// brought over; `None` for another format or bytes that do not read.
+/// The settings `body` holds in `format`, as stored: [`FORMAT`], or one of
+/// a release before converted (journal/D-new-format-support); `None` for
+/// another format or bytes that do not read.
 fn decode_body(format: u8, body: &[u8]) -> Option<Settings> {
     match format {
         FORMAT => postcard::from_bytes::<Settings>(body).ok(),
-        FORMAT_V5 => postcard::from_bytes::<SettingsV5>(body)
-            .ok()
-            .map(Settings::from),
-        _ => None,
+        _ => crate::formats::convert_settings(format, body),
     }
 }
 
@@ -311,7 +287,8 @@ pub enum LoadOutcome {
     /// module has ([`Calibration::is_plausible`]): the factory one in its
     /// place, the rest as stored.
     FactoryCalibration,
-    /// Nothing stored yet (or only an older format): defaults in use.
+    /// Nothing stored yet, or only a format this build does not read
+    /// ([`SettingsStore::stored_format`] says which): defaults in use.
     Empty,
     /// The store failed; defaults in use, and the reason.
     Failed(StoreError),
@@ -325,8 +302,9 @@ type NoCache = Cache<Uncached, Uncached, Uncached, u8>;
 pub struct SettingsStore<F: NorFlash> {
     map: MapStorage<u8, F, NoCache>,
     buffer: [u8; ENCODED_MAX],
-    /// The format of the settings last loaded or saved, `None` before or
-    /// for none: what the page `VERSION` shows (journal/D-new-version-page).
+    /// The format of the settings last loaded or saved, or found but not
+    /// read; `None` before or for none: what the page `VERSION` shows
+    /// (journal/D-new-version-page).
     found: Option<u8>,
 }
 
@@ -349,32 +327,38 @@ impl<F: NorFlash> SettingsStore<F> {
         }
     }
 
-    /// The format of the settings [`Self::load`] found, or [`FORMAT`] once
-    /// [`Self::save`] wrote them; `None` before either, or for none stored.
+    /// The format of the settings [`Self::load`] found, read or not
+    /// ([`reads`]), or [`FORMAT`] once [`Self::save`] wrote them; `None`
+    /// before either, or for none stored.
     #[must_use]
     pub const fn stored_format(&self) -> Option<u8> {
         self.found
     }
 
-    /// The most recently saved settings, `None` if there are none in the
-    /// current [`FORMAT`] or in format 5, as stored: [`Self::load_or_default`]
-    /// checks their calibration. A save writes the current format; those of
-    /// format 5 stay under their key, which the map carries over when it
-    /// reclaims a sector, until removed with the format.
+    /// The most recently saved settings, `None` if there are none in a
+    /// format this build reads ([`reads`]), as stored:
+    /// [`Self::load_or_default`] checks their calibration. The highest
+    /// format held wins, the current one first: one that is not read is
+    /// reported ([`Self::stored_format`]), the defaults in use. A save writes the
+    /// current format; the older keys stay, which the map carries over when
+    /// it reclaims a sector.
     ///
     /// # Errors
     ///
     /// Returns an error if the flash fails or holds data the store cannot
     /// make sense of.
     pub fn load(&mut self) -> Result<Option<Settings>, StoreError> {
-        // Both formats fetched as bytes, then decoded: one read, whose
-        // future sits once in the frame on the firmware's start, the
-        // deepest path of its stack (journal/D-038).
-        for format in [FORMAT, FORMAT_V5] {
+        // Every key fetched as bytes, then decoded: one read, whose future
+        // sits once in the frame on the firmware's start, the deepest path
+        // of its stack (journal/D-038). Formats start at 1.
+        for format in (1..=FORMAT).rev() {
             let fetched =
                 embassy_futures::block_on(self.map.fetch_item::<&[u8]>(&mut self.buffer, &format))?;
             if let Some(body) = fetched {
                 self.found = Some(format);
+                if !reads(format) {
+                    return Ok(None);
+                }
                 return decode_body(format, body)
                     .map(Some)
                     .ok_or(StoreError::Format);
@@ -420,8 +404,8 @@ impl<F: NorFlash> SettingsStore<F> {
 #[cfg(test)]
 mod tests {
     use super::{
-        ChordPage, DisplaySettings, ENCODED_MAX, FORMAT, FORMAT_V5, LoadOutcome,
-        MAX_TRIGGER_DELAY_MICROS, Settings, SettingsStore, SettingsV5, decode, encode,
+        ChordPage, DisplaySettings, ENCODED_MAX, FORMAT, LoadOutcome, MAX_TRIGGER_DELAY_MICROS,
+        Settings, SettingsStore, decode, encode, reads,
     };
     use crate::calibration::{Calibration, CvInputCalibration, CvOutputCalibration};
     use crate::testing::MemoryFlash;
@@ -455,9 +439,23 @@ mod tests {
         }
     }
 
+    /// The format v0.8.0 wrote (journal/D-new-format-support).
+    const FORMAT_V5: u8 = 5;
+
+    /// The fields of format 5, in its order: without the chord. The test's
+    /// own, so that it stands without the feature that reads it.
+    #[derive(serde::Serialize)]
+    struct V5 {
+        calibration: Calibration,
+        display: DisplaySettings,
+        encoder_reversed: [bool; 2],
+        trigger_delay_micros: u16,
+        encoder_acceleration: u8,
+    }
+
     /// `settings` as format 5 held them, without the chord.
-    fn as_v5(settings: Settings) -> SettingsV5 {
-        SettingsV5 {
+    fn as_v5(settings: Settings) -> V5 {
+        V5 {
             calibration: settings.calibration,
             display: settings.display,
             encoder_reversed: settings.encoder_reversed,
@@ -491,7 +489,8 @@ mod tests {
         assert_eq!(store.load(), Ok(None));
         assert_eq!(store.stored_format(), None, "nothing stored");
         store_v5(&mut store, FORMAT_V5);
-        assert!(store.load().unwrap().is_some());
+        // Read with the feature `formats-0.8`, told either way.
+        assert_eq!(store.load().unwrap().is_some(), reads(FORMAT_V5));
         assert_eq!(store.stored_format(), Some(FORMAT_V5));
         store.save(&unusual()).unwrap();
         assert_eq!(store.stored_format(), Some(FORMAT), "saved");
@@ -500,6 +499,7 @@ mod tests {
         assert_eq!(again.stored_format(), Some(FORMAT));
     }
 
+    #[cfg(feature = "formats-0.8")]
     #[test]
     fn settings_of_format_5_load_with_the_chord_at_its_default() {
         let mut store = SettingsStore::new(MemoryFlash::erased());
@@ -519,13 +519,18 @@ mod tests {
     }
 
     #[test]
-    fn settings_of_format_5_decode_with_the_chord_at_its_default() {
+    fn settings_of_format_5_decode_with_the_chord_at_its_default_or_not_at_all() {
         let mut buffer = [0; ENCODED_MAX];
         buffer[0] = FORMAT_V5;
         let used = postcard::to_slice(&as_v5(unusual()), &mut buffer[1..])
             .unwrap()
             .len();
-        assert_eq!(decode(&buffer[..=used]), Some(unusual_from_v5()));
+        let decoded = decode(&buffer[..=used]);
+        if cfg!(feature = "formats-0.8") {
+            assert_eq!(decoded, Some(unusual_from_v5()));
+        } else {
+            assert_eq!(decoded, None, "v0.8.0's, read with formats-0.8 alone");
+        }
     }
 
     #[test]
@@ -557,10 +562,25 @@ mod tests {
     }
 
     #[test]
-    fn settings_of_an_older_format_are_ignored() {
+    fn settings_of_a_format_not_read_are_ignored_and_told() {
+        for older in 1..FORMAT_V5 {
+            let mut store = SettingsStore::new(MemoryFlash::erased());
+            store_v5(&mut store, older);
+            assert!(!reads(older));
+            assert_eq!(store.load(), Ok(None), "the defaults, not a misreading");
+            assert_eq!(store.stored_format(), Some(older), "told");
+            assert_eq!(store.load_or_default().1, LoadOutcome::Empty);
+        }
+    }
+
+    #[test]
+    fn the_most_recent_key_wins_over_an_older_one() {
         let mut store = SettingsStore::new(MemoryFlash::erased());
-        store_v5(&mut store, FORMAT_V5 - 1);
-        assert_eq!(store.load(), Ok(None), "the defaults, not a misreading");
+        store_v5(&mut store, 1);
+        store.save(&unusual()).unwrap();
+        let mut again = SettingsStore::new(store.map.flash().clone());
+        assert_eq!(again.load(), Ok(Some(unusual())));
+        assert_eq!(again.stored_format(), Some(FORMAT));
     }
 
     /// The default settings, their calibration changed by `change`.

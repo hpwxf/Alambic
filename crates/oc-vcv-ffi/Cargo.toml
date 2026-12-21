@@ -15,7 +15,9 @@ publish = false
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
-oc-core.workspace = true
+# Every release's formats: not short of room as the firmware is
+# (journal/D-new-format-support).
+oc-core = { workspace = true, features = ["all-formats"] }
 
 [build-dependencies]
 cbindgen.workspace = true

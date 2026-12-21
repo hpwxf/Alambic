@@ -577,13 +577,15 @@ pub unsafe extern "C" fn oc_engine_settings_load(
     // SAFETY: see the function's own safety contract.
     unsafe {
         with_host(engine, false, |host| {
+            // The document's format, for the page `VERSION`: told even when
+            // this build does not read it (journal/D-new-format-support), or
+            // when the document is damaged, which then shows as its format.
+            host.engine
+                .set_stored_settings_format(bytes.first().copied());
             let Some(settings) = settings::decode(bytes) else {
                 return false;
             };
             host.engine.apply_settings(settings);
-            // The document's format, for the page `VERSION`.
-            host.engine
-                .set_stored_settings_format(bytes.first().copied());
             true
         })
     }
@@ -890,6 +892,26 @@ mod tests {
             oc_engine_encoder(engine, 0, 3, true);
             oc_engine_button(engine, 3, true);
             oc_engine_tick(engine, 1_000);
+            oc_engine_free(engine);
+        }
+    }
+
+    /// Settings of a format this build does not read (v0.7.0's, format 1)
+    /// are not applied, but told, for the page `VERSION` to say they are
+    /// too old (journal/D-new-format-support).
+    #[test]
+    fn settings_too_old_to_read_are_told_not_applied() {
+        let engine = oc_engine_new();
+        let document = [1_u8, 0, 0, 0];
+        // SAFETY: `engine` is live and `document` as long as stated.
+        unsafe {
+            assert!(!super::oc_engine_settings_load(
+                engine,
+                document.as_ptr(),
+                document.len()
+            ));
+            let told = super::with_host(engine, None, |host| host.engine.stored_formats().settings);
+            assert_eq!(told, Some(1));
             oc_engine_free(engine);
         }
     }

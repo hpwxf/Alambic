@@ -82,7 +82,8 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo clippy --package oc-firmware --package oc-board --package oc-realtime --target thumbv7em-none-eabihf -- -D warnings
 cargo clippy --package oc-websim --target wasm32-unknown-unknown -- -D warnings
 cargo test --all-features
-cargo test --package oc-core
+cargo test --package oc-core --no-default-features
+cargo clippy --package oc-core --all-targets --no-default-features -- -D warnings
 cargo xtask build
 cargo xtask size
 cargo xtask hex

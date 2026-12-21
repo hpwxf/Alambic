@@ -1054,7 +1054,7 @@ fn the_directory_knows_the_oldest_format_it_holds() {
     }
 }
 
-#[cfg(not(feature = "older-patches"))]
+#[cfg(not(feature = "formats-0.8"))]
 #[test]
 fn a_patch_of_an_older_format_is_kept_but_not_read() {
     let slot = PatchSlot::ALL[0];
@@ -1082,6 +1082,13 @@ fn a_patch_of_an_older_format_is_kept_but_not_read() {
         assert_eq!(outcome, Some(PatchOutcome::Unreadable));
         let after = (all_kept(engine.apps()), shared_kept(engine.apps()));
         assert_eq!(after, before);
+        // Nothing to migrate in a format this build does not read.
+        engine.request_patch(PatchRequest::Migrate(slot));
+        assert_eq!(
+            serve(&mut engine, Some(&mut store)),
+            Some(PatchOutcome::Unreadable)
+        );
+        assert_eq!(store.load(slot).unwrap().unwrap(), older, "untouched");
 
         // The one the module starts with, it starts empty.
         store.set_last(Some(slot)).unwrap();
@@ -1104,8 +1111,8 @@ fn a_patch_is_read_in_its_own_format_alone() {
     let mut bytes = capture(&mock_engine(0), "PLAIN");
     let mut engine = rich_engine();
     let before = all_kept(engine.apps());
-    // The formats before are read with the feature `older-patches`.
-    let refused: &[u8] = if cfg!(feature = "older-patches") {
+    // The formats before are read with the feature `formats-0.8`.
+    let refused: &[u8] = if cfg!(feature = "formats-0.8") {
         &[FORMAT + 1]
     } else {
         &[FORMAT - 2, FORMAT - 1, FORMAT + 1]
@@ -1166,15 +1173,15 @@ fn an_assignment_on_a_port_that_reads_0_v_comes_back_as_it_was() {
 /// A patch captured by the firmware before format 2, by its own code:
 /// `MELODY`, and `SUPERSAW` with `NOTE` on `MELODY`'s `NOTE` under a shaping
 /// that format kept but did not apply, and `DETUNE` on `CV3`, shaped.
-#[cfg(feature = "older-patches")]
+#[cfg(feature = "formats-0.8")]
 const FORMAT_1: &[u8] = OLDER[0];
 
 /// What is passed over in it: `SUPERSAW`'s `L/MONO` and `R/MONO`, named `L`
 /// and `R` since (journal/D-048). Nothing is lost, both being at `OFF`.
-#[cfg(feature = "older-patches")]
+#[cfg(feature = "formats-0.8")]
 const RENAMED_OUTPUTS: usize = 2;
 
-#[cfg(feature = "older-patches")]
+#[cfg(feature = "formats-0.8")]
 #[test]
 fn a_format_1_patch_sounds_as_before() {
     assert_eq!(FORMAT_1[0], 1);
@@ -1223,10 +1230,10 @@ fn a_format_1_patch_sounds_as_before() {
 /// with `LENGTH` on `G1`, a number of 16, at half its scale; `SUPERSAW` with
 /// `NOTE` on `MELODY`'s `NOTE`, added at half its scale and 1 V up, and
 /// `DETUNE` on `CV3`, shaped by every field.
-#[cfg(feature = "older-patches")]
+#[cfg(feature = "formats-0.8")]
 const FORMAT_2: &[u8] = OLDER[1];
 
-#[cfg(feature = "older-patches")]
+#[cfg(feature = "formats-0.8")]
 #[test]
 fn an_old_patch_shapes_as_before() {
     // Format 1's, `a_format_1_patch_sounds_as_before`.
@@ -1282,7 +1289,7 @@ fn an_old_patch_shapes_as_before() {
     assert_eq!(all_kept(other.apps()), before);
 }
 
-#[cfg(feature = "older-patches")]
+#[cfg(feature = "formats-0.8")]
 #[test]
 fn a_format_1_patch_is_listed_renamed_and_loaded_from_the_store() {
     let slot = PatchSlot::ALL[0];
@@ -1314,16 +1321,16 @@ fn a_format_1_patch_is_listed_renamed_and_loaded_from_the_store() {
 
 /// `older` converted to this firmware's format, as the store does before a
 /// load (journal/D-060).
-#[cfg(feature = "older-patches")]
+#[cfg(feature = "formats-0.8")]
 fn converted(older: &[u8]) -> Vec<u8> {
     let mut out = vec![0; RECORD_MAX];
-    let len = oc_core::patch::older::convert(older, &mut out).unwrap();
+    let len = oc_core::formats::v0_8::convert_patch(older, &mut out).unwrap();
     out.truncate(len);
     assert_eq!(out[0], FORMAT);
     out
 }
 
-#[cfg(feature = "older-patches")]
+#[cfg(feature = "formats-0.8")]
 #[test]
 fn the_core_restores_this_format_alone_the_older_ones_converted_first() {
     for older in OLDER {
@@ -1336,10 +1343,10 @@ fn the_core_restores_this_format_alone_the_older_ones_converted_first() {
     // This format's is not converted.
     let current = capture(&rich_engine(), "NOW");
     let mut out = vec![0; RECORD_MAX];
-    assert!(oc_core::patch::older::convert(&current, &mut out).is_err());
+    assert!(oc_core::formats::v0_8::convert_patch(&current, &mut out).is_err());
 }
 
-#[cfg(feature = "older-patches")]
+#[cfg(feature = "formats-0.8")]
 #[test]
 fn migrate_writes_an_older_patch_again_in_this_format() {
     let slot = PatchSlot::ALL[0];
@@ -1373,7 +1380,7 @@ fn migrate_writes_an_older_patch_again_in_this_format() {
     }
 }
 
-#[cfg(feature = "older-patches")]
+#[cfg(feature = "formats-0.8")]
 #[test]
 fn a_rename_leaves_an_older_patch_to_migrate() {
     let slot = PatchSlot::ALL[0];
@@ -1392,14 +1399,14 @@ fn a_rename_leaves_an_older_patch_to_migrate() {
 
 /// Format 2 before the module's clock and cells followed the slots: a record
 /// that ends with them, as format 1's.
-#[cfg(feature = "older-patches")]
+#[cfg(feature = "formats-0.8")]
 fn format_2_without_its_tail() -> Vec<u8> {
     let mut record = OLDER[0].to_vec();
     record[0] = 2;
     record
 }
 
-#[cfg(feature = "older-patches")]
+#[cfg(feature = "formats-0.8")]
 #[test]
 fn a_format_2_patch_ending_with_its_slots_converts_with_the_clock_as_it_starts() {
     let mut engine = rich_engine();
@@ -1419,7 +1426,7 @@ fn a_format_2_patch_ending_with_its_slots_converts_with_the_clock_as_it_starts()
     );
 }
 
-#[cfg(feature = "older-patches")]
+#[cfg(feature = "formats-0.8")]
 #[test]
 fn migrate_writes_nothing_that_would_not_load() {
     let slot = PatchSlot::ALL[0];

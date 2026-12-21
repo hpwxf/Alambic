@@ -1,11 +1,14 @@
-//! The patch formats before [`FORMAT`], converted to it by a firmware built
-//! with the feature `older-patches`: a record of theirs is rewritten in
-//! memory as one of [`FORMAT`] ([`convert`]), which alone is ever restored,
-//! and `MIGRATE` on the patch page stores it so (journal/D-060,
-//! R-new-older-feature). Without the feature, their records stay in their
-//! slots unread (`????`).
+//! The formats firmware v0.8.0 wrote, and those written in development
+//! after it up to the next release, converted to the current ones: read by
+//! a firmware built with the feature `formats-0.8`, a default one, through
+//! [`crate::formats`]
+//! (journal/D-new-format-support).
 //!
-//! Both formats hold the same slots as the current one but for their
+//! The settings of format 5 become [`Settings`], the encoders' chord at its
+//! default. A patch of format 1 or 2 is rewritten in memory as a record of
+//! [`FORMAT`] ([`convert_patch`]), which alone is ever restored, and
+//! `MIGRATE` on the patch page stores it so (journal/D-060). Both patch
+//! formats hold the same slots as the current one but for their
 //! assignments, whose signal went through a [`Shaping`] instead of
 //! operations; format 1 ends with the slots, and a port in it always set its
 //! parameter to the level it carried.
@@ -13,16 +16,68 @@
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use super::record;
-use super::{FORMAT, Malformed, NameKey, PatchName, Reader, Writer};
 use crate::apps::MAX_INSTANCES;
 use crate::apps::snapshot::{AssignEntry, InputEntry, OutputEntry, ParamEntry};
+use crate::calibration::Calibration;
 use crate::modulation::ops::{Op, OpKind, Ops};
 use crate::modulation::{Assign, Effect, Source};
-use crate::platform::MilliVolts;
+use crate::patch::record;
+use crate::patch::{FORMAT, Malformed, NameKey, PatchName, Reader, Writer};
+use crate::platform::{ENCODERS, MilliVolts};
+use crate::settings::{DisplaySettings, Settings};
 use crate::shared::clock::ClockSettings;
 
-/// The format before [`FORMAT`](super::FORMAT), the same but for its
+/// The settings' format v0.8.0 wrote, before the encoders' chord.
+pub const SETTINGS_FORMAT_V5: u8 = 5;
+
+/// [`Settings`] as format 5 wrote them, before the encoders' chord: read and
+/// brought over, so that a module keeps its calibration across the update
+/// (journal/D-028).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct SettingsV5 {
+    pub(crate) calibration: Calibration,
+    pub(crate) display: DisplaySettings,
+    pub(crate) encoder_reversed: [bool; ENCODERS],
+    pub(crate) trigger_delay_micros: u16,
+    pub(crate) encoder_acceleration: u8,
+}
+
+impl From<SettingsV5> for Settings {
+    /// Every field as stored, the chord at its default.
+    fn from(old: SettingsV5) -> Self {
+        Self {
+            calibration: old.calibration,
+            display: old.display,
+            encoder_reversed: old.encoder_reversed,
+            trigger_delay_micros: old.trigger_delay_micros,
+            encoder_acceleration: old.encoder_acceleration,
+            encoder_chord: Settings::DEFAULT.encoder_chord,
+        }
+    }
+}
+
+/// The settings `body` of format 5 holds, brought over; `None` for bytes
+/// that do not read.
+#[must_use]
+pub(crate) fn convert_settings(body: &[u8]) -> Option<Settings> {
+    postcard::from_bytes::<SettingsV5>(body)
+        .ok()
+        .map(Settings::from)
+}
+
+/// The patch format this module's records are converted into: format 3,
+/// laid out by today's `snapshot` types, the shared tail copied as it is.
+/// When the patch format changes, the assertion below stops the build:
+/// update this conversion, or chain it into the next release's
+/// (journal/D-new-format-support).
+const PATCH_TARGET: u8 = 3;
+
+const _: () = assert!(
+    FORMAT == PATCH_TARGET,
+    "the patch format changed: convert v0.8.0's patches into the new one, or chain them"
+);
+
+/// The patches' format before [`FORMAT`], the same but for its
 /// assignments, which held a [`Shaping`] instead of operations.
 pub const FORMAT_SHAPED: u8 = 2;
 
@@ -124,13 +179,6 @@ impl ShapedEntry {
     }
 }
 
-/// Whether `bytes` are a record of a format before [`FORMAT`] that
-/// [`convert`] rewrites.
-#[must_use]
-pub fn is_older(bytes: &[u8]) -> bool {
-    matches!(bytes.first(), Some(&(FORMAT_SHAPED | FORMAT_PORTS_SET)))
-}
-
 /// Rewrites `bytes`, a record of [`FORMAT_SHAPED`] or [`FORMAT_PORTS_SET`],
 /// as one of [`FORMAT`] into `out`: the slots as they are but for their
 /// assignments, whose shaping becomes operations; the module's clock and
@@ -142,7 +190,7 @@ pub fn is_older(bytes: &[u8]) -> bool {
 ///
 /// [`Malformed`] for bytes of another format, cut short, or too large for
 /// `out` once rewritten.
-pub fn convert(bytes: &[u8], out: &mut [u8]) -> Result<usize, Malformed> {
+pub fn convert_patch(bytes: &[u8], out: &mut [u8]) -> Result<usize, Malformed> {
     let mut reader = Reader::new(bytes);
     let format = reader.take::<u8>()?;
     if format != FORMAT_SHAPED && format != FORMAT_PORTS_SET {
@@ -152,7 +200,7 @@ pub fn convert(bytes: &[u8], out: &mut [u8]) -> Result<usize, Malformed> {
     let mut writer = Writer::new(out);
     let name: PatchName = reader.take()?;
     let focus: u8 = reader.take()?;
-    writer.put(&FORMAT).map_err(|_| Malformed)?;
+    writer.put(&PATCH_TARGET).map_err(|_| Malformed)?;
     writer.put(&name).map_err(|_| Malformed)?;
     writer.put(&focus).map_err(|_| Malformed)?;
     for _ in 0..MAX_INSTANCES {

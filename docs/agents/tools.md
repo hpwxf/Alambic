@@ -11,7 +11,7 @@ usage: `README.md`.
 # Firmware variants and flashing (journal/D-016, D-033)
 cargo xtask build|hex --features ssd1306      # OLED override (default SH1106); ssd1309 also available
 cargo xtask flash --features oled-spi-8mhz    # OLED at 8 MHz, DAC at 22 MHz (TESTING.md 9.3d)
-cargo xtask flash --features older-patches   # converts the patches of formats 1 and 2, MIGRATE on the patch page (journal/D-060), flashed once to migrate
+cargo xtask flash --no-default-features      # reads the current formats alone, not v0.8.0's (journal/D-new-format-support)
 cargo xtask flash --features settings-stress  # test firmware: 300 settings saves at power-up (TESTING.md 9.5c), never for a module in use
 cargo xtask flash --dry-run                   # validate only, upload nothing
 cargo xtask flash                             # validate, show SHA-256 digest, confirm, upload

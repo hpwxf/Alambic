@@ -322,12 +322,18 @@ titled with the firmware's name, `O&C Alambic`, and its version, `v` then
   stored; under `LATEST` this firmware's.
 
 A format older than this firmware's is shown in inverse video, and the
-bottom line says what to do: `PRESS RIGHT ENC TO MIGRATE` while the
-settings are, the right click saving them again in this firmware's format;
-for a patch, `MIGRATE IN PATCH SAVE/LOAD` on a firmware built with the
-feature `older-patches` ([below](#patches)), `SEE PATCH SAVE/LOAD` on one
-without it, as in VCV Rack and the simulators. The left click goes back.
-`SETUP`'s title reads `SETUP` alone.
+bottom line says what to do, the settings first:
+
+* `PRESS RIGHT ENC TO MIGRATE`: settings this firmware reads, the right
+  click saving them again in its format;
+* `TOO OLD: SAVE IN SETUP`: settings in a format it no longer reads
+  ([below](#formats-by-version)); the module runs on the defaults until
+  calibrated and saved again;
+* `MIGRATE IN PATCH SAVE/LOAD`: a patch it reads, which `MIGRATE` writes
+  again ([below](#patches));
+* `TOO OLD: SEE PATCH SAVE/LOAD`: a patch it no longer reads, shown `????`.
+
+The left click goes back. `SETUP`'s title reads `SETUP` alone.
 
 After the splash, while anything stored is older, a notice shows the same
 table: its
@@ -336,6 +342,28 @@ comes back at each start until nothing is older: for a patch, until its
 slot is saved over, deleted or migrated (`PATCHES`, [below](#patches)).
 VCV Rack writes its document in this firmware's format whenever it saves
 its patch: migrating matters on the module and in the simulators.
+
+### Formats by version
+
+The firmware reads the settings and patches its own release writes, and by
+default those of the release before (journal/D-new-format-support); what it
+reads, it converts to its own format when loading, and migrates when asked
+([above](#version)). The formats of each release before are a Cargo feature,
+`formats-X.Y`; they add up: build with more to read further back (`cargo
+xtask flash --features formats-0.y`), or with `--no-default-features` to read
+the current formats alone. VCV Rack and the simulators read every release's
+formats. The formats of v0.7.0 and before have no feature: no build reads
+them.
+
+| Firmware | Settings written | Patches written | USB protocol | Reads by default |
+|----------|------------------|-----------------|--------------|------------------|
+| v0.7.0   | 1                | none            | 10           | settings 1 |
+| v0.8.0   | 5                | 1               | 14           | settings 5; patches 1 |
+| next     | 6                | 3               | 23           | settings 6, 5; patches 3, 2, 1 (`formats-0.8`) |
+
+A format older than every one read is shown too old on `VERSION`: its
+settings are not loaded, the defaults in use; its patches stay in their
+slots as `????`, and the firmware that wrote them still loads them.
 
 ### An app's CV inputs
 
@@ -716,7 +744,7 @@ the right encoder picks what to do with it, shown at the right of the line,
 | `SAVE`   | writes the patch playing into the slot, as `PATCH n` on an empty or a `????` slot, keeping the name of a patch it replaces; over either it asks `SURE?` first, and a second click writes |
 | `DELETE` | empties the slot, after `SURE?` |
 | `RENAME` | opens the name editor |
-| `MIGRATE` | with the feature `older-patches` alone, on a patch of an older format: writes it back in the current one, after `SURE?` ([below](#patches)) |
+| `MIGRATE` | on a patch of an older format this firmware reads: writes it back in the current one, after `SURE?` ([below](#patches)) |
 
 Turning either encoder after a `SURE?` thinks better of it. In the name
 editor the left encoder walks the letters, the place after the last, then
@@ -742,17 +770,14 @@ passed over, the output left at `OFF`, and the message says `IN PART`. The calib
 settings are never part of a patch. A save or a load rests the outputs for a few milliseconds while the flash is written.
 
 An update that changes the format of the patches, as the one after version
-0.8.0 does, shows those saved before as `????`. They stay in their slots: the
-firmware that wrote them still loads them.
+0.8.0 does, still reads those of the release before
+([Formats by version](#formats-by-version)): it lists them by name, `LOAD`
+converts one then loads it, and `MIGRATE`, the first action on such a slot,
+asks `SURE?` then writes it back in the current format, the patch playing
+left as it is. The names changed since are passed over, as below.
 
-A firmware built with the feature `older-patches` (`cargo xtask flash
---features older-patches`; off by default) converts them: it lists them by
-name, `LOAD` converts one then loads it, and `MIGRATE`, the first action on
-such a slot, asks `SURE?` then writes it back in the current format, the
-patch playing left as it is. Flash it once to migrate every slot, then the
-firmware without it. The names changed since are passed over, as below.
-
-Without it, to bring one over:
+A patch of a format the firmware no longer reads shows as `????`. It stays
+in its slot: the firmware that wrote it still loads it. To bring one over:
 
 1. before the update, load it on the module and save it to a file with the
    `cargo probe save` of that version;
@@ -775,11 +800,10 @@ Without it, to bring one over:
    reads the files of every format and lists what it passed over. From
    `RHYTHM`, that is its beats and its `SKEW`: `WEAVE` draws beats of its own.
 
-VCV Rack and the simulators keep the patches of 0.8.0 in the same way, shown
-as `????`, and start empty if the last one is among them; that version has no
-command to turn them into files. For a patches image of a simulator, the
-`cargo xtask patches export` of commit `8e5a2c2` is the last that reads them;
-this one says `left out (unreadable)`.
+VCV Rack and the simulators read the patches of 0.8.0 in the same way:
+listed by name, loaded converted, and written again by `MIGRATE`; `cargo
+xtask patches export` converts them too. Only a format no build reads stays
+`????` there.
 
 The module keeps its patches in the eleven 4 KiB sectors above its settings
 (`0x601F_4000`), the simulator in a file (`--patches`), VCV Rack in its

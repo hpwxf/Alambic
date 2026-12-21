@@ -71,10 +71,11 @@ ssd1309 = ["oc-board/ssd1309"]
 # back before running normally (src/stress.rs, TESTING.md 9.5c). Never for a
 # module in use: it wears the settings sectors for nothing.
 settings-stress = []
-# Reads the patches of formats 1 and 2 still in the module's slots, for the
-# patch page's `MIGRATE` (journal/D-060): for the one flash that migrates
-# them, then the firmware without it.
-older-patches = ["oc-core/older-patches"]
+# The formats of the releases before this one that the firmware reads
+# (journal/D-new-format-support): by default v0.8.0's; more with more
+# features, none with `--no-default-features`.
+default = ["formats-0.8"]
+"formats-0.8" = ["oc-core/formats-0.8"]
 # Lot 7a comparison (journal/D-033): the OLED at 8 MHz, the rate the module
 # was brought up at, the bus switching clock between it and the DAC at 22 MHz.
 # The default runs both at 22 MHz.

@@ -94,8 +94,8 @@ Needs that appeared later:
   ([R4](#r4));
 * `cargo clippy` for `oc-websim` on `wasm32-unknown-unknown`, `-D warnings` (D-064, [R6](#r6));
 * `cargo test --all-features` on Linux; on macOS only when run by hand, "macos" ticked ([R3](#r3));
-* `cargo test --package oc-core`, the core as the firmware takes it, without its opt-in features
-  ([R-new-core-alone](#r-new-core-alone));
+* `cargo test --package oc-core --no-default-features`, then `cargo clippy` the same way, the core alone, without
+  the formats of the releases before ([R-new-core-alone](#r-new-core-alone));
 * the firmware image: `cargo xtask build`, `size`, `hex`, then `flash --dry-run` (D-016), the HEX uploaded as an
   artefact ([R1](#r1));
 * the benchmarks compiled, `cargo bench --no-run`.
@@ -318,6 +318,7 @@ These changes came with other entries and were not recorded here.
 
 ### R-new-core-alone — 2026-12-21: the core tested without its features too
 
-* `oc-core` gains an opt-in feature, `older-patches` (D-060, [R-new-older-feature](D-060-patch-slots-on-the-module.md#r-new-older-feature)):
-  under `--all-features` alone, the core the firmware takes by default, which refuses those formats, would no longer
-  be tested. `cargo test --package oc-core` runs it as such, after the tests of every feature.
+* `oc-core` gains a feature per release whose formats it reads, `formats-0.8` on by default (D-new-format-support):
+  under `--all-features` alone, the core without them, which refuses those formats, would no longer be tested.
+  `cargo test --package oc-core --no-default-features` runs it as such, after the tests of every feature, and
+  `cargo clippy --package oc-core --all-targets --no-default-features` lints it.

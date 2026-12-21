@@ -15,7 +15,9 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-oc-core.workspace = true
+# Every release's formats: not short of room as the firmware is
+# (journal/D-new-format-support).
+oc-core = { workspace = true, features = ["all-formats"] }
 # The simulator alone, without its terminal interface: ratatui does not build
 # for `wasm32-unknown-unknown`.
 oc-sim.workspace = true

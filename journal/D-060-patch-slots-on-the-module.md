@@ -100,15 +100,14 @@ does not have is passed over, one the patch does not have takes its default, and
 the cell free and counts as passed over (`PARTIAL`): a kind or a setting added later asks for no new format. A source a
 patch names is kept even when its port is gone, as an assignment's is; one the module cannot have becomes `OFF`.
 
-**The formats before are not read** ([R11](#r11)): a patch of format 1 (version 0.8.0) or 2
-stays in its slot, listed `????`, and is neither loaded nor renamed; the firmware that wrote it still reads it.
-**Unless the firmware is built with the feature `older-patches`** ([R-new-older-feature](#r-new-older-feature)), off by
-default (`cargo xtask flash --features older-patches`): it then converts them, in memory, into records of the
-current format (`patch::older::convert`: the shaping of each assignment made operations, format 1's missing clock the
-clock as it starts), and only those are ever restored; the core keeps no structure of the formats before. Such a slot
-is listed by name; `LOAD` converts, then loads; the page offers `MIGRATE` first, with `SURE?`, which stores the record
-converted in its slot, nothing playing changed (`PatchRequest::Migrate`, the toast of a save). Flashed once to migrate,
-then the firmware without it. Such a patch also moves to this firmware through a file: loaded on the module by the firmware that wrote it, saved with that version's
+**The formats before are read behind a feature of their release** ([R-new-older-feature](#r-new-older-feature),
+D-new-format-support): `formats-0.8`, on by default, reads a patch of format 1 (version 0.8.0) or 2 and converts it, in
+memory, into a record of the current format (`formats::v0_8::convert_patch`: the shaping of each assignment made
+operations, a missing clock the clock as it starts), and only those are ever restored; the core keeps no structure of
+the formats before. Such a slot is listed by name; `LOAD` converts, then loads; the page offers `MIGRATE` first, with
+`SURE?`, which stores the record converted in its slot, nothing playing changed (`PatchRequest::Migrate`, the toast of
+a save). A format this firmware does not read ([R11](#r11)) stays in its slot, listed `????`, and is neither loaded
+nor renamed; the firmware that wrote it still reads it. Such a patch also moves to this firmware through a file: loaded on the module by the firmware that wrote it, saved with that version's
 `cargo probe save`, then loaded with this version's, which reads the files of every format (D-050). The names changed since
 are not translated (D-048, [R9](D-048-internal-routing.md#r9); D-058): `README.md` lists those to write over in the file.
 
@@ -128,9 +127,9 @@ line's action at the right: on a slot holding a patch `LOAD`, `SAVE`, `DELETE`, 
 ([R4](#r4)), `DELETE` spelt out ([R-new-delete](#r-new-delete)); `SAVE` alone on an empty slot; `SURE?` at the first
 click of `DELETE` and of a `SAVE` that overwrites, a turn
 cancelling. A slot whose record this firmware does not read (`SlotContent::Unreadable`: another format, or a name
-it could not have written) reads `????` and offers `SAVE` and `DELETE`, both with `SURE?` ([R6](#r6)); with the
-feature `older-patches`, a slot of a format before offers `MIGRATE`, `LOAD`, `SAVE`, `DELETE`, `RENAME`, `MIGRATE`
-first and asking first ([R-new-older-feature](#r-new-older-feature)). The right encoder's click does what is picked: a slot's
+it could not have written) reads `????` and offers `SAVE` and `DELETE`, both with `SURE?` ([R6](#r6)); a slot of a
+format before that it reads offers `MIGRATE`, `LOAD`, `SAVE`, `DELETE`, `RENAME`, `MIGRATE` first and asking first
+([R-new-older-feature](#r-new-older-feature)). The right encoder's click does what is picked: a slot's
 action, a letter or an action (`RENAME`, `CANCEL`, `DEL`) of the name editor, at its release
 ([R-new-tap](#r-new-tap)); the left one's leaves, the page for where it was opened from, `GLOBAL` or the applet by
 the encoders' chord, the editor as `CANCEL` does (D-075, [R9](#r9)). A `LOAD` that succeeds goes back to the applet. A toast tells the outcome.
@@ -183,10 +182,8 @@ The page's controls and the name editor are in the main `README.md` and in `crat
 * **The clock and the cells with their length rather than as values of fixed shape** ([R8](#r8)). Kinds of
   cells are the likeliest thing to be added; each would otherwise make every patch saved since unreadable to the
   firmware before, and need a format of its own.
-* **The formats before converted behind a feature rather than read always, or never**
-  ([R-new-older-feature](#r-new-older-feature)). The module migrates its own slots with a firmware flashed once, and
-  the firmware in use carries no reader of a format it no longer writes; the CI tests the core with and without it
-  (D-017).
+* **The formats before converted behind a feature of their release rather than read always, or never**
+  ([R-new-older-feature](#r-new-older-feature)): D-new-format-support.
 * **Converted into a record of the current format before the restore rather than restored as they are**
   ([R-new-older-feature](#r-new-older-feature)). The core then restores one format, its structures those of today; what
   is old stays in one module, which a format retired takes away whole.
@@ -399,10 +396,11 @@ What the decision left implicit, read in `sequential-storage` 8.0.2 (`map.rs`):
 
 <a id="r-new-older-feature"></a>
 
-### R-new-older-feature — 2026-12-21: the formats before, behind a feature, and `MIGRATE`
+### R-new-older-feature — 2026-12-21: the formats before, behind a feature of their release, and `MIGRATE`
 
 * Asked for, with the page `VERSION` (D-new-version-page): the reading [R11](#r11) removed comes back behind the
-  feature `older-patches` of `oc-core` and `oc-firmware`, off by default; [R11](#r11) holds without it.
+  feature `formats-0.8`, v0.8.0's formats and those after it, on by default (D-new-format-support); [R11](#r11)
+  holds without it.
 * With it, a record of a format before is converted in memory into one of the current format before anything is
   restored, rather than restored by readers of its own: asked for, so that the core keeps no structure of the formats
   before. `MIGRATE` stores the record converted; nothing playing changes. No new `PatchOutcome`: it travels to the

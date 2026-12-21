@@ -15,8 +15,6 @@
 //! a setting added or moved by a firmware update leaves the patches saved
 //! before it readable, and one removed is passed over.
 
-#[cfg(feature = "older-patches")]
-pub mod older;
 pub(crate) mod record;
 pub mod store;
 
@@ -35,9 +33,9 @@ pub const NAME_LEN: usize = 10;
 
 /// The version of a patch's layout, its first byte: raised on a change a
 /// reader of the last one would misread, which then says it cannot read the
-/// patch. The only one this firmware reads unless built with the feature
-/// `older-patches` ([`reads`]); the probe reads a patch's file of the ones
-/// before (journal/D-050, D-060).
+/// patch. The formats of the releases before are read behind a feature each
+/// ([`reads`], journal/D-new-format-support); the probe reads a patch's file
+/// of the ones before (journal/D-050, D-060).
 ///
 /// After the slots and the module's shared sources the stream is open: what a
 /// later version of this format adds goes there, and a patch that ends before
@@ -46,22 +44,12 @@ pub const NAME_LEN: usize = 10;
 /// needs no new format (journal/D-074).
 pub const FORMAT: u8 = 3;
 
-/// Whether this firmware reads a patch of `format`: [`FORMAT`], and those
-/// before it when built with the feature `older-patches`
-/// (journal/D-060, R-new-older-feature).
+/// Whether this build reads a patch of `format`: [`FORMAT`], and those of
+/// the releases whose feature it has, converted ([`crate::formats`]; with
+/// `formats-0.8`, formats 1 and 2).
 #[must_use]
 pub const fn reads(format: u8) -> bool {
-    #[cfg(feature = "older-patches")]
-    {
-        matches!(
-            format,
-            FORMAT | older::FORMAT_SHAPED | older::FORMAT_PORTS_SET
-        )
-    }
-    #[cfg(not(feature = "older-patches"))]
-    {
-        format == FORMAT
-    }
+    format == FORMAT || crate::formats::reads_patch(format)
 }
 
 /// The symbols a name is spelt with, in the order the right encoder runs
@@ -350,8 +338,8 @@ impl PatchDirectory {
     }
 
     /// Whether `slot` holds a record of a format before [`FORMAT`]: one
-    /// this firmware reads only with the feature `older-patches`, for
-    /// `MIGRATE` (journal/D-060).
+    /// this build reads with the feature of its release
+    /// ([`crate::formats`]), for `MIGRATE` (journal/D-060).
     #[must_use]
     pub const fn older(&self, slot: PatchSlot) -> bool {
         matches!(self.formats[slot.index()], Some(format) if format < FORMAT)
@@ -412,8 +400,8 @@ pub enum PatchRequest {
     /// Give the patch in the slot a new name, nothing else changed.
     Rename(PatchSlot, PatchName),
     /// Write the patch in the slot, of a format before, back there in
-    /// [`FORMAT`], converted with the feature `older-patches`; nothing
-    /// playing changes (journal/D-060).
+    /// [`FORMAT`], converted by the feature of its release
+    /// ([`crate::formats`]); nothing playing changes (journal/D-060).
     Migrate(PatchSlot),
 }
 
@@ -543,7 +531,7 @@ impl<'a> Writer<'a> {
     }
 
     /// Appends `bytes` as they are, nothing before them.
-    #[cfg(feature = "older-patches")]
+    #[cfg(feature = "converters")]
     pub(crate) fn put_raw(&mut self, bytes: &[u8]) -> Result<(), Overflow> {
         let end = self.used + bytes.len();
         self.out
@@ -581,7 +569,7 @@ impl<'a> Reader<'a> {
     }
 
     /// What is left, not read.
-    #[cfg(feature = "older-patches")]
+    #[cfg(feature = "converters")]
     pub(crate) const fn rest(&self) -> &'a [u8] {
         self.rest
     }
@@ -654,7 +642,7 @@ pub(crate) struct List<'a, T> {
 
 impl<T: DeserializeOwned> List<'_, T> {
     /// How many entries it holds.
-    #[cfg(feature = "older-patches")]
+    #[cfg(feature = "converters")]
     pub(crate) const fn count(&self) -> u8 {
         self.count
     }
@@ -729,8 +717,8 @@ mod tests {
         assert_eq!(name_of(&bytes).unwrap().as_str(), "NEW ONE");
         for another in [super::FORMAT - 1, super::FORMAT + 1] {
             bytes[0] = another;
-            // The format before reads with the feature `older-patches`.
-            let reads = cfg!(feature = "older-patches") && another < super::FORMAT;
+            // The format before reads with the feature `formats-0.8`.
+            let reads = cfg!(feature = "formats-0.8") && another < super::FORMAT;
             assert_eq!(name_of(&bytes).is_some(), reads, "format {another}");
         }
     }

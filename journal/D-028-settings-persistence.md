@@ -87,8 +87,11 @@ There is no single standard, but there are **de facto building blocks** in the e
 * The store sits beside the `Engine`, not in it: the backend loads at power-up (`load_or_default`, which always
   falls back to the defaults) and passes the result to `Engine::apply_settings` ([R1](#r1)).
 * A change to `Settings` that `postcard` cannot read back bumps `FORMAT`; the older format may be read and converted
-  for a while, so that a module keeps its calibration, then is removed ([R3](#r3) to [R7](#r7)). Format 5 is read so
-  (`SettingsV5`), by the store and by `decode`, the chord at its default ([R-new-format-six](#r-new-format-six)).
+  for a while, so that a module keeps its calibration ([R3](#r3) to [R7](#r7)): behind a feature of the release that
+  wrote it, on by default for the release before (D-new-format-support). Format 5, v0.8.0's, is read so
+  (`formats::v0_8`, feature `formats-0.8`), by the store and by `decode`, the chord at its default
+  ([R-new-format-six](#r-new-format-six)). The store looks for the highest format it holds, the current one first,
+  and reports one it does not read (`SettingsStore::stored_format`), the defaults in use.
 
 **On the firmware** ([R2](#r2), [R6](#r6)):
 
@@ -263,4 +266,6 @@ Drifts between the text and the code, found when the entry moved to English:
 ### R-new-format-six — 2026-12-20: format 6, format 5 still read
 
 * `Settings` gains `encoder_chord` (D-075): `FORMAT` becomes 6. Format 5 is still read and converted, the chord at
-  `GLOBAL`, so that the module keeps its calibration across the update; it goes once the module has saved format 6.
+  `GLOBAL`, so that the module keeps its calibration across the update: behind the feature `formats-0.8`, on by
+  default, rather than removed once the module has saved format 6 (D-new-format-support). The store reports a key
+  of a format it does not read, for the page `VERSION`.

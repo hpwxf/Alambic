@@ -17,11 +17,20 @@ sequential-storage.workspace = true
 serde.workspace = true
 
 [features]
-# Reads the patches of formats 1 and 2 still in a module's slots, for the
-# patch page's `MIGRATE` to write them again in the current one: off by
-# default, so that the firmware carries no reader of a format it no longer
-# writes (journal/D-060, R-new-older-feature).
-older-patches = []
+# The formats of the releases before this one that the core reads
+# (journal/D-new-format-support), each converted to the current ones; they
+# add up. By default the release before, as the firmware, which is short of
+# room; `all-formats` for a backend that is not.
+default = ["formats-0.8"]
+all-formats = ["formats-0.8"]
+# What firmware v0.8.0 wrote, and what was written in development after it:
+# the settings of format 5, the patches of formats 1 and 2
+# (`oc_core::formats::v0_8`).
+"formats-0.8" = ["converters"]
+# The reading helpers every release's converter shares: implied by each
+# `formats-X.Y`, never asked for alone (alone, its helpers are unused and
+# `-D warnings` refuses them).
+converters = []
 
 [dev-dependencies]
 criterion.workspace = true

@@ -74,7 +74,8 @@ impl PatchAction {
     const ON_UNREADABLE: [Self; 2] = [Self::Save, Self::Delete];
 
     /// What a slot offers whose patch is of an older format, read with the
-    /// feature `older-patches`: migrating first, what it is there for.
+    /// feature of its release ([`crate::formats`]): migrating first, what
+    /// it is there for.
     const ON_OLDER: [Self; 5] = [
         Self::Migrate,
         Self::Load,
@@ -690,7 +691,7 @@ mod tests {
         );
     }
 
-    /// A slot of format 2, read with the feature `older-patches`, offers
+    /// A slot of format 2, read with the feature `formats-0.8`, offers
     /// `MIGRATE` first, asking first; without it, the slot is `????`.
     #[test]
     fn a_patch_of_an_older_format_offers_migrate_first_asking() {
@@ -701,7 +702,7 @@ mod tests {
         directory.read(PatchSlot::ALL[0], Some(&record));
         let mut page = PatchPage::new();
         page.set_directory(directory);
-        if !cfg!(feature = "older-patches") {
+        if !cfg!(feature = "formats-0.8") {
             assert_eq!(page.action(), Some(PatchAction::Save), "`????`");
             return;
         }

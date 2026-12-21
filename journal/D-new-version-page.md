@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-new-version-page |
-| **Date** | 2026-12-21 (last revision, [R1](#r1)) |
+| **Date** | 2026-12-21 (last revision, [R2](#r2)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `panel-fixes`: this entry, the tests and the code in one commit; [R1](#r1): branch `panel-fixes` |
+| **Commits** | branch `panel-fixes`: this entry, the tests and the code in one commit; [R1](#r1), [R2](#r2): branch `panel-fixes` |
 | **Relations** | a line of D-054's global page; draws D-025's build identifier and the protocol version of D-029; compares the formats of D-028 (the settings) and D-060 (the patches) with this firmware's; its frame is the one of D-036's assignment page; its right click saves the settings as `SETUP`'s `SAVE` does (D-026) |
 
 ## 1. Context
@@ -44,11 +44,13 @@ only whether one is older.
 * a table, its header `SAVED` and `LATEST` in the 4×6 font, a row each for `SETTINGS` and `PATCHES`: the format
   stored, `-` for nothing stored, the oldest of the patches, beside this firmware's ([R1](#r1));
 * a row older than this firmware's format in inverse video;
-* a bottom line, in the 4×6 font, while something is older, the settings first: `PRESS RIGHT ENC TO MIGRATE`; for a
-  patch alone, `MIGRATE IN PATCH SAVE/LOAD` with the feature `older-patches` (D-060), `SEE PATCH SAVE/LOAD`
-  without it, as in VCV Rack and the simulators, which never take the feature ([R1](#r1));
+* a bottom line, in the 4×6 font, while something is older, the settings first: `PRESS RIGHT ENC TO MIGRATE` for
+  settings this build reads, `TOO OLD: SAVE IN SETUP` for settings it does not; for a patch alone, `MIGRATE IN
+  PATCH SAVE/LOAD` for one it reads (D-060), `TOO OLD: SEE PATCH SAVE/LOAD` for one it does not
+  (D-new-format-support; [R1](#r1), [R2](#r2));
 * the left click goes back to where it was opened from, a long `down` and the menu chord to the applet;
-* the right click saves the settings while they are older, and does nothing else.
+* the right click saves the settings while they are older and this build reads them, and does nothing else
+  ([R2](#r2)).
 
 `SETUP`'s title no longer shows the version and the commit (D-025, R-new-setup-title).
 
@@ -56,7 +58,8 @@ only whether one is older.
 (`Engine::set_stored_settings_format`, `SettingsStore::stored_format`; VCV Rack its document's first byte); a save
 reported done makes it this firmware's. The patch directory keeps each slot's first byte
 (`PatchDirectory::oldest_format`); a first byte of 0, never a format, counts as none. Only a format below this
-firmware's is older: a later firmware's is not. A slot of an older format stays older until saved over or deleted.
+firmware's is older: a later firmware's is not; an older one is read or too old as `settings::reads` and
+`patch::reads` say ([R2](#r2)). A slot of an older format stays older until saved over, deleted or migrated.
 
 **A notice** (`Screen::Notice`) after the splash, while anything stored is older: the page's table, `LATER` at the left and
 `VERSION` at the right; the right click opens the page, whose left click then goes on to the applet; the left click
@@ -102,3 +105,15 @@ taken from them, and the click that leaves either is swallowed (D-075).
 * Tests: `oc_core::version`'s (`the_call_to_action_says_what_to_do_the_settings_first`,
   `everything_fits_inside_the_frame`), `setup_shows_its_title_alone_the_version_being_the_pages`
   (`crates/oc-core/tests/version.rs`); reference screen `version_page`.
+
+<a id="r2"></a>
+
+### R2 — 2026-12-21: formats too old to read
+
+* With the formats of a release read behind a feature of their own (D-new-format-support), an older format is either
+  read, and migrated, or too old: the bottom line tells which (`TOO OLD: SAVE IN SETUP`, `TOO OLD: SEE PATCH
+  SAVE/LOAD`), and the right click migrates only settings this build reads. The store reports a settings key it does
+  not read.
+* Tests: `the_call_to_action_says_what_to_do_the_settings_first`,
+  `the_right_click_migrates_only_older_settings_this_build_reads`,
+  `settings_too_old_to_read_are_not_migrated_by_the_right_click`.

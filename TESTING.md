@@ -1703,7 +1703,7 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `TRG1`), accents on `TR2`.
    g1 value=8` changes both sequencers of step 6 at once. The web page's
    *Clock and cells*: the same values, one changed there heard at once, its
    `KIND` changing the settings beside it. A patch saved on the module by
-   version 0.8.0 reads `????`, `LOAD` not offered, and stays in its slot; the
+   version 0.8.0 is listed by its name, `MIGRATE` first (9.3w); the
    file that version's `cargo probe save` made of it loads with this one's,
    its names changed and `RECORDER`'s two inputs written as `README.md`
    ("Patches") says, with nothing skipped but what it names.
@@ -1731,23 +1731,28 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `TRG1`), accents on `TR2`.
    1 (journal/D-060) in a slot; at the bottom, `PRESS RIGHT ENC TO MIGRATE`.
 4. Click the right encoder: `SETTINGS SAVED`, the row `6` / `6` in plain
    video; the bottom line gone, or, with an older patch,
-   `SEE PATCH SAVE/LOAD` (`MIGRATE IN PATCH SAVE/LOAD` on the firmware
-   with the feature);
+   `MIGRATE IN PATCH SAVE/LOAD`;
    the boot log at the next start reads `settings: Loaded`, and no notice
-   shows unless a patch is older; it shows until that slot is saved over or
-   deleted. The left encoder's click goes to the applet, which does nothing
+   shows unless a patch is older; it shows until that slot is saved over,
+   deleted or migrated. The left encoder's click goes to the applet, which does nothing
    with it; nor with the turns and clicks made on the page or the notice.
 5. Hold `down`, pick `VERSION`, the last line: the same page; its left click
    goes back to the global page, on `VERSION`. Pick `SETUP`: its title reads
    `SETUP` alone.
-6. With a patch of format 1 or 2 in slot 1 (journal/D-060), flash the firmware
-   with `cargo xtask flash --features older-patches`: `PATCHES` lists
-   slot 1 by its name, `MIGRATE` first; a click asks `SURE?`, a second shows
-   `PATCH SAVED`, the patch playing unchanged; the action is now `LOAD`, and
-   `VERSION` reads `PATCHES` `3` / `3` once no other slot is older. `LOAD` plays it
-   as the firmware that wrote it did, but for the names `README.md`
-   ("Patches") lists. Flash the firmware without the feature: the slot loads
-   as it is.
+6. With a patch of format 1 or 2 in slot 1 (journal/D-060), flash this
+   firmware: `PATCHES` lists slot 1 by its name, `MIGRATE` first; a click
+   asks `SURE?`, a second shows `PATCH SAVED`, the patch playing unchanged;
+   the action is now `LOAD`, and `VERSION` reads `PATCHES` `3` / `3` once no
+   other slot is older. `LOAD` plays it as the firmware that wrote it did,
+   but for the names `README.md` ("Patches") lists.
+7. Formats too old (journal/D-new-format-support), on a module whose settings
+   are of format 5 and a slot of format 1 again (flash v0.8.0, save the
+   settings in `SETUP` and a patch, as before step 1): flash the firmware
+   built with `cargo xtask flash --no-default-features`: the notice, then `VERSION` with
+   `SETTINGS` `5` / `6` and `PATCHES` `1` / `3` in inverse video, and
+   `TOO OLD: SAVE IN SETUP` at the bottom; the right click does nothing, the
+   module runs on the defaults; the slot reads `????`. Flash this firmware
+   again, without saving: the settings and the patch come back.
 
 ### 9.4 — Calibration
 
@@ -1837,10 +1842,10 @@ its sleeve, so the sign reads directly.
 
 5. A module never set up starts with `TRIG DELAY` at `1.0ms` (journal/D-055).
    Settings in format 6 are read, and those of format 5, `ENC CHORD` at
-   `GLOBAL` (journal/D-028): a module updated from a firmware of format 5
-   keeps its calibration, and the boot log reads `settings: Loaded`; one
-   last saved by an older firmware starts on the defaults, calibration
-   included, until calibrated and saved again.
+   `GLOBAL`, by default (journal/D-028, D-new-format-support): a module
+   updated from v0.8.0 keeps its calibration, and the boot log reads
+   `settings: Loaded`; one last saved by an older firmware starts on the
+   defaults, calibration included, until calibrated and saved again.
 
 6. **Encoder acceleration** (journal/D-059). In `TONE`, `NOTE` (85
    values): a quick spin of the right encoder crosses the range in a turn
@@ -1986,10 +1991,11 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
   check it by hand after a change to the firmware's boot or to
   `stress.rs`:
   `cargo clippy -p oc-firmware --target thumbv7em-none-eabihf --features settings-stress -- -D warnings`.
-* **The `older-patches` build.** No CI step compiles the firmware with it
-  (9.3w); its core is tested (`cargo test --all-features`). Check it by hand
-  after a change to the patch store or to `patch/older.rs`:
-  `cargo clippy -p oc-firmware --target thumbv7em-none-eabihf --features older-patches -- -D warnings`.
+* **The firmware without its default features.** No CI step compiles it
+  (9.3w step 7); its core is tested (`cargo test --package oc-core
+  --no-default-features`). Check it by hand after a change to
+  `oc_core::formats` or to the stores:
+  `cargo clippy -p oc-firmware --target thumbv7em-none-eabihf --no-default-features -- -D warnings`.
 * **Choosing the module's port on Windows.** `serialport` 4.10.1 reports a
   port without USB identifiers there for a COM port known only from the
   registry and for a composite device's interface (`MI_xx`) whose parent

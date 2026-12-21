@@ -164,3 +164,52 @@ Réserves : avec la feature, un enregistrement ancien abîmé (`????`) compte da
 `version_page.screen` porte la version, à régénérer à chaque publication ; formats dépassés des deux côtés, la ligne
 du bas nomme la migration des réglages seuls, celle des patches venant ensuite.
 
+
+## Les formats d'une version, une feature chacune
+
+Branche `panel-fixes`, 2026-12-21. Décisions : D-new-format-support (nouvelle), D-060
+([R-new-older-feature](../../../journal/D-060-patch-slots-on-the-module.md#r-new-older-feature), mise à jour),
+D-028 ([R-new-format-six](../../../journal/D-028-settings-persistence.md#r-new-format-six), mise à jour), D-017
+([R-new-core-alone](../../../journal/D-017-ci-and-lint-policy.md#r-new-core-alone)), D-new-version-page (R2).
+
+La feature `older-patches` devient `formats-0.8` : les formats écrits par v0.8.0 et ceux écrits ensuite en
+développement (réglages 5, patches 1 et 2), convertis vers les formats courants (`oc_core::formats::v0_8`). Les
+features s'additionnent : `oc_core::formats` répartit entre toutes celles actives (une ligne par version). Le firmware
+lit par défaut la version courante et la précédente (`formats-0.8` seule aujourd'hui) ; les simulateurs, Rack et le
+simulateur web lisent toutes les versions (`all-formats`) ; l'espace de travail prend `oc-core` sans ses features par
+défaut. Le stockage des réglages cherche la
+clé la plus récente et signale un format qu'il ne lit pas ; `VERSION` dit `TOO OLD: SAVE IN SETUP` ou `TOO OLD: SEE
+PATCH SAVE/LOAD` pour un format trop ancien. `cargo xtask build`/`flash`/`size` prennent `--no-default-features`.
+README : tableau des formats par version. La branche `drop-old-formats` est supprimée, devenue sans objet.
+
+Mesures, `cargo xtask size` et `flash --dry-run`, avant (`ef541043`, firmware par défaut sans les anciens formats de
+patch) et après :
+
+| | avant | après, par défaut (`formats-0.8`) | après, `--no-default-features` |
+|---|---|---|---|
+| `.text` (ITCM) | 303 720 o | 306 428 o (+2 708 ; 21 252 o libres) | 303 480 o (−240) |
+| `.rodata` (OCRAM) | 57 892 o | 57 948 o (+56) | 57 924 o (+32) |
+| `.bss`, `.data` | 28 732 o, 11 328 o | inchangés | inchangés |
+| pile estimée | 12 208 o | 11 816 o (−392) | 11 808 o (−400) |
+| image chargée en flash | 381 828 o | 384 592 o (+2 764) | 381 620 o (−208) |
+
+La pile estimée baisse : le chemin le plus profond est le démarrage, dont la lecture des réglages parcourt
+désormais les clés dans une seule boucle (au lieu d'un tableau de deux formats).
+
+Revue (contexte neuf, agent sans part au lot, `docs/agents/review.md` avec sa partie matérielle) : rien de bloquant.
+Corrigés dans le lot : le tableau du README donnait le protocole 15 au lieu de 23 ; le README disait encore Rack, les
+simulateurs et `patches export` incapables de lire les patches de 0.8.0 ; TESTING 9.3v étape 10 et 9.3w étape 4
+attendaient l'ancien comportement, l'étape 7 suppose des formats que les étapes d'avant migrent ; Rack ne signalait
+pas des réglages d'un format non lu (`oc_engine_settings_load` le dit désormais avant de décoder, test
+`settings_too_old_to_read_are_told_not_applied`, vu échouer avant) ; « la clé la plus récente » devient « le format le
+plus élevé ». Après la revue, à la demande : le défaut du firmware (courante + précédente), `all-formats` pour les
+autres backends et la répartition par version dans `oc_core::formats`, relus à part (contexte neuf) : rien de
+grave ; corrigés : le convertisseur de 0.8 écrivait le format courant au lieu du format 3 qu'il produit (cible
+nommée, assertion à la compilation contre un changement de format), MIGRATE sans feature non testé, clippy sans
+features par défaut ajouté à la CI, docs qui nommaient `formats-0.8` en dur. Accepté : la feature interne
+`converters` seule ne passe pas `-D warnings` (jamais demandée seule) ; un document Rack abîmé du format courant
+s'affiche à son format.
+Réserves : `VERSION` ne regarde que le plus ancien format des patches (un mélange lu / non lu, impossible aujourd'hui,
+dirait `TOO OLD` alors qu'un emplacement migre) ; le journal de démarrage dit `settings: Empty` pour un format non lu
+sans le nommer ; le firmware sans ses features par défaut n'est compilé par aucune étape de CI.
+

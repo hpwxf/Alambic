@@ -165,6 +165,9 @@ fn nothing_older_and_no_notice() {
     }
 }
 
+/// v0.8.0's settings, read with the feature `formats-0.8`
+/// (journal/D-new-format-support).
+#[cfg(feature = "formats-0.8")]
 #[test]
 fn the_right_click_on_the_page_migrates_older_settings() {
     let mut engine = mock_engine(0);
@@ -178,6 +181,21 @@ fn the_right_click_on_the_page_migrates_older_settings() {
     assert_eq!(engine.stored_formats().settings, Some(settings::FORMAT));
     right(&mut engine);
     assert!(!engine.take_save_request(), "nothing left to migrate");
+}
+
+#[test]
+fn settings_too_old_to_read_are_not_migrated_by_the_right_click() {
+    let mut engine = mock_engine(0);
+    engine.set_stored_settings_format(Some(1));
+    run(&mut engine, 1);
+    open_version(&mut engine);
+    assert_eq!(
+        engine.about().call_to_action(),
+        Some("TOO OLD: SAVE IN SETUP")
+    );
+    right(&mut engine);
+    assert!(!engine.take_save_request(), "nothing read to migrate");
+    assert!(engine.version_is_open());
 }
 
 #[test]

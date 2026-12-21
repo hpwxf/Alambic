@@ -142,6 +142,12 @@ pub(crate) struct BuildArgs {
     /// `cargo build --features`.
     #[arg(long, short = 'F', value_delimiter = ',')]
     features: Vec<String>,
+
+    /// Drops `oc-firmware`'s default features: the firmware then reads the
+    /// current formats alone, not those of the release before
+    /// (journal/D-new-format-support).
+    #[arg(long)]
+    no_default_features: bool,
 }
 
 /// Cargo profile used for firmware builds.
@@ -291,6 +297,6 @@ fn deps_dates() -> Result<()> {
 
 /// Cross-compiles the firmware and returns the resulting artifact paths.
 fn build_firmware(args: &BuildArgs) -> Result<FirmwareArtifact> {
-    cargo::build_firmware(args.profile, &args.features)?;
+    cargo::build_firmware(args)?;
     FirmwareArtifact::locate(args.profile)
 }
