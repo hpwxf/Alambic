@@ -728,6 +728,13 @@ fn a_long_down_opens_the_global_page() {
 }
 
 #[test]
+fn the_last_line_of_the_global_page_opens_the_page_version() {
+    let mut simulator = replay("version_page");
+    assert!(simulator.version_is_open());
+    assert_screen_matches(&mut simulator, "version_page");
+}
+
+#[test]
 fn an_input_reads_the_clock_at_the_ratio_its_row_turns() {
     use oc_core::apps::{InputKind, InputSource};
     use oc_core::shared::clock::Ratio;
@@ -912,6 +919,7 @@ fn every_scenario_file_has_a_test_and_a_snapshot() {
         "melody_chord",
         "melody_free",
         "global_page",
+        "version_page",
         "weave_durations",
         "weave_flow",
         "notes",

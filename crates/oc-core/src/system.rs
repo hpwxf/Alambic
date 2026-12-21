@@ -48,10 +48,6 @@ const VALUE_COLUMN: i32 = 68;
 /// Horizontal padding of a line, so text does not touch the highlight edge.
 const TEXT_INSET: i32 = LIST_LEFT + 2;
 
-/// Room for the build label: `v`, the version, a space and the identifier
-/// (a short hash, `-dirty` included, fits with room to spare).
-const BUILD_LABEL_CAPACITY: usize = 32;
-
 /// Screen rows available for lines, below the title.
 const VISIBLE_LINES: usize = (ROWS - 1) as usize;
 
@@ -379,18 +375,6 @@ impl SystemScreen {
         };
     }
 
-    /// What the title shows at its right: `v<version> <build id>`, or
-    /// nothing without an identifier, so that the tests and the golden
-    /// screens, which set none, depend neither on the version nor on the
-    /// commit (journal/D-025).
-    fn build_label(build_id: &str, out: &mut TextBuf<BUILD_LABEL_CAPACITY>) {
-        use core::fmt::Write as _;
-
-        if !build_id.is_empty() {
-            let _ = write!(out, "v{} {build_id}", env!("CARGO_PKG_VERSION"));
-        }
-    }
-
     /// First line shown, so that the highlight stays on screen.
     fn first_visible(&self) -> usize {
         let last_start = Line::ALL.len().saturating_sub(VISIBLE_LINES);
@@ -400,26 +384,19 @@ impl SystemScreen {
     }
 
     /// Draws the title and the visible lines, the highlight in inverse video;
-    /// `build_id` is the one the backend set on the engine (short commit
-    /// hash, `-dirty` if the tree differed), shown with the version at the
-    /// right of the title.
-    pub fn render(&self, frame: &mut FrameBuffer, build_id: &str) {
+    /// `SAFE MODE` at the right of the title while it holds. The version and
+    /// the commit are the page `VERSION`'s (journal/D-new-version-page).
+    pub fn render(&self, frame: &mut FrameBuffer) {
         frame.clear();
         text::draw(frame, TITLE, Point::zero(), TITLE_STYLE);
-        // Safe mode matters more than the build, and both cannot fit.
-        let mut build = TextBuf::<BUILD_LABEL_CAPACITY>::new();
-        let right = if self.safe_mode {
-            "SAFE MODE"
-        } else {
-            Self::build_label(build_id, &mut build);
-            build.as_str()
-        };
-        text::draw(
-            frame,
-            right,
-            Point::new(WIDTH_I32 - 1, 0),
-            TextStyle::lit(&FONT_5X8).aligned(Alignment::Right),
-        );
+        if self.safe_mode {
+            text::draw(
+                frame,
+                "SAFE MODE",
+                Point::new(WIDTH_I32 - 1, 0),
+                TextStyle::lit(&FONT_5X8).aligned(Alignment::Right),
+            );
+        }
 
         let first = self.first_visible();
         let rows = i32::try_from(VISIBLE_LINES).unwrap_or(1);
@@ -467,15 +444,13 @@ impl SystemScreen {
 #[cfg(test)]
 mod tests {
     use super::{
-        BUILD_LABEL_CAPACITY, CONTRAST_STEP, Line, MAX_COLUMN_SHIFT, SystemOutcome, SystemScreen,
-        TITLE, VISIBLE_LINES,
+        CONTRAST_STEP, Line, MAX_COLUMN_SHIFT, SystemOutcome, SystemScreen, VISIBLE_LINES,
     };
     use crate::buttons::{ButtonEvents, ButtonReader};
     use crate::fmt::TextBuf;
-    use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT, WIDTH_I32};
+    use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT};
     use crate::platform::{BUTTONS, Button, ControlEvents, ENCODERS};
     use crate::settings::{DisplaySettings, Settings};
-    use crate::text::fonts::FONT_5X8;
 
     /// Button events with `button` firing on this tick (see the same helper
     /// in `menu`).
@@ -624,45 +599,13 @@ mod tests {
         assert_eq!(screen.original(), &stored);
     }
 
-    fn build_label(build_id: &str) -> TextBuf<BUILD_LABEL_CAPACITY> {
-        let mut label = TextBuf::new();
-        SystemScreen::build_label(build_id, &mut label);
-        label
-    }
-
-    #[test]
-    fn the_title_shows_the_version_and_the_build_only_with_an_identifier() {
-        assert_eq!(build_label("").as_str(), "", "tests see no version");
-        assert_eq!(
-            build_label("a1b2c3d-dirty").as_str(),
-            concat!("v", env!("CARGO_PKG_VERSION"), " a1b2c3d-dirty")
-        );
-
-        let screen = opened_at(Line::Contrast);
-        let (mut without, mut with) = (FrameBuffer::new(), FrameBuffer::new());
-        screen.render(&mut without, "");
-        screen.render(&mut with, "a1b2c3d");
-        assert!(with.lit_pixels() > without.lit_pixels());
-    }
-
-    #[test]
-    fn the_longest_build_label_fits_beside_the_title() {
-        let label = build_label("a1b2c3d-dirty");
-        assert!(!label.is_full());
-        let gap = 1;
-        assert!(
-            FONT_5X8.width_of(TITLE) + gap + FONT_5X8.width_of(label.as_str()) <= WIDTH_I32,
-            "{TITLE} and {label:?} overlap"
-        );
-    }
-
     #[test]
     fn the_scroll_bar_shows_the_visible_window() {
         // Under the title, column 0 is off the dotted track: only the thumb
         // lights it.
         let thumb = |line: Line| {
             let mut frame = FrameBuffer::new();
-            opened_at(line).render(&mut frame, "");
+            opened_at(line).render(&mut frame);
             let lit = |y: &i32| frame.pixel(0, *y);
             let first = (ROW_HEIGHT..HEIGHT_I32).find(lit).unwrap();
             let end = (first..HEIGHT_I32).find(|y| !lit(y)).unwrap_or(HEIGHT_I32);
@@ -700,7 +643,7 @@ mod tests {
                 "{line:?}"
             );
             let mut frame = FrameBuffer::new();
-            screen.render(&mut frame, "");
+            screen.render(&mut frame);
             assert!(frame.lit_pixels() > 0);
         }
     }
@@ -719,7 +662,7 @@ mod warning_tests {
         let mut screen = SystemScreen::new();
         screen.open(Settings::DEFAULT, Line::Contrast);
         let mut frame = FrameBuffer::new();
-        screen.render(&mut frame, "");
+        screen.render(&mut frame);
         for row in 2..=7 {
             // From right of the scroll bar.
             let first = (TEXT_INSET - 2..VALUE_COLUMN)
@@ -744,13 +687,13 @@ mod warning_tests {
         let shown = Line::TriggerDelay as usize - screen.first_visible();
         let row = 1 + i32::try_from(shown).unwrap();
         let mut frame = FrameBuffer::new();
-        screen.render(&mut frame, "");
+        screen.render(&mut frame);
         assert!(lit_after_value(&frame, row), "0.0ms: the sign");
         let mut delayed = Settings::DEFAULT;
         delayed.trigger_delay_micros = 1_000;
         screen.open(delayed, Line::Save);
         let mut frame = FrameBuffer::new();
-        screen.render(&mut frame, "");
+        screen.render(&mut frame);
         assert!(!lit_after_value(&frame, row), "1.0ms: none");
     }
 }

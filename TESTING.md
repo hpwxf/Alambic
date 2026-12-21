@@ -1718,27 +1718,33 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `TRG1`), accents on `TR2`.
 ### 9.3w — Version and older formats (journal/D-new-version-page)
 
 1. On a module whose settings were saved by a firmware of format 5, flash
-   this one: after the splash, a notice `OLDER FORMAT` reads `SETTINGS 5/6`,
-   `LATER` at the left, `VERSION` at the right. The applet plays behind it.
+   this one: after the splash, a notice `OLDER FORMAT` shows the table
+   `SAVED` / `LATEST`, `SETTINGS` `5` and `6` in inverse video, `LATER` at
+   the left, `VERSION` at the right. The applet plays behind it.
 2. Click the left encoder: the applet's screen, nothing saved. Power off and
    on: the notice again.
-3. Click the right encoder: the page `VERSION` in a frame, `MIGRATE` in its
-   top edge; `O&C Alambic` and `v` with the version `cargo probe` reports,
-   `COMMIT` as the splash shows it, `USB PROTOCOL` as `cargo probe` reports,
-   `SETTINGS` `5/6` in inverse video, `PATCHES` `-/3`, or `1/3` in inverse
-   video with a patch of format 1 (journal/D-060) in a slot.
-4. Click the right encoder: `SETTINGS SAVED`, the row `6/6`, `MIGRATE` gone;
+3. Click the right encoder: the page `VERSION` in a frame, `O&C Alambic` at
+   the left of its top edge and `v` with the version `cargo probe` reports
+   at the right; `COMMIT` as the splash shows it, `USB PROTOCOL` as `cargo
+   probe` reports; the table: `SETTINGS` `5` / `6` in inverse video,
+   `PATCHES` `-` / `3`, or `1` / `3` in inverse video with a patch of format
+   1 (journal/D-060) in a slot; at the bottom, `PRESS RIGHT ENC TO MIGRATE`.
+4. Click the right encoder: `SETTINGS SAVED`, the row `6` / `6` in plain
+   video; the bottom line gone, or, with an older patch,
+   `SEE PATCH SAVE/LOAD` (`MIGRATE IN PATCH SAVE/LOAD` on the firmware
+   with the feature);
    the boot log at the next start reads `settings: Loaded`, and no notice
    shows unless a patch is older; it shows until that slot is saved over or
    deleted. The left encoder's click goes to the applet, which does nothing
    with it; nor with the turns and clicks made on the page or the notice.
 5. Hold `down`, pick `VERSION`, the last line: the same page; its left click
-   goes back to the global page, on `VERSION`.
+   goes back to the global page, on `VERSION`. Pick `SETUP`: its title reads
+   `SETUP` alone.
 6. With a patch of format 1 or 2 in slot 1 (journal/D-060), flash the firmware
    with `cargo xtask flash --features older-patches`: `PATCHES` lists
    slot 1 by its name, `MIGRATE` first; a click asks `SURE?`, a second shows
    `PATCH SAVED`, the patch playing unchanged; the action is now `LOAD`, and
-   `VERSION` reads `PATCHES 3/3` once no other slot is older. `LOAD` plays it
+   `VERSION` reads `PATCHES` `3` / `3` once no other slot is older. `LOAD` plays it
    as the firmware that wrote it did, but for the names `README.md`
    ("Patches") lists. Flash the firmware without the feature: the slot loads
    as it is.

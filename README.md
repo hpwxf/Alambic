@@ -310,25 +310,32 @@ it was. No pixel stays lit over the loop, which spares the OLED.
 
 ### Version
 
-`VERSION` on the global page (journal/D-new-version-page) shows, in a frame:
+`VERSION` on the global page (journal/D-new-version-page) shows, in a frame
+titled with the firmware's name, `O&C Alambic`, and its version, `v` then
+`x.y.z`:
 
-* the firmware's name and version, `O&C Alambic` and `v` then `x.y.z`;
 * `COMMIT`: the commit it was built from, `-dirty` if the tree differed;
 * `USB PROTOCOL`: the version the probe must speak (`-` in the simulators
   and VCV Rack, which have none);
-* `SETTINGS` and `PATCHES`: the format stored, then this firmware's, as
-  `5/6`; for the patches, the oldest among the slots; `-` for nothing stored.
+* a table of the formats, `SETTINGS` and `PATCHES`: under `SAVED` the one
+  stored, for the patches the oldest among the slots, `-` for nothing
+  stored; under `LATEST` this firmware's.
 
-A format older than this firmware's is shown in inverse video. While the
-settings are, `MIGRATE` shows at the top right and the right click saves
-them again in this firmware's format. The left click goes back.
+A format older than this firmware's is shown in inverse video, and the
+bottom line says what to do: `PRESS RIGHT ENC TO MIGRATE` while the
+settings are, the right click saving them again in this firmware's format;
+for a patch, `MIGRATE IN PATCH SAVE/LOAD` on a firmware built with the
+feature `older-patches` ([below](#patches)), `SEE PATCH SAVE/LOAD` on one
+without it, as in VCV Rack and the simulators. The left click goes back.
+`SETUP`'s title reads `SETUP` alone.
 
-After the splash, while anything stored is older, a notice says what: its
+After the splash, while anything stored is older, a notice shows the same
+table: its
 right click opens `VERSION`, its left one (`LATER`) goes on to the app. It
 comes back at each start until nothing is older: for a patch, until its
 slot is saved over, deleted or migrated (`PATCHES`, [below](#patches)).
 VCV Rack writes its document in this firmware's format whenever it saves
-its patch: `MIGRATE` matters on the module and in the simulators.
+its patch: migrating matters on the module and in the simulators.
 
 ### An app's CV inputs
 

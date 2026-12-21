@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-new-version-page |
-| **Date** | 2026-12-21 |
+| **Date** | 2026-12-21 (last revision, [R1](#r1)) |
 | **Author** | Pascal Havé |
-| **Status** | adopted |
-| **Commits** | branch `panel-fixes`: this entry, the tests and the code in one commit |
+| **Status** | adopted, revised |
+| **Commits** | branch `panel-fixes`: this entry, the tests and the code in one commit; [R1](#r1): branch `panel-fixes` |
 | **Relations** | a line of D-054's global page; draws D-025's build identifier and the protocol version of D-029; compares the formats of D-028 (the settings) and D-060 (the patches) with this firmware's; its frame is the one of D-036's assignment page; its right click saves the settings as `SETUP`'s `SAVE` does (D-026) |
 
 ## 1. Context
@@ -37,13 +37,20 @@ only whether one is older.
 **A page `VERSION`** (`oc_core::version`, `Screen::Version`), the global page's last line:
 
 * drawn in a frame, its title in a gap of its top edge, as the assignment page (D-036);
-* rows: the firmware's name and version (`O&C Alambic`, `v` and `x.y.z`), `COMMIT` (D-025's identifier, `-dirty`
-  included, its hash cut to seven digits; `-` without one), `USB PROTOCOL` (the module's alone; `-` elsewhere), `SETTINGS` and `PATCHES`, each
-  `stored/latest`, `-` for nothing stored, the oldest of the patches;
+* the firmware's name in the gap at the left of its top edge, `O&C Alambic`, its version in one at the right,
+  `v` and `x.y.z` ([R1](#r1));
+* rows: `COMMIT` (D-025's identifier, `-dirty` included, its hash cut to seven digits; `-` without one), `USB
+  PROTOCOL` (the module's alone; `-` elsewhere);
+* a table, its header `SAVED` and `LATEST` in the 4×6 font, a row each for `SETTINGS` and `PATCHES`: the format
+  stored, `-` for nothing stored, the oldest of the patches, beside this firmware's ([R1](#r1));
 * a row older than this firmware's format in inverse video;
+* a bottom line, in the 4×6 font, while something is older, the settings first: `PRESS RIGHT ENC TO MIGRATE`; for a
+  patch alone, `MIGRATE IN PATCH SAVE/LOAD` with the feature `older-patches` (D-060), `SEE PATCH SAVE/LOAD`
+  without it, as in VCV Rack and the simulators, which never take the feature ([R1](#r1));
 * the left click goes back to where it was opened from, a long `down` and the menu chord to the applet;
-* the right click saves the settings while they are older (`MIGRATE` in the frame's top right gap), and does nothing
-  else.
+* the right click saves the settings while they are older, and does nothing else.
+
+`SETUP`'s title no longer shows the version and the commit (D-025, R-new-setup-title).
 
 **What is stored:** the backend tells the engine the settings' format its store found
 (`Engine::set_stored_settings_format`, `SettingsStore::stored_format`; VCV Rack its document's first byte); a save
@@ -51,7 +58,7 @@ reported done makes it this firmware's. The patch directory keeps each slot's fi
 (`PatchDirectory::oldest_format`); a first byte of 0, never a format, counts as none. Only a format below this
 firmware's is older: a later firmware's is not. A slot of an older format stays older until saved over or deleted.
 
-**A notice** (`Screen::Notice`) after the splash, while anything stored is older: what is, `LATER` at the left and
+**A notice** (`Screen::Notice`) after the splash, while anything stored is older: the page's table, `LATER` at the left and
 `VERSION` at the right; the right click opens the page, whose left click then goes on to the applet; the left click
 goes to the applet. Not shown after a power-up gesture (D-026, D-027). The applets play on behind both, the panel
 taken from them, and the click that leaves either is swallowed (D-075).
@@ -64,6 +71,8 @@ taken from them, and the click that leaves either is swallowed (D-075).
   wrote it, which the probe and the journal name.
 * **A notice rather than the page alone.** The settings of an older format are read only for a while (D-028): a
   player who never opens the page learns it before the firmware that drops the format.
+* **A table and a sentence rather than `stored/latest` and `MIGRATE` in the frame** ([R1](#r1)). `5/6` read as a
+  fraction, and `MIGRATE` in the top edge as a title, not as what the right click does.
 * **The right click rather than a save at power-up.** The module writes its flash when the player asks (D-028): a
   save at power-up would write it on every start until the save succeeded, unasked.
 
@@ -81,3 +90,15 @@ taken from them, and the click that leaves either is swallowed (D-075).
 * The text above. Asked for: a line `VERSION` of the global page, framed as the assignment page, and a notice after
   the splash that opens it while a format is older.
 * Tests: `crates/oc-core/tests/version.rs`, `oc_core::version`'s own.
+
+<a id="r1"></a>
+
+### R1 — 2026-12-21: the name in the frame, a table, a sentence to act
+
+* Asked for after a look at the page: `5/6` and `1/3` said too little, and `MIGRATE` in the top right gap did not read
+  as what the right click does. The name and the version move to the frame's top edge, which frees the bottom line; the
+  formats become a table, `SAVED` beside `LATEST`; the bottom line says what to do, the right click named.
+* `SETUP`'s title drops the version and the commit, which this page shows (D-025, R-new-setup-title).
+* Tests: `oc_core::version`'s (`the_call_to_action_says_what_to_do_the_settings_first`,
+  `everything_fits_inside_the_frame`), `setup_shows_its_title_alone_the_version_being_the_pages`
+  (`crates/oc-core/tests/version.rs`); reference screen `version_page`.

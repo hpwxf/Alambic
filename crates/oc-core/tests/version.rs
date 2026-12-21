@@ -263,11 +263,11 @@ fn a_power_up_gesture_comes_before_the_notice_and_leaves_it_out() {
 fn a_long_commit_is_cut_to_its_short_hash() {
     let mut engine = mock_engine(0);
     engine.set_build_id("0123456789abcdef0123456789abcdef01234567-dirty");
-    assert_eq!(engine.about().rows()[1].value.as_str(), "0123456-dirty");
+    assert_eq!(engine.about().rows()[0].value.as_str(), "0123456-dirty");
     engine.set_build_id("0123456789abcdef0123456789abcdef01234567");
-    assert_eq!(engine.about().rows()[1].value.as_str(), "0123456");
+    assert_eq!(engine.about().rows()[0].value.as_str(), "0123456");
     engine.set_build_id("a1b2c3d");
-    assert_eq!(engine.about().rows()[1].value.as_str(), "a1b2c3d");
+    assert_eq!(engine.about().rows()[0].value.as_str(), "a1b2c3d");
 }
 
 #[test]
@@ -277,4 +277,24 @@ fn a_record_starting_with_zero_is_no_format() {
     assert_eq!(directory.oldest_format(), None, "damaged, not older");
     directory.read(PatchSlot::ALL[1], Some(&[patch::FORMAT, 1, 2]));
     assert_eq!(directory.oldest_format(), Some(patch::FORMAT));
+}
+
+#[test]
+fn setup_shows_its_title_alone_the_version_being_the_pages() {
+    let mut engine = mock_engine(0);
+    engine.set_build_id("a1b2c3d-dirty");
+    press(&mut engine, Button::Down, LONG_PRESS_TICKS + 5);
+    while engine.global_page().line() != GlobalLine::Setup {
+        engine.parts_mut().3.turn(0, 1);
+        run(&mut engine, 1);
+    }
+    right(&mut engine);
+    assert!(engine.system_is_open());
+    let title_end = oc_core::text::fonts::FONT_5X8.width_of("SETUP");
+    let frame = engine.frame();
+    let lit = (title_end + 1..128)
+        .flat_map(|x| (0..7).map(move |y| (x, y)))
+        .filter(|&(x, y)| frame.pixel(x, y))
+        .count();
+    assert_eq!(lit, 0, "nothing beside SETUP");
 }

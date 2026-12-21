@@ -2,36 +2,62 @@
 //! after its splash when what it holds is in a format older than this
 //! firmware's (journal/D-new-version-page).
 //!
-//! The page says what runs, the firmware's name, version and commit and
-//! the probe's protocol, and what is stored, the format of the settings and
-//! the oldest of the patches, each beside the one this firmware writes. Its
-//! right click migrates the settings, saving them again in the current
-//! format; its left click leaves. The notice lists what is older, its right
-//! click opens the page and its left one goes on to the applet.
+//! The page says what runs, the firmware's name and version in its frame's
+//! top edge, its commit and the probe's protocol, then what is stored
+//! against what this firmware writes: a table of the settings' format and
+//! the oldest of the patches', `SAVED` beside `LATEST`. Its bottom line says
+//! what to do while something is older. Its right click migrates the
+//! settings, saving them again in the current format; its left click
+//! leaves. The notice shows the same table, its right click opens the page
+//! and its left one goes on to the applet.
 
 use crate::buttons::ButtonEvents;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT, WIDTH_I32};
 use crate::gfx::{self, Ink, Point};
 use crate::platform::Button;
-use crate::text::fonts::FONT_5X8;
-use crate::text::{self, Alignment, TextStyle};
+use crate::text::fonts::{FONT_4X6, FONT_5X8};
+use crate::text::{self, Alignment, ColumnFont, TextStyle};
 use crate::{patch, settings};
 
-/// The firmware's name, as the splash and the boot log start with it.
+/// The firmware's name, as the splash and the boot log start with it: the
+/// page's title.
 pub const NAME: &str = "O&C Alambic";
 
 /// The firmware's version, `x.y.z`.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// The page's title, in the gap of its frame's top edge.
-const TITLE: &str = "VERSION";
-
-/// What the right gap says while the right click migrates the settings.
-const MIGRATE: &str = "MIGRATE";
-
 /// The notice's title.
 const NOTICE_TITLE: &str = "OLDER FORMAT";
+
+/// What the bottom line says while the settings are older: the right
+/// click migrates them.
+const MIGRATE_SETTINGS: &str = "PRESS RIGHT ENC TO MIGRATE";
+
+/// What it says while a patch alone is older, where this firmware converts
+/// it: `MIGRATE` on the patch page (journal/D-060).
+#[cfg(feature = "older-patches")]
+const MIGRATE_PATCHES: &str = "MIGRATE IN PATCH SAVE/LOAD";
+
+/// What it says while a patch alone is older, where this firmware does not
+/// read it: the page where its slot can be saved over or deleted, true on
+/// every backend, Rack and the simulators included, which never take the
+/// feature (journal/D-060).
+#[cfg(not(feature = "older-patches"))]
+const MIGRATE_PATCHES: &str = "SEE PATCH SAVE/LOAD";
+
+/// The font of the bottom line, small enough for its longest.
+const CTA_FONT: ColumnFont = FONT_4X6;
+
+/// The font of the table's header, small enough for its columns to stand
+/// clear of the longest label.
+const HEADER_FONT: ColumnFont = FONT_4X6;
+
+/// The middle of the column `SAVED`.
+const SAVED_X: i32 = 78;
+
+/// The middle of the column `LATEST`.
+const LATEST_X: i32 = 110;
 
 /// The top edge of the frame, through the middle of the title.
 const FRAME_TOP: i32 = 3;
@@ -81,6 +107,25 @@ impl StoredFormats {
     pub const fn any_older(self) -> bool {
         self.settings_older() || self.patches_older()
     }
+
+    /// The table's rows: the settings, then the patches.
+    #[must_use]
+    pub const fn formats(self) -> [FormatRow; 2] {
+        [
+            FormatRow {
+                label: "SETTINGS",
+                saved: self.settings,
+                latest: settings::FORMAT,
+                older: self.settings_older(),
+            },
+            FormatRow {
+                label: "PATCHES",
+                saved: self.patches,
+                latest: patch::FORMAT,
+                older: self.patches_older(),
+            },
+        ]
+    }
 }
 
 /// What the page shows that the core cannot know by itself.
@@ -95,34 +140,56 @@ pub struct About {
     pub stored: StoredFormats,
 }
 
-/// One row of the page: its name, its value, whether it is older than this
-/// firmware's.
+/// One row of the page above its table: its name and its value.
 #[derive(Debug, Clone, Copy)]
 pub struct Row {
     /// At the left.
     pub label: &'static str,
     /// At the right.
     pub value: TextBuf<VALUE_CAPACITY>,
+}
+
+/// One row of the table: what is stored, beside what this firmware writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FormatRow {
+    /// At the left.
+    pub label: &'static str,
+    /// The format found, `None` for nothing stored.
+    pub saved: Option<u8>,
+    /// This firmware's.
+    pub latest: u8,
     /// Drawn in inverse video.
     pub older: bool,
 }
 
-impl About {
-    /// The page's rows, top to bottom.
+impl FormatRow {
+    /// The column `SAVED`: the format, or `-` for nothing stored.
     #[must_use]
-    pub fn rows(&self) -> [Row; 5] {
+    pub fn saved_text(&self) -> TextBuf<4> {
+        format_text(self.saved)
+    }
+}
+
+/// A format as the table writes it, `-` for none.
+fn format_text(format: Option<u8>) -> TextBuf<4> {
+    use core::fmt::Write as _;
+
+    let mut out = TextBuf::new();
+    let _ = match format {
+        Some(format) => write!(out, "{format}"),
+        None => out.write_str("-"),
+    };
+    out
+}
+
+impl About {
+    /// The rows above the table, top to bottom.
+    #[must_use]
+    pub fn rows(&self) -> [Row; 2] {
         use core::fmt::Write as _;
 
-        let stored = self.stored;
-        let mut rows = [
-            Row::new(NAME, false),
-            Row::new("COMMIT", false),
-            Row::new("USB PROTOCOL", false),
-            Row::new("SETTINGS", stored.settings_older()),
-            Row::new("PATCHES", stored.patches_older()),
-        ];
-        let [name, commit, protocol, settings_row, patches_row] = &mut rows;
-        let _ = write!(name.value, "v{VERSION}");
+        let mut rows = [Row::new("COMMIT"), Row::new("USB PROTOCOL")];
+        let [commit, protocol] = &mut rows;
         if self.build_id.is_empty() {
             let _ = commit.value.write_str("-");
         } else {
@@ -139,45 +206,51 @@ impl About {
             Some(version) => write!(protocol.value, "{version}"),
             None => protocol.value.write_str("-"),
         };
-        format_pair(&mut settings_row.value, stored.settings, settings::FORMAT);
-        format_pair(&mut patches_row.value, stored.patches, patch::FORMAT);
         rows
     }
-}
 
-impl Row {
-    /// A row without its value.
-    const fn new(label: &'static str, older: bool) -> Self {
-        Self {
-            label,
-            value: TextBuf::new(),
-            older,
+    /// The table's rows.
+    #[must_use]
+    pub const fn formats(&self) -> [FormatRow; 2] {
+        self.stored.formats()
+    }
+
+    /// The bottom line: what to do while something is older, the settings
+    /// first, which the right click migrates; nothing otherwise.
+    #[must_use]
+    pub const fn call_to_action(&self) -> Option<&'static str> {
+        if self.stored.settings_older() {
+            Some(MIGRATE_SETTINGS)
+        } else if self.stored.patches_older() {
+            Some(MIGRATE_PATCHES)
+        } else {
+            None
         }
     }
 }
 
-/// `stored/latest`, `-` for nothing stored.
-fn format_pair(out: &mut TextBuf<VALUE_CAPACITY>, stored: Option<u8>, latest: u8) {
-    use core::fmt::Write as _;
-
-    let _ = match stored {
-        Some(format) => write!(out, "{format}/{latest}"),
-        None => write!(out, "-/{latest}"),
-    };
+impl Row {
+    /// A row named `label`, its value still to write.
+    const fn new(label: &'static str) -> Self {
+        Self {
+            label,
+            value: TextBuf::new(),
+        }
+    }
 }
 
-/// What the page asks the engine to do.
+/// What the page's clicks ask the engine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VersionOutcome {
-    /// Save the settings, in this firmware's format.
+    /// Save the settings again, in this firmware's format.
     MigrateSettings,
     /// Leave the page.
     Close,
 }
 
-/// Feeds one tick of panel input to the page: the left click leaves, the
-/// right one migrates the settings when they are older, and does nothing
-/// else.
+/// The page's clicks: the left one leaves, the right one migrates the
+/// settings while they are older and does nothing otherwise. The engine
+/// keeps the panel from the applet meanwhile (journal/D-075).
 #[must_use]
 pub fn update_page(buttons: &ButtonEvents, stored: StoredFormats) -> Option<VersionOutcome> {
     if buttons.pressed(Button::LeftEncoder) {
@@ -189,19 +262,52 @@ pub fn update_page(buttons: &ButtonEvents, stored: StoredFormats) -> Option<Vers
     }
 }
 
-/// Draws the page: a frame, its title and, while the right click migrates,
-/// `MIGRATE` in the gaps of its top edge, as the modulation page draws its
-/// own (journal/D-036); a row per value, an older one in inverse video.
+/// Draws the page: the name and the version in the frame's top edge, the
+/// rows, the table, and the bottom line while something is older.
 pub fn render_page(frame: &mut FrameBuffer, about: &About) {
-    let right = if about.stored.settings_older() {
-        MIGRATE
-    } else {
-        ""
-    };
-    render_frame(frame, TITLE, right);
-    for (row, top) in about.rows().iter().zip((FIRST_ROW..).step_by(8)) {
+    let mut version = TextBuf::<VALUE_CAPACITY>::new();
+    {
+        use core::fmt::Write as _;
+        let _ = write!(version, "v{VERSION}");
+    }
+    render_frame(frame, NAME, version.as_str());
+    let lit = TextStyle::lit(&FONT_5X8);
+    let mut top = FIRST_ROW;
+    for row in &about.rows() {
+        text::draw(frame, row.label, Point::new(INSET, top), lit.proportional());
+        text::draw(
+            frame,
+            row.value.as_str(),
+            Point::new(WIDTH_I32 - INSET, top),
+            lit.aligned(Alignment::Right),
+        );
+        top += ROW_HEIGHT;
+    }
+    render_formats(frame, top, about.stored);
+    if let Some(action) = about.call_to_action() {
+        text::draw(
+            frame,
+            action,
+            Point::new(WIDTH_I32 / 2, HEIGHT_I32 - 2 - CTA_FONT.height()),
+            TextStyle::lit(&CTA_FONT).aligned(Alignment::Center),
+        );
+    }
+}
+
+/// Draws the table from `top`: its header in the small font, then a row
+/// per store, an older one in inverse video.
+fn render_formats(frame: &mut FrameBuffer, top: i32, stored: StoredFormats) {
+    let header = TextStyle::lit(&HEADER_FONT).aligned(Alignment::Center);
+    // The header sits on the rows' baseline, a pixel above the first one.
+    let header_top = top + ROW_HEIGHT - HEADER_FONT.height() - 1;
+    for (label, x) in [("SAVED", SAVED_X), ("LATEST", LATEST_X)] {
+        text::draw(frame, label, Point::new(x, header_top), header);
+    }
+    let mut top = top + ROW_HEIGHT;
+    for row in &stored.formats() {
         let style = if row.older {
-            gfx::fill_rect(frame, 2, top, WIDTH_I32 - 4, ROW_HEIGHT, Ink::Lit);
+            // A row short of the next, so two older rows stay apart.
+            gfx::fill_rect(frame, 2, top, WIDTH_I32 - 4, ROW_HEIGHT - 1, Ink::Lit);
             TextStyle::dark(&FONT_5X8)
         } else {
             TextStyle::lit(&FONT_5X8)
@@ -212,16 +318,20 @@ pub fn render_page(frame: &mut FrameBuffer, about: &About) {
             Point::new(INSET, top),
             style.proportional(),
         );
-        text::draw(
-            frame,
-            row.value.as_str(),
-            Point::new(WIDTH_I32 - INSET, top),
-            style.aligned(Alignment::Right),
-        );
+        let latest = format_text(Some(row.latest));
+        for (value, x) in [(row.saved_text(), SAVED_X), (latest, LATEST_X)] {
+            text::draw(
+                frame,
+                value.as_str(),
+                Point::new(x, top),
+                style.aligned(Alignment::Center),
+            );
+        }
+        top += ROW_HEIGHT;
     }
 }
 
-/// What the notice asks the engine to do.
+/// What the notice's clicks ask the engine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoticeOutcome {
     /// Open the page `VERSION`.
@@ -230,7 +340,8 @@ pub enum NoticeOutcome {
     Close,
 }
 
-/// Feeds one tick of panel input to the notice.
+/// The notice's clicks: the right one opens the page, the left one goes on
+/// to the applet.
 #[must_use]
 pub fn update_notice(buttons: &ButtonEvents) -> Option<NoticeOutcome> {
     if buttons.pressed(Button::RightEncoder) {
@@ -242,39 +353,13 @@ pub fn update_notice(buttons: &ButtonEvents) -> Option<NoticeOutcome> {
     }
 }
 
-/// Draws the notice: a frame, what is older as the page writes it
-/// (`5/6`), and what each click does, the left one at the left.
+/// Draws the notice: the table, `LATER` at the left and `VERSION` at the
+/// right, under the clicks that do them.
 pub fn render_notice(frame: &mut FrameBuffer, stored: StoredFormats) {
     render_frame(frame, NOTICE_TITLE, "");
+    // The table halfway between the title and the bottom line.
+    render_formats(frame, FIRST_ROW + 8, stored);
     let lit = TextStyle::lit(&FONT_5X8);
-    let mut top = FIRST_ROW + 4;
-    for (older, label, format, latest) in [
-        (
-            stored.settings_older(),
-            "SETTINGS",
-            stored.settings,
-            settings::FORMAT,
-        ),
-        (
-            stored.patches_older(),
-            "PATCHES",
-            stored.patches,
-            patch::FORMAT,
-        ),
-    ] {
-        if older {
-            let mut value = TextBuf::<VALUE_CAPACITY>::new();
-            format_pair(&mut value, format, latest);
-            text::draw(frame, label, Point::new(INSET, top), lit.proportional());
-            text::draw(
-                frame,
-                value.as_str(),
-                Point::new(WIDTH_I32 - INSET, top),
-                lit.aligned(Alignment::Right),
-            );
-            top += ROW_HEIGHT;
-        }
-    }
     let bottom = HEIGHT_I32 - ROW_HEIGHT - 2;
     text::draw(
         frame,
@@ -284,14 +369,15 @@ pub fn render_notice(frame: &mut FrameBuffer, stored: StoredFormats) {
     );
     text::draw(
         frame,
-        TITLE,
+        "VERSION",
         Point::new(WIDTH_I32 - INSET, bottom),
         lit.aligned(Alignment::Right),
     );
 }
 
-/// Clears the screen and draws a frame, `title` and `right` each in a gap of
-/// its top edge, a pixel clear either side.
+/// Clears the screen and draws the frame, `title` in a gap of its top edge
+/// at the left, `right`, if any, in one at the right, as the assignment
+/// page (journal/D-036).
 fn render_frame(frame: &mut FrameBuffer, title: &str, right: &str) {
     frame.clear();
     gfx::rect(
@@ -323,14 +409,14 @@ fn render_frame(frame: &mut FrameBuffer, title: &str, right: &str) {
 mod tests {
     extern crate std;
     use std::borrow::ToOwned as _;
-    use std::format;
     use std::string::String;
 
     use super::{
-        About, FIRST_ROW, INSET, NAME, NoticeOutcome, StoredFormats, VERSION, VersionOutcome,
-        render_notice, render_page, update_notice, update_page,
+        About, CTA_FONT, FIRST_ROW, FormatRow, HEADER_FONT, INSET, LATEST_X, NoticeOutcome,
+        SAVED_X, StoredFormats, VersionOutcome, render_notice, render_page, update_notice,
+        update_page,
     };
-    use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
+    use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT, WIDTH_I32};
     use crate::platform::Button;
     use crate::testing::press;
     use crate::text::fonts::FONT_5X8;
@@ -344,40 +430,53 @@ mod tests {
         }
     }
 
-    fn texts(about: &About) -> [(&'static str, String, bool); 5] {
+    fn texts(about: &About) -> [(&'static str, String); 2] {
         about
             .rows()
-            .map(|row| (row.label, row.value.as_str().to_owned(), row.older))
+            .map(|row| (row.label, row.value.as_str().to_owned()))
     }
 
     #[test]
-    fn the_page_names_the_firmware_its_build_and_what_is_stored() {
+    fn the_page_names_the_build_and_what_is_stored_against_what_is_written() {
         let older = settings::FORMAT - 1;
-        let rows = texts(&about(Some(older), Some(1)));
-        assert_eq!(rows[0], (NAME, format!("v{VERSION}"), false));
-        assert_eq!(rows[1], ("COMMIT", "a1b2c3d-dirty".to_owned(), false));
-        assert_eq!(rows[2], ("USB PROTOCOL", "23".to_owned(), false));
+        let page = about(Some(older), Some(1));
+        let rows = texts(&page);
+        assert_eq!(rows[0], ("COMMIT", "a1b2c3d-dirty".to_owned()));
+        assert_eq!(rows[1], ("USB PROTOCOL", "23".to_owned()));
         assert_eq!(
-            rows[3],
-            ("SETTINGS", format!("{older}/{}", settings::FORMAT), true)
+            page.formats(),
+            [
+                FormatRow {
+                    label: "SETTINGS",
+                    saved: Some(older),
+                    latest: settings::FORMAT,
+                    older: true,
+                },
+                FormatRow {
+                    label: "PATCHES",
+                    saved: Some(1),
+                    latest: patch::FORMAT,
+                    older: true,
+                },
+            ]
         );
-        assert_eq!(rows[4], ("PATCHES", format!("1/{}", patch::FORMAT), true));
     }
 
     #[test]
     fn what_is_unknown_or_absent_reads_a_dash_and_is_not_older() {
-        let rows = texts(&About {
+        let page = About {
             build_id: "",
             protocol: None,
             stored: StoredFormats::default(),
-        });
+        };
+        let rows = texts(&page);
+        assert_eq!(rows[0].1, "-");
         assert_eq!(rows[1].1, "-");
-        assert_eq!(rows[2].1, "-");
-        assert_eq!(
-            rows[3],
-            ("SETTINGS", format!("-/{}", settings::FORMAT), false)
-        );
-        assert_eq!(rows[4], ("PATCHES", format!("-/{}", patch::FORMAT), false));
+        for row in page.formats() {
+            assert_eq!((row.saved, row.older), (None, false), "{}", row.label);
+            assert_eq!(row.saved_text().as_str(), "-");
+        }
+        assert_eq!(page.call_to_action(), None);
     }
 
     #[test]
@@ -418,6 +517,25 @@ mod tests {
     }
 
     #[test]
+    fn the_call_to_action_says_what_to_do_the_settings_first() {
+        let current = (Some(settings::FORMAT), Some(patch::FORMAT));
+        assert_eq!(about(current.0, current.1).call_to_action(), None);
+        let settings_older = Some(settings::FORMAT - 1);
+        for patches in [current.1, Some(1)] {
+            assert_eq!(
+                about(settings_older, patches).call_to_action(),
+                Some("PRESS RIGHT ENC TO MIGRATE"),
+            );
+        }
+        let patches = about(current.0, Some(1)).call_to_action();
+        if cfg!(feature = "older-patches") {
+            assert_eq!(patches, Some("MIGRATE IN PATCH SAVE/LOAD"));
+        } else {
+            assert_eq!(patches, Some("SEE PATCH SAVE/LOAD"));
+        }
+    }
+
+    #[test]
     fn the_right_click_migrates_only_older_settings() {
         let older = StoredFormats {
             settings: Some(settings::FORMAT - 1),
@@ -447,17 +565,39 @@ mod tests {
     }
 
     #[test]
-    fn every_row_fits_inside_the_frame() {
-        let rows = about(Some(1), Some(1)).rows();
-        for row in &rows {
+    fn everything_fits_inside_the_frame() {
+        let page = about(Some(1), Some(1));
+        for row in &page.rows() {
             let width =
                 FONT_5X8.proportional_width_of(row.label) + FONT_5X8.width_of(row.value.as_str());
             assert!(width + 2 * INSET + 4 <= WIDTH_I32, "{}", row.label);
         }
-        let last = FIRST_ROW + 4 * ROW_HEIGHT;
+        // The table's columns, their header in the small font.
+        let label = FONT_5X8.proportional_width_of("SETTINGS");
+        assert!(INSET + label < SAVED_X - HEADER_FONT.width_of("SAVED") / 2);
         assert!(
-            last + ROW_HEIGHT < crate::framebuffer::HEIGHT_I32,
-            "above the frame's bottom"
+            SAVED_X + HEADER_FONT.width_of("SAVED") / 2
+                < LATEST_X - HEADER_FONT.width_of("LATEST") / 2
+        );
+        assert!(LATEST_X + HEADER_FONT.width_of("LATEST") / 2 <= WIDTH_I32 - INSET);
+        // Two rows, the header, two formats, then the call to action
+        // above the frame's bottom edge.
+        let formats_end = FIRST_ROW + 5 * ROW_HEIGHT;
+        let cta_top = HEIGHT_I32 - 2 - CTA_FONT.height();
+        assert!(formats_end <= cta_top, "{formats_end} {cta_top}");
+        for text in [
+            "PRESS RIGHT ENC TO MIGRATE",
+            "MIGRATE IN PATCH SAVE/LOAD",
+            "SEE PATCH SAVE/LOAD",
+        ] {
+            assert!(CTA_FONT.width_of(text) <= WIDTH_I32 - 2 * INSET, "{text}");
+        }
+        // The version beside the name in the frame's top edge.
+        let version = std::format!("v{}", super::VERSION);
+        let title = FONT_5X8.width_of(super::NAME) + FONT_5X8.width_of(&version);
+        assert!(
+            6 + title + 4 * 2 + 6 <= WIDTH_I32,
+            "name and version overlap"
         );
     }
 

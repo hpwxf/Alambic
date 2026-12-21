@@ -131,3 +131,36 @@ Réserves : le firmware avec `older-patches` n'est compilé par aucune étape de
 yet ») ; `Shaping` existe aussi dans `oc-probe` (`shaping.rs`), qui pourrait prendre la feature du cœur ; après
 `SAVE` sur un emplacement ancien, le curseur d'action reste à sa place (sur `DELETE`, qui demande `SURE?`), comme
 déjà pour `????`.
+
+## Page `VERSION` lisible, titre de `SETUP` sans version
+
+Branche `panel-fixes`, 2026-12-21, après un premier regard sur la page. Décisions : D-new-version-page
+([R1](../../../journal/D-new-version-page.md#r1)), D-025
+([R-new-setup-title](../../../journal/D-025-build-identifier.md#r-new-setup-title)).
+
+Le nom et la version passent dans le bord haut du cadre ; les formats deviennent un tableau, `SAVED` à côté de
+`LATEST` (en-tête en 4×6), au lieu de `5/6` ; la ligne du bas dit quoi faire (`PRESS RIGHT ENC TO MIGRATE` pour les
+réglages ; pour un patch, `MIGRATE IN PATCH SAVE/LOAD` avec la feature `older-patches`, `SEE PATCH SAVE/LOAD`
+sans) au lieu de `MIGRATE` dans le cadre. La modale montre le même tableau. Le titre de `SETUP` ne montre plus la
+version ni le commit. Écran de référence `version_page` (la réserve du premier lot).
+
+Mesures, `cargo xtask size` et `flash --dry-run`, avant (`2a744406`) et après, firmware par défaut :
+
+| | avant | après |
+|---|---|---|
+| `.text` (ITCM) | 303 704 o | 303 720 o (+16) |
+| `.rodata` (OCRAM) | 57 860 o | 57 892 o (+32) |
+| `.bss`, `.data` | 28 732 o, 11 328 o | inchangés |
+| pile estimée | 12 208 o | 12 208 o |
+| image chargée en flash | 381 780 o | 381 828 o (+48) |
+
+Revue (contexte neuf, agent sans part au lot, `docs/agents/review.md`) : rien de bloquant. Corrigés dans le lot :
+`FLASH WITH OLDER-PATCHES` ne valait pas pour VCV Rack, les simulateurs ni une image publiée, sans la feature :
+la ligne dit `SEE PATCH SAVE/LOAD` ; le test du titre de `SETUP` passait sans le changement (aucun identifiant) :
+remplacé par `setup_shows_its_title_alone_the_version_being_the_pages`, au niveau du moteur, l'identifiant posé, vu
+échouer sur l'ancien code ; la mesure du titre compte le `v` ; README, TESTING 9.3w et l'index du journal reformulés.
+Réserves : avec la feature, un enregistrement ancien abîmé (`????`) compte dans le plus ancien format sans offrir
+`MIGRATE` ; aucun écran de référence ne montre la page avec un format dépassé (le simulateur ne pose aucun format) ;
+`version_page.screen` porte la version, à régénérer à chaque publication ; formats dépassés des deux côtés, la ligne
+du bas nomme la migration des réglages seuls, celle des patches venant ensuite.
+

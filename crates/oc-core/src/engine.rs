@@ -989,7 +989,7 @@ where
             }
             Screen::Shared => self.shared.render(self.display.frame_mut(), &self.apps),
             Screen::Patches => self.patches.render(self.display.frame_mut()),
-            Screen::System => self.system.render(self.display.frame_mut(), self.build_id),
+            Screen::System => self.system.render(self.display.frame_mut()),
             Screen::Calibration => self.wizard.render(self.display.frame_mut()),
             Screen::Screensaver(ref mut saver) => {
                 return saver.render(self.display.frame_mut(), self.render_cache.screensaver());

@@ -760,6 +760,13 @@ impl Simulator {
         self.engine.global_is_open()
     }
 
+    /// Whether the page `VERSION` currently owns the screen
+    /// (journal/D-new-version-page).
+    #[must_use]
+    pub const fn version_is_open(&self) -> bool {
+        self.engine.version_is_open()
+    }
+
     /// Whether the shared sources' page currently owns the screen
     /// (journal/D-074).
     #[must_use]

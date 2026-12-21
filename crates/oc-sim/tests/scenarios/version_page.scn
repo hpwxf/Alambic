@@ -1,0 +1,12 @@
+# oc-sim scenario v1
+# The page VERSION (journal/D-new-version-page): hold down for the global
+# page, turn to its last line and click right. The name and the version in
+# the frame's top edge, the commit and the protocol unknown here (`-`), the
+# table of the formats saved against the latest, nothing stored, so no
+# line to act on at the bottom.
+ticks 1400
+20   button down down
+1100 button down up
+1150 encoder 1 +6
+1250 button right down
+1270 button right up
