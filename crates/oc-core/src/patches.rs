@@ -56,6 +56,9 @@ pub enum PatchAction {
     Delete,
     /// Give the slot's patch another name.
     Rename,
+    /// Load the slot's patch of an older format and write it back in this
+    /// firmware's (journal/D-060).
+    Migrate,
 }
 
 impl PatchAction {
@@ -70,6 +73,16 @@ impl PatchAction {
     /// to load or rename, only to write over or empty, both asking first.
     const ON_UNREADABLE: [Self; 2] = [Self::Save, Self::Delete];
 
+    /// What a slot offers whose patch is of an older format, read with the
+    /// feature `older-patches`: migrating first, what it is there for.
+    const ON_OLDER: [Self; 5] = [
+        Self::Migrate,
+        Self::Load,
+        Self::Save,
+        Self::Delete,
+        Self::Rename,
+    ];
+
     /// How the line names it.
     const fn label(self) -> &'static str {
         match self {
@@ -77,6 +90,7 @@ impl PatchAction {
             Self::Load => "LOAD",
             Self::Delete => "DELETE",
             Self::Rename => "RENAME",
+            Self::Migrate => "MIGRATE",
         }
     }
 }
@@ -403,6 +417,7 @@ impl PatchPage {
     /// What the slot picked offers.
     fn actions(&self) -> &'static [PatchAction] {
         match self.directory.content(self.slot()) {
+            SlotContent::Patch(_) if self.directory.older(self.slot()) => &PatchAction::ON_OLDER,
             SlotContent::Patch(_) => &PatchAction::ON_PATCH,
             SlotContent::Unreadable => &PatchAction::ON_UNREADABLE,
             SlotContent::Empty => &PatchAction::ON_EMPTY,
@@ -447,7 +462,8 @@ impl PatchPage {
         let held = content.name();
         let action = self.action()?;
         let asks_first = match action {
-            PatchAction::Delete => true,
+            // The record of the format before is written over.
+            PatchAction::Delete | PatchAction::Migrate => true,
             // Whatever the slot holds, read or not, is lost to a save.
             PatchAction::Save => content != SlotContent::Empty,
             PatchAction::Load | PatchAction::Rename => false,
@@ -463,6 +479,7 @@ impl PatchPage {
             }
             PatchAction::Load => PatchRequest::Load(slot),
             PatchAction::Delete => PatchRequest::Delete(slot),
+            PatchAction::Migrate => PatchRequest::Migrate(slot),
             PatchAction::Rename => {
                 self.editor = Some(NameEditor::new(slot, held.unwrap_or(PatchName::EMPTY)));
                 return None;
@@ -671,6 +688,34 @@ mod tests {
                 PatchSlot::ALL[0]
             )))
         );
+    }
+
+    /// A slot of format 2, read with the feature `older-patches`, offers
+    /// `MIGRATE` first, asking first; without it, the slot is `????`.
+    #[test]
+    fn a_patch_of_an_older_format_offers_migrate_first_asking() {
+        let mut record = [0_u8; 32];
+        record[0] = crate::patch::FORMAT - 1;
+        postcard::to_slice(&PatchName::from_text("OLD"), &mut record[1..]).unwrap();
+        let mut directory = PatchDirectory::EMPTY;
+        directory.read(PatchSlot::ALL[0], Some(&record));
+        let mut page = PatchPage::new();
+        page.set_directory(directory);
+        if !cfg!(feature = "older-patches") {
+            assert_eq!(page.action(), Some(PatchAction::Save), "`????`");
+            return;
+        }
+        assert_eq!(page.action(), Some(PatchAction::Migrate));
+        assert_eq!(page.update(&click(), [0, 0]), None, "SURE?");
+        assert!(page.armed());
+        assert_eq!(
+            page.update(&click(), [0, 0]),
+            Some(PatchPageOutcome::Request(PatchRequest::Migrate(
+                PatchSlot::ALL[0]
+            )))
+        );
+        page.update(&still(), [0, 1]);
+        assert_eq!(page.action(), Some(PatchAction::Load), "then the rest");
     }
 
     #[test]

@@ -15,7 +15,7 @@ use oc_core::modulation::{Assign, Effect, Source};
 use oc_core::patch::store::{BANK_MAX, RECORD_MAX, Started};
 use oc_core::patch::{
     FORMAT, NameKey, PATCH_SLOTS, PatchBuffers, PatchName, PatchOutcome, PatchRequest, PatchSlot,
-    PatchStore, SlotContent, name_of, rename_in, serve, start,
+    PatchStore, name_of, rename_in, serve, start,
 };
 use oc_core::platform::{Button, CvChannel};
 use oc_core::shared::cell::{CellId, CellKind, CellSettings, LfoShape, Taking};
@@ -1054,6 +1054,7 @@ fn the_directory_knows_the_oldest_format_it_holds() {
     }
 }
 
+#[cfg(not(feature = "older-patches"))]
 #[test]
 fn a_patch_of_an_older_format_is_kept_but_not_read() {
     let slot = PatchSlot::ALL[0];
@@ -1068,7 +1069,7 @@ fn a_patch_of_an_older_format_is_kept_but_not_read() {
         assert_eq!(store.import(&bank_of(older)), Ok(true), "kept");
         assert_eq!(
             store.directory().unwrap().content(slot),
-            SlotContent::Unreadable,
+            oc_core::patch::SlotContent::Unreadable,
             "`????`"
         );
 
@@ -1103,7 +1104,13 @@ fn a_patch_is_read_in_its_own_format_alone() {
     let mut bytes = capture(&mock_engine(0), "PLAIN");
     let mut engine = rich_engine();
     let before = all_kept(engine.apps());
-    for format in [FORMAT - 2, FORMAT - 1, FORMAT + 1] {
+    // The formats before are read with the feature `older-patches`.
+    let refused: &[u8] = if cfg!(feature = "older-patches") {
+        &[FORMAT + 1]
+    } else {
+        &[FORMAT - 2, FORMAT - 1, FORMAT + 1]
+    };
+    for &format in refused {
         bytes[0] = format;
         assert!(engine.restore_patch(&bytes).is_err(), "format {format}");
         assert_eq!(all_kept(engine.apps()), before, "format {format}");
@@ -1154,4 +1161,280 @@ fn an_assignment_on_a_port_that_reads_0_v_comes_back_as_it_was() {
     assert_eq!(restored.skipped, 0, "loaded whole");
     assert_eq!(other.apps().assign(2, note), Some(live));
     assert_eq!(all_kept(other.apps()), before);
+}
+
+/// A patch captured by the firmware before format 2, by its own code:
+/// `MELODY`, and `SUPERSAW` with `NOTE` on `MELODY`'s `NOTE` under a shaping
+/// that format kept but did not apply, and `DETUNE` on `CV3`, shaped.
+#[cfg(feature = "older-patches")]
+const FORMAT_1: &[u8] = OLDER[0];
+
+/// What is passed over in it: `SUPERSAW`'s `L/MONO` and `R/MONO`, named `L`
+/// and `R` since (journal/D-048). Nothing is lost, both being at `OFF`.
+#[cfg(feature = "older-patches")]
+const RENAMED_OUTPUTS: usize = 2;
+
+#[cfg(feature = "older-patches")]
+#[test]
+fn a_format_1_patch_sounds_as_before() {
+    assert_eq!(FORMAT_1[0], 1);
+    assert_eq!(name_of(FORMAT_1).unwrap().as_str(), "FORMAT ONE");
+    let mut engine = mock_engine(0);
+    assert_eq!(
+        engine.restore_patch(&converted(FORMAT_1)).unwrap().skipped,
+        RENAMED_OUTPUTS
+    );
+
+    let host = engine.apps();
+    let specs = host.at(1).unwrap().param_specs();
+    let index = |name: &str| specs.iter().position(|spec| spec.name == name).unwrap();
+    // A port set the parameter to the level it carried, the shaping kept
+    // without effect (journal/D-048): what `SET` does, neutral.
+    let note = host.assign(1, index("NOTE")).unwrap();
+    assert_eq!(
+        note,
+        Assign {
+            input: Source::lane(0, 0),
+            effect: Effect::Set,
+            ..Assign::NONE
+        }
+    );
+    assert_eq!(note.reading(4_250), Some((4_250, Effect::Set)));
+    // A jack was shaped, and still is.
+    assert_eq!(
+        host.assign(1, index("DETUNE")).unwrap(),
+        Assign {
+            input: Some(Source::Jack(CvChannel::Three)),
+            effect: Effect::Mul,
+            ops: four_operations(),
+        }
+    );
+
+    // Saved again, it is of this format, its ports shaped as they say.
+    let saved = capture(&engine, "AGAIN");
+    assert_eq!(saved[0], FORMAT);
+    let before = all_kept(engine.apps());
+    let mut other = mock_engine(0);
+    assert_eq!(other.restore_patch(&saved).unwrap().skipped, 0);
+    assert_eq!(all_kept(other.apps()), before);
+}
+
+/// A patch captured by the firmware of format 2, by its own code: `MELODY`
+/// with `LENGTH` on `G1`, a number of 16, at half its scale; `SUPERSAW` with
+/// `NOTE` on `MELODY`'s `NOTE`, added at half its scale and 1 V up, and
+/// `DETUNE` on `CV3`, shaped by every field.
+#[cfg(feature = "older-patches")]
+const FORMAT_2: &[u8] = OLDER[1];
+
+#[cfg(feature = "older-patches")]
+#[test]
+fn an_old_patch_shapes_as_before() {
+    // Format 1's, `a_format_1_patch_sounds_as_before`.
+    assert_eq!(FORMAT_2[0], 2);
+    assert_eq!(name_of(FORMAT_2).unwrap().as_str(), "FORMAT TWO");
+    let mut engine = mock_engine(0);
+    assert_eq!(
+        engine.restore_patch(&converted(FORMAT_2)).unwrap().skipped,
+        0
+    );
+    let host = engine.apps();
+    let assign = |position: usize, name: &str| {
+        let specs = host.at(position).unwrap().param_specs();
+        let index = specs.iter().position(|spec| spec.name == name).unwrap();
+        host.assign(position, index).unwrap()
+    };
+    let half = Op::new(OpKind::Mult, 50);
+    let length = assign(0, "LENGTH");
+    assert_eq!(
+        length,
+        Assign {
+            ops: Ops::of(&[half]),
+            ..Assign::starting(Some(Source::Global(CellId::ALL[0])))
+        }
+    );
+    let note = assign(1, "NOTE");
+    assert_eq!(
+        note,
+        Assign {
+            input: Source::lane(0, 0),
+            effect: Effect::Add,
+            ops: Ops::of(&[half, Op::new(OpKind::Add, 100)]),
+        }
+    );
+    assert_eq!(note.reading(2_000), Some((2_000, Effect::Add)));
+    assert_eq!(
+        assign(1, "DETUNE"),
+        Assign {
+            input: Some(Source::Jack(CvChannel::Three)),
+            effect: Effect::Mul,
+            ops: four_operations(),
+        }
+    );
+    tick(&mut engine);
+    assert_eq!(length.number(&engine.apps().bus()), Some(8), "half of 16");
+
+    // Saved again, it is of this format.
+    let saved = capture(&engine, "AGAIN");
+    assert_eq!(saved[0], FORMAT);
+    let before = all_kept(engine.apps());
+    let mut other = mock_engine(0);
+    assert_eq!(other.restore_patch(&saved).unwrap().skipped, 0);
+    assert_eq!(all_kept(other.apps()), before);
+}
+
+#[cfg(feature = "older-patches")]
+#[test]
+fn a_format_1_patch_is_listed_renamed_and_loaded_from_the_store() {
+    let slot = PatchSlot::ALL[0];
+    let mut store = store();
+    assert_eq!(store.import(&bank_of(FORMAT_1)), Ok(true));
+    assert_eq!(
+        store.directory().unwrap().name(slot),
+        Some(PatchName::from_text("FORMAT ONE")),
+        "listed, not `????`"
+    );
+    let mut engine = mock_engine(0);
+    engine.request_patch(PatchRequest::Load(slot));
+    assert_eq!(
+        serve(&mut engine, Some(&mut store)),
+        Some(PatchOutcome::Partial),
+        "but for the outputs renamed since"
+    );
+    assert_eq!(engine.apps().at(1).unwrap().id(), AppId::Supersaw);
+
+    let mut record = FORMAT_1.to_vec();
+    assert!(rename_in(&mut record, &PatchName::from_text("KEPT")));
+    assert_eq!(record[0], 1, "renamed as it is");
+    assert_eq!(name_of(&record).unwrap().as_str(), "KEPT");
+
+    // A name that does not read is refused in this format too.
+    record[1] = 11;
+    assert_eq!(store.import(&bank_of(&record)), Ok(false));
+}
+
+/// `older` converted to this firmware's format, as the store does before a
+/// load (journal/D-060).
+#[cfg(feature = "older-patches")]
+fn converted(older: &[u8]) -> Vec<u8> {
+    let mut out = vec![0; RECORD_MAX];
+    let len = oc_core::patch::older::convert(older, &mut out).unwrap();
+    out.truncate(len);
+    assert_eq!(out[0], FORMAT);
+    out
+}
+
+#[cfg(feature = "older-patches")]
+#[test]
+fn the_core_restores_this_format_alone_the_older_ones_converted_first() {
+    for older in OLDER {
+        let mut engine = rich_engine();
+        let before = all_kept(engine.apps());
+        assert!(engine.restore_patch(older).is_err(), "format {}", older[0]);
+        assert_eq!(all_kept(engine.apps()), before);
+        assert!(engine.restore_patch(&converted(older)).is_ok());
+    }
+    // This format's is not converted.
+    let current = capture(&rich_engine(), "NOW");
+    let mut out = vec![0; RECORD_MAX];
+    assert!(oc_core::patch::older::convert(&current, &mut out).is_err());
+}
+
+#[cfg(feature = "older-patches")]
+#[test]
+fn migrate_writes_an_older_patch_again_in_this_format() {
+    let slot = PatchSlot::ALL[0];
+    for (older, format) in OLDER.into_iter().zip(1..) {
+        let mut store = store();
+        assert_eq!(store.import(&bank_of(older)), Ok(true));
+        let mut engine = rich_engine();
+        engine.set_patch_directory(store.directory().unwrap());
+        assert!(engine.patch_directory().older(slot), "format {format}");
+        let playing = all_kept(engine.apps());
+
+        engine.request_patch(PatchRequest::Migrate(slot));
+        assert_eq!(
+            serve(&mut engine, Some(&mut store)),
+            Some(PatchOutcome::Saved)
+        );
+        assert_eq!(all_kept(engine.apps()), playing, "nothing playing changes");
+        let record = store.load(slot).unwrap().unwrap().to_vec();
+        assert_eq!(record, converted(older), "written again in this format");
+        assert_eq!(name_of(&record), name_of(older), "under its name");
+        assert!(!engine.patch_directory().older(slot));
+        assert_eq!(store.directory().unwrap(), engine.patch_directory());
+
+        // Nothing left to migrate.
+        engine.request_patch(PatchRequest::Migrate(slot));
+        assert_eq!(
+            serve(&mut engine, Some(&mut store)),
+            Some(PatchOutcome::Unreadable)
+        );
+        assert_eq!(store.load(slot).unwrap().unwrap(), record);
+    }
+}
+
+#[cfg(feature = "older-patches")]
+#[test]
+fn a_rename_leaves_an_older_patch_to_migrate() {
+    let slot = PatchSlot::ALL[0];
+    let mut store = store();
+    assert_eq!(store.import(&bank_of(OLDER[1])), Ok(true));
+    let mut engine = rich_engine();
+    engine.set_patch_directory(store.directory().unwrap());
+    engine.request_patch(PatchRequest::Rename(slot, PatchName::from_text("KEPT")));
+    assert_eq!(
+        serve(&mut engine, Some(&mut store)),
+        Some(PatchOutcome::Renamed)
+    );
+    assert!(engine.patch_directory().older(slot), "still of its format");
+    assert_eq!(store.directory().unwrap(), engine.patch_directory());
+}
+
+/// Format 2 before the module's clock and cells followed the slots: a record
+/// that ends with them, as format 1's.
+#[cfg(feature = "older-patches")]
+fn format_2_without_its_tail() -> Vec<u8> {
+    let mut record = OLDER[0].to_vec();
+    record[0] = 2;
+    record
+}
+
+#[cfg(feature = "older-patches")]
+#[test]
+fn a_format_2_patch_ending_with_its_slots_converts_with_the_clock_as_it_starts() {
+    let mut engine = rich_engine();
+    let restored = engine.restore_patch(&converted(&format_2_without_its_tail()));
+    assert!(restored.is_ok());
+    assert_eq!(
+        shared_kept(engine.apps()),
+        shared_kept(mock_engine(0).apps()),
+        "the clock and the cells as they start"
+    );
+    // Format 1's, the same.
+    let mut engine = rich_engine();
+    engine.restore_patch(&converted(FORMAT_1)).unwrap();
+    assert_eq!(
+        shared_kept(engine.apps()),
+        shared_kept(mock_engine(0).apps())
+    );
+}
+
+#[cfg(feature = "older-patches")]
+#[test]
+fn migrate_writes_nothing_that_would_not_load() {
+    let slot = PatchSlot::ALL[0];
+    // Cut in its shared tail: it converts, but would not load.
+    let mut cut = OLDER[1].to_vec();
+    cut.pop();
+    let mut store = store();
+    assert_eq!(store.import(&bank_of(&cut)), Ok(true));
+    let mut engine = rich_engine();
+    engine.set_patch_directory(store.directory().unwrap());
+    engine.request_patch(PatchRequest::Migrate(slot));
+    assert_eq!(
+        serve(&mut engine, Some(&mut store)),
+        Some(PatchOutcome::Unreadable)
+    );
+    assert_eq!(store.load(slot).unwrap().unwrap(), cut, "untouched");
+    assert!(engine.patch_directory().older(slot));
 }

@@ -43,7 +43,7 @@ mod port;
 pub mod ratchet;
 pub mod recorder;
 pub mod scope;
-mod snapshot;
+pub(crate) mod snapshot;
 pub mod sound;
 pub mod supersaw;
 pub mod tone;

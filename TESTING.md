@@ -1734,6 +1734,14 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `TRG1`), accents on `TR2`.
    with it; nor with the turns and clicks made on the page or the notice.
 5. Hold `down`, pick `VERSION`, the last line: the same page; its left click
    goes back to the global page, on `VERSION`.
+6. With a patch of format 1 or 2 in slot 1 (journal/D-060), flash the firmware
+   with `cargo xtask flash --features older-patches`: `PATCHES` lists
+   slot 1 by its name, `MIGRATE` first; a click asks `SURE?`, a second shows
+   `PATCH SAVED`, the patch playing unchanged; the action is now `LOAD`, and
+   `VERSION` reads `PATCHES 3/3` once no other slot is older. `LOAD` plays it
+   as the firmware that wrote it did, but for the names `README.md`
+   ("Patches") lists. Flash the firmware without the feature: the slot loads
+   as it is.
 
 ### 9.4 — Calibration
 
@@ -1972,6 +1980,10 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
   check it by hand after a change to the firmware's boot or to
   `stress.rs`:
   `cargo clippy -p oc-firmware --target thumbv7em-none-eabihf --features settings-stress -- -D warnings`.
+* **The `older-patches` build.** No CI step compiles the firmware with it
+  (9.3w); its core is tested (`cargo test --all-features`). Check it by hand
+  after a change to the patch store or to `patch/older.rs`:
+  `cargo clippy -p oc-firmware --target thumbv7em-none-eabihf --features older-patches -- -D warnings`.
 * **Choosing the module's port on Windows.** `serialport` 4.10.1 reports a
   port without USB identifiers there for a COM port known only from the
   registry and for a composite device's interface (`MI_xx`) whose parent

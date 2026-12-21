@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-017 |
-| **Date** | 2026-12-15 (last revision, [R12](#r12)) |
+| **Date** | 2026-12-21 (last revision, [R-new-core-alone](#r-new-core-alone)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
-| **Commits** | `1524760` (`ci.yml`, workspace lints, `rust-toolchain.toml`), `8bdd9bc` (a clippy fix that blocked `-D warnings`); revisions: `f862a9e`, `86e80dd` ([R1](#r1)), `27e3de1` ([R2](#r2)), `f180fb1` ([R3](#r3)), `63a6608`, `38fd01d` ([R4](#r4)), `82bc193` ([R6](#r6)), `a7febcf` ([R7](#r7)), `5093f31` ([R8](#r8)), and the review fixes after them ([R9](#r9)), the commits of D-065 ([R10](#r10)), the change adding `cargo xtask adr` ([R11](#r11)), issue #95 ([R12](#r12)) |
+| **Commits** | `1524760` (`ci.yml`, workspace lints, `rust-toolchain.toml`), `8bdd9bc` (a clippy fix that blocked `-D warnings`); revisions: `f862a9e`, `86e80dd` ([R1](#r1)), `27e3de1` ([R2](#r2)), `f180fb1` ([R3](#r3)), `63a6608`, `38fd01d` ([R4](#r4)), `82bc193` ([R6](#r6)), `a7febcf` ([R7](#r7)), `5093f31` ([R8](#r8)), and the review fixes after them ([R9](#r9)), the commits of D-065 ([R10](#r10)), the change adding `cargo xtask adr` ([R11](#r11)), issue #95 ([R12](#r12)); [R-new-core-alone](#r-new-core-alone): branch `panel-fixes` |
 | **Relations** | the definition of done of D-001; the crates outside `default-members` of D-003; no `RUSTFLAGS` (D-004); the reference screens of D-013; the gate of D-016; the licence of D-022; vergen's toolchain for D-025; the browser tools of D-031 and their publication (D-034); the dependency policy of D-065 |
 
 ## 1. Context
@@ -94,6 +94,8 @@ Needs that appeared later:
   ([R4](#r4));
 * `cargo clippy` for `oc-websim` on `wasm32-unknown-unknown`, `-D warnings` (D-064, [R6](#r6));
 * `cargo test --all-features` on Linux; on macOS only when run by hand, "macos" ticked ([R3](#r3));
+* `cargo test --package oc-core`, the core as the firmware takes it, without its opt-in features
+  ([R-new-core-alone](#r-new-core-alone));
 * the firmware image: `cargo xtask build`, `size`, `hex`, then `flash --dry-run` (D-016), the HEX uploaded as an
   artefact ([R1](#r1));
 * the benchmarks compiled, `cargo bench --no-run`.
@@ -311,3 +313,11 @@ These changes came with other entries and were not recorded here.
 * A raw identifier keeps its `r#` for `unsafe_rule.rs`, where `r#unsafe` is not the keyword; the rules that compare
   names read it by its name (`common::names`): `r#p13` is the pin `p13`.
 * `syn` was weighed and not taken (field 4).
+
+<a id="r-new-core-alone"></a>
+
+### R-new-core-alone — 2026-12-21: the core tested without its features too
+
+* `oc-core` gains an opt-in feature, `older-patches` (D-060, [R-new-older-feature](D-060-patch-slots-on-the-module.md#r-new-older-feature)):
+  under `--all-features` alone, the core the firmware takes by default, which refuses those formats, would no longer
+  be tested. `cargo test --package oc-core` runs it as such, after the tests of every feature.

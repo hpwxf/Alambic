@@ -16,6 +16,13 @@ postcard.workspace = true
 sequential-storage.workspace = true
 serde.workspace = true
 
+[features]
+# Reads the patches of formats 1 and 2 still in a module's slots, for the
+# patch page's `MIGRATE` to write them again in the current one: off by
+# default, so that the firmware carries no reader of a format it no longer
+# writes (journal/D-060, R-new-older-feature).
+older-patches = []
+
 [dev-dependencies]
 criterion.workspace = true
 # The reference the text and shape drawing is checked against; not used at

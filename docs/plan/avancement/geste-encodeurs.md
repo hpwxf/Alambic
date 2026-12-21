@@ -88,3 +88,46 @@ Revue en contexte neuf (un agent Claude, `docs/agents/review.md`, partie matéri
   `patch::FORMAT` : un type `Format` serait plus conforme à `AGENTS.md`, laissé pour un lot qui les reprendrait tous ;
 * **réserve** — pas d'écran de référence (`.screen`) pour la page ni la modale : leur contenu dépend de la version et du
   commit, que les écrans de référence évitent (D-025) ; testés par leurs lignes.
+
+## Anciens formats de patch derrière une feature, `MIGRATE`
+
+Branche `panel-fixes`, 2026-12-21, sur la page `VERSION`. Décisions : D-060
+([R-new-older-feature](../../../journal/D-060-patch-slots-on-the-module.md#r-new-older-feature)), D-017
+([R-new-core-alone](../../../journal/D-017-ci-and-lint-policy.md#r-new-core-alone)).
+
+La feature `older-patches` (`oc-core`, `oc-firmware`), absente par défaut, convertit en mémoire un enregistrement des
+formats 1 et 2 en enregistrement du format 3 (`patch::older::convert`) ; le cœur ne restaure que le format 3 et ne garde
+aucune structure des anciens. `PATCHES` liste un tel emplacement par son nom ; `LOAD` convertit puis charge ; `MIGRATE`,
+en premier et après `SURE?`, réécrit l'emplacement converti sans toucher au patch qui joue. Sans la feature, rien ne
+change (`????`). La CI teste le cœur aussi sans ses features (`cargo test --package oc-core`).
+
+Mesures, `cargo xtask size` et `flash --dry-run`, avant (`f8f39c5f`) et après :
+
+| | avant | après, par défaut | après, `--features older-patches` |
+|---|---|---|---|
+| `.text` (ITCM) | 303 740 o | 303 704 o (−36) | 306 208 o (+2 468 ; 21 472 o libres) |
+| `.rodata` (OCRAM) | 57 872 o | 57 860 o (−12) | 57 860 o |
+| `.bss`, `.data` | 28 732 o, 11 328 o | inchangés | inchangés |
+| pile estimée | 12 208 o | 12 208 o | 12 208 o |
+| image chargée en flash | 381 828 o | 381 780 o (−48) | 384 284 o (+2 456) |
+
+Une première version restaurait les anciens formats directement (leurs listes d'assignations, l'horloge absente du
+format 1, les pas de `WEAVE` d'avant les accents) : abandonnée à la demande, le cœur ne devant connaître que le format.
+Les pas de `WEAVE` d'avant les accents ne sont donc plus relus ; aucun patch d'emplacement ne les tenait (D-060 R11).
+
+Revue (contexte neuf, agent sans part au lot, `docs/agents/review.md` avec sa partie matérielle) : rien de bloquant ;
+trois points corrigés dans le lot, chacun avec son test vu échouer :
+- la doc disait `build` puis « flasher » : `xtask flash` reconstruit sans la feature ; elle dit
+  `cargo xtask flash --features older-patches` (README, TESTING 9.3w, D-060, `docs/agents/tools.md`) ;
+- `RENAME` d'un emplacement ancien le marquait au format courant jusqu'au démarrage suivant (`MIGRATE` disparu,
+  `VERSION` à `3/3`) : `PatchDirectory::rename` garde son format (`a_rename_leaves_an_older_patch_to_migrate`) ;
+- un enregistrement de format 2 d'avant la queue partagée (horloge, cellules) se convertissait en un enregistrement
+  illisible, que `MIGRATE` aurait écrit à sa place : la conversion donne l'horloge par défaut à tout enregistrement
+  qui finit avec ses emplacements, et `MIGRATE` n'écrit qu'un enregistrement que `restore` lirait
+  (`snapshot::reads_whole`; `a_format_2_patch_ending_with_its_slots_converts_with_the_clock_as_it_starts`,
+  `migrate_writes_nothing_that_would_not_load`).
+
+Réserves : le firmware avec `older-patches` n'est compilé par aucune étape de CI (TESTING, « What is not tested
+yet ») ; `Shaping` existe aussi dans `oc-probe` (`shaping.rs`), qui pourrait prendre la feature du cœur ; après
+`SAVE` sur un emplacement ancien, le curseur d'action reste à sa place (sur `DELETE`, qui demande `SURE?`), comme
+déjà pour `????`.

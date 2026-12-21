@@ -326,7 +326,7 @@ them again in this firmware's format. The left click goes back.
 After the splash, while anything stored is older, a notice says what: its
 right click opens `VERSION`, its left one (`LATER`) goes on to the app. It
 comes back at each start until nothing is older: for a patch, until its
-slot is saved over or deleted (`PATCHES`), this firmware not reading it.
+slot is saved over, deleted or migrated (`PATCHES`, [below](#patches)).
 VCV Rack writes its document in this firmware's format whenever it saves
 its patch: `MIGRATE` matters on the module and in the simulators.
 
@@ -709,6 +709,7 @@ the right encoder picks what to do with it, shown at the right of the line,
 | `SAVE`   | writes the patch playing into the slot, as `PATCH n` on an empty or a `????` slot, keeping the name of a patch it replaces; over either it asks `SURE?` first, and a second click writes |
 | `DELETE` | empties the slot, after `SURE?` |
 | `RENAME` | opens the name editor |
+| `MIGRATE` | with the feature `older-patches` alone, on a patch of an older format: writes it back in the current one, after `SURE?` ([below](#patches)) |
 
 Turning either encoder after a `SURE?` thinks better of it. In the name
 editor the left encoder walks the letters, the place after the last, then
@@ -735,7 +736,16 @@ settings are never part of a patch. A save or a load rests the outputs for a few
 
 An update that changes the format of the patches, as the one after version
 0.8.0 does, shows those saved before as `????`. They stay in their slots: the
-firmware that wrote them still loads them. To bring one over:
+firmware that wrote them still loads them.
+
+A firmware built with the feature `older-patches` (`cargo xtask flash
+--features older-patches`; off by default) converts them: it lists them by
+name, `LOAD` converts one then loads it, and `MIGRATE`, the first action on
+such a slot, asks `SURE?` then writes it back in the current format, the
+patch playing left as it is. Flash it once to migrate every slot, then the
+firmware without it. The names changed since are passed over, as below.
+
+Without it, to bring one over:
 
 1. before the update, load it on the module and save it to a file with the
    `cargo probe save` of that version;

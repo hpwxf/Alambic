@@ -29,8 +29,8 @@ use sequential_storage::cache::{Cache, Uncached};
 use sequential_storage::map::{MapConfig, MapStorage};
 
 use super::{
-    FORMAT, Overflow, PATCH_SLOTS, PatchDirectory, PatchName, PatchOutcome, PatchRequest,
-    PatchSlot, SlotContent, name_of, rename_in,
+    Overflow, PATCH_SLOTS, PatchDirectory, PatchName, PatchOutcome, PatchRequest, PatchSlot,
+    SlotContent, name_of, reads, rename_in,
 };
 use crate::engine::Engine;
 use crate::platform::{AnalogIn, AnalogOut, Clock, Controls, DigitalIn, Display};
@@ -166,6 +166,62 @@ impl<F: NorFlash, B: DerefMut<Target = PatchBuffers>> PatchStore<F, B> {
         Ok(fetched.filter(|bytes| !bytes.is_empty()))
     }
 
+    /// The patch in `slot` in this firmware's format, `None` for an empty
+    /// slot: with the feature `older-patches`, a record of a format before
+    /// is converted in the record buffer first ([`super::older::convert`]),
+    /// and handed as it is when it does not convert, for the restore to
+    /// refuse (journal/D-060).
+    ///
+    /// # Errors
+    ///
+    /// When the flash fails or holds what the store cannot make sense of.
+    pub fn load_current(&mut self, slot: PatchSlot) -> Result<Option<&[u8]>, StoreError> {
+        #[cfg(feature = "older-patches")]
+        {
+            let PatchBuffers { record, buffer } = &mut *self.buffers;
+            let fetched =
+                embassy_futures::block_on(self.map.fetch_item::<&[u8]>(buffer, &slot.key()))?;
+            Ok(match fetched {
+                Some(bytes) if super::older::is_older(bytes) => {
+                    match super::older::convert(bytes, record) {
+                        Ok(len) => record.get(..len),
+                        Err(_) => Some(bytes),
+                    }
+                }
+                other => other.filter(|bytes| !bytes.is_empty()),
+            })
+        }
+        #[cfg(not(feature = "older-patches"))]
+        self.load(slot)
+    }
+
+    /// Stores the patch in `slot`, of a format before, again in this
+    /// firmware's, converted ([`super::older::convert`]): `false` for an
+    /// empty slot, one of this format, or one that does not convert into a
+    /// record that loads; nothing is written then.
+    ///
+    /// # Errors
+    ///
+    /// What the flash reported.
+    #[cfg(feature = "older-patches")]
+    pub fn migrate(&mut self, slot: PatchSlot) -> Result<bool, StoreError> {
+        let PatchBuffers { record, buffer } = &mut *self.buffers;
+        let fetched = embassy_futures::block_on(self.map.fetch_item::<&[u8]>(buffer, &slot.key()))?;
+        let Some(len) = fetched
+            .filter(|bytes| super::older::is_older(bytes))
+            .and_then(|bytes| super::older::convert(bytes, record).ok())
+        else {
+            return Ok(false);
+        };
+        let bytes: &[u8] = record.get(..len).ok_or(StoreError::Full)?;
+        // The record it replaces is lost: never for one that would not load.
+        if !crate::apps::snapshot::reads_whole(bytes) {
+            return Ok(false);
+        }
+        embassy_futures::block_on(self.map.store_item(buffer, &slot.key(), &bytes))?;
+        Ok(true)
+    }
+
     /// Empties `slot`.
     ///
     /// # Errors
@@ -269,10 +325,10 @@ impl<F: NorFlash, B: DerefMut<Target = PatchBuffers>> PatchStore<F, B> {
     }
 
     /// Replaces every patch by those [`Self::export`] wrote: `false`, and
-    /// the store then empty, for bytes it did not write. A patch of this
-    /// firmware's [`FORMAT`] must have a name that reads too, or the bank is
-    /// not one it wrote; a patch of another format is kept as it is, for the
-    /// firmware that wrote it, and listed as unreadable.
+    /// the store then empty, for bytes it did not write. A patch of a
+    /// format this firmware [`reads`] must have a name that reads too, or the
+    /// bank is not one it wrote; a patch of another format is kept as it is,
+    /// for the firmware that wrote it, and listed as unreadable.
     ///
     /// # Errors
     ///
@@ -291,7 +347,7 @@ impl<F: NorFlash, B: DerefMut<Target = PatchBuffers>> PatchStore<F, B> {
                 return self.clear_after_import();
             }
             let (patch, after) = after.split_at(len);
-            if patch.first() == Some(&FORMAT) && name_of(patch).is_none() {
+            if patch.first().is_some_and(|&format| reads(format)) && name_of(patch).is_none() {
                 return self.clear_after_import();
             }
             if !patch.is_empty() {
@@ -388,9 +444,10 @@ where
             }
             Err(_) => PatchOutcome::Failed,
         },
+        PatchRequest::Migrate(slot) => migrate(store, slot, &mut directory),
         PatchRequest::Rename(slot, name) => match store.rename(slot, &name) {
             Ok(true) => {
-                directory.set(slot, SlotContent::Patch(name));
+                directory.rename(slot, name);
                 PatchOutcome::Renamed
             }
             Ok(false) => PatchOutcome::Unreadable,
@@ -399,6 +456,40 @@ where
     };
     engine.set_patch_directory(directory);
     outcome
+}
+
+/// Stores the patch in `slot`, of a format before, again in this
+/// firmware's; nothing playing changes. [`PatchOutcome::Saved`] once done,
+/// [`PatchOutcome::Unreadable`] for a slot with nothing to migrate, or a
+/// firmware without the feature `older-patches` (journal/D-060).
+fn migrate<F, B>(
+    store: &mut PatchStore<F, B>,
+    slot: PatchSlot,
+    directory: &mut PatchDirectory,
+) -> PatchOutcome
+where
+    F: NorFlash,
+    B: DerefMut<Target = PatchBuffers>,
+{
+    #[cfg(feature = "older-patches")]
+    {
+        let Some(name) = directory.name(slot) else {
+            return PatchOutcome::Unreadable;
+        };
+        match store.migrate(slot) {
+            Ok(true) => {
+                directory.set(slot, SlotContent::Patch(name));
+                PatchOutcome::Saved
+            }
+            Ok(false) => PatchOutcome::Unreadable,
+            Err(_) => PatchOutcome::Failed,
+        }
+    }
+    #[cfg(not(feature = "older-patches"))]
+    {
+        let _ = (store, slot, directory);
+        PatchOutcome::Unreadable
+    }
 }
 
 /// What [`start`] found.
@@ -458,7 +549,7 @@ where
     F: NorFlash,
     B: DerefMut<Target = PatchBuffers>,
 {
-    match store.load(slot) {
+    match store.load_current(slot) {
         Ok(Some(bytes)) => match engine.restore_patch(bytes) {
             Ok(restored) if restored.skipped == 0 => PatchOutcome::Loaded,
             Ok(_) => PatchOutcome::Partial,

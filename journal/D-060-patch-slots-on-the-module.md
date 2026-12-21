@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-060 |
-| **Date** | 2026-12-20 (last revision, [R-new-tap](#r-new-tap)) |
+| **Date** | 2026-12-21 (last revision, [R-new-older-feature](#r-new-older-feature)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `patch-slots`: the entry `62b9be9`, then the code `1c7e63b`; revisions: `7c52af2` ([R1](#r1)), `a7c643c` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): the entry `3c81241`, the code `25947f5` (branch `module-feedback`); `969b724` ([R6](#r6)); [R7](#r7): branch `probe-slots`; [R8](#r8): branch `shared-sources`, step 28; [R9](#r9): branch `shared-sources`, with D-075; [R10](#r10), [R11](#r11): branch `shared-sources`, step 28; [R-new-delete](#r-new-delete), [R-new-tap](#r-new-tap): branch `panel-fixes` |
+| **Commits** | branch `patch-slots`: the entry `62b9be9`, then the code `1c7e63b`; revisions: `7c52af2` ([R1](#r1)), `a7c643c` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): the entry `3c81241`, the code `25947f5` (branch `module-feedback`); `969b724` ([R6](#r6)); [R7](#r7): branch `probe-slots`; [R8](#r8): branch `shared-sources`, step 28; [R9](#r9): branch `shared-sources`, with D-075; [R10](#r10), [R11](#r11): branch `shared-sources`, step 28; [R-new-delete](#r-new-delete), [R-new-tap](#r-new-tap): branch `panel-fixes`; [R-new-older-feature](#r-new-older-feature): branch `panel-fixes` |
 | **Relations** | carries out the reserve of D-050 (field 5: the patch saved on the module); a line of the page `GLOBAL` (D-054); the persistence of D-028 (a second flash region, `Settings` format 5); removes `START APP` from `SETUP` (D-026); the applets' own state of D-050; the assignments of D-056's pool |
 
 ## 1. Context
@@ -31,7 +31,9 @@ Needs that appeared since:
 * an assignment on a port that changes meaning (D-048), in patches already saved, and the module's clock and cells
   (D-074), which a patch that reads them means nothing without ([R8](#r8));
 * one click that leaves every page, from any of its lines (D-075), which leaves nothing for the `EXIT`
-  line of the request to do ([R9](#r9)).
+  line of the request to do ([R9](#r9));
+* patches of the formats before still in a module's slots, which the page `VERSION` shows (D-new-version-page), to be
+  written again in the current format on the module itself ([R-new-older-feature](#r-new-older-feature)).
 
 ## 2. Options considered
 
@@ -99,8 +101,14 @@ the cell free and counts as passed over (`PARTIAL`): a kind or a setting added l
 patch names is kept even when its port is gone, as an assignment's is; one the module cannot have becomes `OFF`.
 
 **The formats before are not read** ([R11](#r11)): a patch of format 1 (version 0.8.0) or 2
-stays in its slot, listed `????`, and is neither loaded nor renamed; the firmware that wrote it still reads it. Such a patch
-moves to this firmware through a file: loaded on the module by the firmware that wrote it, saved with that version's
+stays in its slot, listed `????`, and is neither loaded nor renamed; the firmware that wrote it still reads it.
+**Unless the firmware is built with the feature `older-patches`** ([R-new-older-feature](#r-new-older-feature)), off by
+default (`cargo xtask flash --features older-patches`): it then converts them, in memory, into records of the
+current format (`patch::older::convert`: the shaping of each assignment made operations, format 1's missing clock the
+clock as it starts), and only those are ever restored; the core keeps no structure of the formats before. Such a slot
+is listed by name; `LOAD` converts, then loads; the page offers `MIGRATE` first, with `SURE?`, which stores the record
+converted in its slot, nothing playing changed (`PatchRequest::Migrate`, the toast of a save). Flashed once to migrate,
+then the firmware without it. Such a patch also moves to this firmware through a file: loaded on the module by the firmware that wrote it, saved with that version's
 `cargo probe save`, then loaded with this version's, which reads the files of every format (D-050). The names changed since
 are not translated (D-048, [R9](D-048-internal-routing.md#r9); D-058): `README.md` lists those to write over in the file.
 
@@ -120,7 +128,9 @@ line's action at the right: on a slot holding a patch `LOAD`, `SAVE`, `DELETE`, 
 ([R4](#r4)), `DELETE` spelt out ([R-new-delete](#r-new-delete)); `SAVE` alone on an empty slot; `SURE?` at the first
 click of `DELETE` and of a `SAVE` that overwrites, a turn
 cancelling. A slot whose record this firmware does not read (`SlotContent::Unreadable`: another format, or a name
-it could not have written) reads `????` and offers `SAVE` and `DELETE`, both with `SURE?` ([R6](#r6)). The right encoder's click does what is picked: a slot's
+it could not have written) reads `????` and offers `SAVE` and `DELETE`, both with `SURE?` ([R6](#r6)); with the
+feature `older-patches`, a slot of a format before offers `MIGRATE`, `LOAD`, `SAVE`, `DELETE`, `RENAME`, `MIGRATE`
+first and asking first ([R-new-older-feature](#r-new-older-feature)). The right encoder's click does what is picked: a slot's
 action, a letter or an action (`RENAME`, `CANCEL`, `DEL`) of the name editor, at its release
 ([R-new-tap](#r-new-tap)); the left one's leaves, the page for where it was opened from, `GLOBAL` or the applet by
 the encoders' chord, the editor as `CANCEL` does (D-075, [R9](#r9)). A `LOAD` that succeeds goes back to the applet. A toast tells the outcome.
@@ -173,6 +183,13 @@ The page's controls and the name editor are in the main `README.md` and in `crat
 * **The clock and the cells with their length rather than as values of fixed shape** ([R8](#r8)). Kinds of
   cells are the likeliest thing to be added; each would otherwise make every patch saved since unreadable to the
   firmware before, and need a format of its own.
+* **The formats before converted behind a feature rather than read always, or never**
+  ([R-new-older-feature](#r-new-older-feature)). The module migrates its own slots with a firmware flashed once, and
+  the firmware in use carries no reader of a format it no longer writes; the CI tests the core with and without it
+  (D-017).
+* **Converted into a record of the current format before the restore rather than restored as they are**
+  ([R-new-older-feature](#r-new-older-feature)). The core then restores one format, its structures those of today; what
+  is old stays in one module, which a format retired takes away whole.
 * **The formats before left to the probe's file rather than read on the module too**
   ([R11](#r11)). Reading them took 2 KiB of ITCM, the older state of `WEAVE` included, under its alert by then (D-038), for patches that
   can be brought over once, on a computer. [R8](#r8) had kept format 1 when it cost a few lines.
@@ -379,3 +396,16 @@ What the decision left implicit, read in `sequential-storage` 8.0.2 (`map.rs`):
 * With D-075's encoders' chord: the page may be opened from the applet's screen, and its left click goes back there.
 * The right click acts at its release. Pressed first for the chord made again to leave the page, it loaded or saved at
   once, neither asking; the chord's left press now leaves the page and takes the right switch with it.
+
+<a id="r-new-older-feature"></a>
+
+### R-new-older-feature — 2026-12-21: the formats before, behind a feature, and `MIGRATE`
+
+* Asked for, with the page `VERSION` (D-new-version-page): the reading [R11](#r11) removed comes back behind the
+  feature `older-patches` of `oc-core` and `oc-firmware`, off by default; [R11](#r11) holds without it.
+* With it, a record of a format before is converted in memory into one of the current format before anything is
+  restored, rather than restored by readers of its own: asked for, so that the core keeps no structure of the formats
+  before. `MIGRATE` stores the record converted; nothing playing changes. No new `PatchOutcome`: it travels to the
+  probe (protocol 15).
+* `WEAVE`'s steps saved before the accents are not read back: no patch of a module's slot holds them (R11, the
+  acid-jam demo converted then).

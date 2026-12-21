@@ -11,6 +11,9 @@ pub const STEPS: &[&str] = &[
     "cargo clippy --package oc-firmware --package oc-board --package oc-realtime --target thumbv7em-none-eabihf -- -D warnings",
     "cargo clippy --package oc-websim --target wasm32-unknown-unknown -- -D warnings",
     "cargo test --all-features",
+    // The core as the firmware takes it, without its opt-in features: the
+    // patches of older formats unread (journal/D-060).
+    "cargo test --package oc-core",
     "cargo xtask build",
     "cargo xtask size",
     "cargo xtask hex",
