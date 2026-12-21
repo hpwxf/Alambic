@@ -327,8 +327,9 @@ Rack module, the simulator boots into the boot splash screen before the
 first slot, empty, takes over — confirm the name/version banner and the border
 tracing itself around the screen, the same thing 9.1 checks on real hardware.
 Then press `m` to open the app menu, launch `SCOPE`, and confirm the outputs
-panel follows. The key map is permanently on screen, and in `README.md`
-("The simulator"), with the VCV Rack stand-in for the `up`+`down` chord.
+panel follows. The key map is permanently on screen, and in
+`docs/simulator.md` ("Keys"); the VCV Rack stand-in for the `up`+`down`
+chord is in `README.md` ("The panel").
 
 **Proves:** the module is usable and legible end to end from a human's
 perspective.

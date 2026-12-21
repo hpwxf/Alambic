@@ -23,7 +23,8 @@ tool file (journal/D-001).
 | Reviewing a lot before it closes | `docs/agents/review.md` |
 | Memory map, boot sections, reserved flash | `crates/oc-firmware/MEMORY.md` |
 | The hardware: principles, data sheets, this module's measurements (French) | `docs/hardware.md` |
-| User-facing usage | `README.md` |
+| User-facing usage | `README.md`; each applet's guide, `crates/oc-core/src/apps/<name>/README.md` |
+| The terminal simulator: its keys, its settings files, its scenarios | `docs/simulator.md` |
 
 ## Working rules
 
@@ -60,7 +61,7 @@ tool file (journal/D-001).
   must be tracked by git.
 * **Language**: working docs (`PLAN.md`, `docs/plan/`, `docs/hardware.md`)
   in French; code, comments, commit messages, `README.md`, `AGENTS.md`,
-  `docs/agents/`, `TESTING.md` and `journal/` in English, the journal's terms
+  `docs/agents/`, `docs/simulator.md`, `TESTING.md` and `journal/` in English, the journal's terms
   from `docs/GLOSSARY.md` (journal/D-001, D-063).
 * **Measurements** go in `docs/plan/avancement/`, not in this file or its
   annexes.
