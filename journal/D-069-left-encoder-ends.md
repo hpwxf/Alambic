@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-069 |
-| **Date** | 2026-12-21 (last revision, [R-new-saver-list](#r-new-saver-list)) |
+| **Date** | 2026-12-21 (last revision, [R3](#r3)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `left-ends`: this entry, the tests and the code in one commit; `Walk::stopping` for `REPLACE` in a later one; [R1](#r1): branch `shared-sources`, step 28; [R2](#r2): branch `panel-fixes`; [R-new-saver-list](#r-new-saver-list): branch `screensaver-auto` |
+| **Commits** | branch `left-ends`: this entry, the tests and the code in one commit; `Walk::stopping` for `REPLACE` in a later one; [R1](#r1): branch `shared-sources`, step 28; [R2](#r2): branch `panel-fixes`; [R3](#r3): branch `screensaver-auto` |
 | **Relations** | revises D-054 (the global page stopped at its ends, [R5](D-054-global-settings-page.md#r5)); keeps D-046's routing page going round, and D-026's `SETUP`; holds for every applet's settings (D-032, D-033, D-037, D-047, D-051, D-058, D-061, D-062, D-066, D-068) |
 
 ## 1. Context
@@ -62,7 +62,7 @@ since ([R1](#r1)).
     `ROOT`;
   * a list of names the right encoder steps through, which stops at its ends through `Walk::stopping`
     ([R2](#r2)): `REPLACE`'s choice, `PATCHES`' action, the input and the effect of the assignment
-    submenu, `SETUP`'s `ENC CHORD` and `SCR SAVER` ([R-new-saver-list](#r-new-saver-list));
+    submenu, `SETUP`'s `ENC CHORD` and `SCR SAVER` ([R3](#r3));
   * `GFX DEMO`, whose left encoder turns its five pages themselves, round;
   * `REPLACE`, whose left encoder scrolls a view of the links and picks no line: it stops at the ends, through
     `Walk::stopping`.
@@ -115,11 +115,11 @@ since ([R1](#r1)).
 * Asked for after an audit of the pages.
 * Test: `setup_walks_the_pages_the_chord_may_open` (`crates/oc-core/tests/encoder_chord.rs`).
 
-<a id="r-new-saver-list"></a>
+<a id="r3"></a>
 
-### R-new-saver-list — 2026-12-21: `SCR SAVER` stops too
+### R3 — 2026-12-21: `SCR SAVER` stops too
 
 * `SETUP`'s new line, the screensaver's delay (D-026,
-  [R-new-saver-line](D-026-system-settings-screen.md#r-new-saver-line)), is a list of names the right encoder steps
+  [R12](D-026-system-settings-screen.md#r12)), is a list of names the right encoder steps
   through: it stops at `OFF` and `60 MIN`, through `Walk::stopping`.
 * Test: `the_screensaver_s_delay_follows_the_screen_s_lines_and_stops_at_either_end` (`oc_core::system`).

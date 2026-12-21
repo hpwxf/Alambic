@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-077 |
-| **Date** | 2026-12-21 (last revision, [R-new-dev-formats](#r-new-dev-formats)) |
+| **Date** | 2026-12-21 (last revision, [R1](#r1)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `panel-fixes`: this entry, the tests and the code in one commit; [R-new-dev-formats](#r-new-dev-formats): branch `screensaver-auto` |
+| **Commits** | branch `panel-fixes`: this entry, the tests and the code in one commit; [R1](#r1): branch `screensaver-auto` |
 | **Relations** | reads the stored formats of D-028 (the settings) and D-060 (the patches) and VCV Rack's document (D-028); the page `VERSION` (D-076) shows what is read and what is not; replaces the feature `older-patches` of D-060's R14; tested without it by D-017's R13 |
 
 ## 1. Context
@@ -19,7 +19,7 @@ formats it no longer wrote.
 
 Released so far: v0.7.0 wrote settings of format 1 and no patch; v0.8.0, settings of format 5 and patches of format
 1. Between them and after, formats 2 to 4 and 6 of the settings and 2 of the patches were never released; format 6
-is on modules built from `master`, their calibration in it ([R-new-dev-formats](#r-new-dev-formats)).
+is on modules built from `master`, their calibration in it ([R1](#r1)).
 
 ## 2. Options considered
 
@@ -34,7 +34,7 @@ into it first.
 
 **A format older than all those read:** ignored, the defaults in use, as now; told as such.
 
-**A format written in development after a release, never released** ([R-new-dev-formats](#r-new-dev-formats)):
+**A format written in development after a release, never released** ([R1](#r1)):
 
 * **behind the feature of the release before it**, with what that release wrote;
 * read by every build, as the current format is.
@@ -43,7 +43,7 @@ into it first.
 
 **One feature of `oc-core` per release, `formats-X.Y`**, which reads the formats that release wrote and those written in
 development after it, up to the next release. `formats-0.8`: the settings of formats 5 and 6 (format 6 written in
-development after v0.8.0, [R-new-dev-formats](#r-new-dev-formats)) and the patches of formats 1 and 2. Each converts in
+development after v0.8.0, [R1](#r1)) and the patches of formats 1 and 2. Each converts in
 memory into the current format (`oc_core::formats::v0_8`): the settings into `Settings`, a patch into a record of the
 current format, which alone `AppHost::restore` reads; the core keeps no structure of a format before, the converters
 alone do.
@@ -90,7 +90,7 @@ format. The page `VERSION` names it (D-076).
   of the version that saved it, however old: it loads wherever it can, and the room it costs matters only on the
   module.
 * **A format of development behind the release before it rather than read by every build**
-  ([R-new-dev-formats](#r-new-dev-formats)). It is what the feature's rule already says, and the firmware's default:
+  ([R1](#r1)). It is what the feature's rule already says, and the firmware's default:
   a module built from `master` keeps its calibration across the update, and a build that reads no release before
   (`--no-default-features`) reads none of what came between, one rule for both.
 * **One dispatch rather than a test of each feature at each use.** A second release's feature would otherwise touch
@@ -122,11 +122,11 @@ format. The page `VERSION` names it (D-076).
   `oc_core::version`'s own, run with and without the feature (`cargo test --all-features`, `cargo test --package
   oc-core --no-default-features`); `oc-vcv-ffi`'s `settings_too_old_to_read_are_told_not_applied`.
 
-<a id="r-new-dev-formats"></a>
+<a id="r1"></a>
 
-### R-new-dev-formats — 2026-12-21: format 6 of the settings, behind `formats-0.8`
+### R1 — 2026-12-21: format 6 of the settings, behind `formats-0.8`
 
-* The settings' format becomes 7 (D-028, [R-new-format-seven](D-028-settings-persistence.md#r-new-format-seven)).
+* The settings' format becomes 7 (D-028, [R10](D-028-settings-persistence.md#r10)).
   Format 6 was never released, but modules built from `master` hold it, their calibration in it.
 * Read behind `formats-0.8`, as the feature's rule puts what was written in development after a release, rather than
   in every build: the firmware's default reads it, the table's row of this firmware reads 7, 6, 5.

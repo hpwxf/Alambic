@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Identifier** | D-070 |
-| **Date** | 2026-12-21 (last revision, [R-new-idle-start](#r-new-idle-start)) |
+| **Date** | 2026-12-21 (last revision, [R4](#r4)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `screensaver`: this entry, `oc_core::screensaver` (its `scene`), `Screen::Screensaver`, `ButtonEvents::touched`, `MockDisplay::shown`, `Request::StartScreensaver`; branch `saver-half` ([R2](#r2)): the fire's field by blocks, a loaded tick's step put off, the trials in `docs/screensaver/`; branch `panel-fixes` ([R3](#r3)): a turn of an encoder stops it; branch `screensaver-auto` ([R-new-idle-start](#r-new-idle-start)): it starts by itself after a delay without a touch of the panel |
-| **Relations** | a line of the global page of D-054 ([R6](D-054-global-settings-page.md#r6)); the engine's one drawing a tick of D-023 (option C+); the frame copied into the mailbox and sent by the audio interrupt of D-033; the stack, the memory budget and the release profile of D-038; the button chord and the swallowed press of D-021; the render cache of D-071, its first user; its delay a line of `SETUP` (D-026, [R-new-saver-line](D-026-system-settings-screen.md#r-new-saver-line)), kept in the settings (D-028, [R-new-format-seven](D-028-settings-persistence.md#r-new-format-seven)) |
+| **Commits** | branch `screensaver`: this entry, `oc_core::screensaver` (its `scene`), `Screen::Screensaver`, `ButtonEvents::touched`, `MockDisplay::shown`, `Request::StartScreensaver`; branch `saver-half` ([R2](#r2)): the fire's field by blocks, a loaded tick's step put off, the trials in `docs/screensaver/`; branch `panel-fixes` ([R3](#r3)): a turn of an encoder stops it; branch `screensaver-auto` ([R4](#r4)): it starts by itself after a delay without a touch of the panel |
+| **Relations** | a line of the global page of D-054 ([R6](D-054-global-settings-page.md#r6)); the engine's one drawing a tick of D-023 (option C+); the frame copied into the mailbox and sent by the audio interrupt of D-033; the stack, the memory budget and the release profile of D-038; the button chord and the swallowed press of D-021; the render cache of D-071, its first user; its delay a line of `SETUP` (D-026, [R12](D-026-system-settings-screen.md#r12)), kept in the settings (D-028, [R10](D-028-settings-persistence.md#r10)) |
 
 ## 1. Context
 
@@ -21,7 +21,7 @@ It was asked to integrate it:
 * started by hand, from a line of the global page (D-054), or from the host (`cargo probe screensaver`,
   protocol 16), refused like the global page while the settings or the wizard hold a draft;
 * started by itself too, after a time without a touch of the panel, the time set in `SETUP`
-  ([R-new-idle-start](#r-new-idle-start));
+  ([R4](#r4));
 * stopped by a press of any button, and by a turn of an encoder ([R3](#r3));
 * the usual screen suspended meanwhile;
 * no memory set aside for it while it is off;
@@ -93,7 +93,7 @@ tried on the module, each picked while the screensaver runs, and weighed by eye 
 * a button's action (`pressed`), which for `up` and `down` fires on their release;
 * a turn of an encoder too.
 
-**When it starts by itself** ([R-new-idle-start](#r-new-idle-start)):
+**When it starts by itself** ([R4](#r4)):
 
 * never: by hand or from the host only;
 * **after a delay without a touch of the panel, from an applet's own screen or the boot's notice only**: the
@@ -101,18 +101,18 @@ tried on the module, each picked while the screensaver runs, and weighed by eye 
 * from an applet's own screen alone, the notice included among the pages it waits on;
 * from any screen, the page it covers remembered and shown again on waking.
 
-**What a touch of the panel is** ([R-new-idle-start](#r-new-idle-start)):
+**What a touch of the panel is** ([R4](#r4)):
 
 * **any button down, held or going down, and any detent of either encoder**;
 * a button's press alone, a button held down for a minute counting as untouched;
 * the CV and trigger inputs, or the probe's requests, too.
 
-**Where the time is counted** ([R-new-idle-start](#r-new-idle-start)):
+**Where the time is counted** ([R4](#r4)):
 
 * **in the engine, from the ticks' elapsed time**, the clock every backend already gives it;
 * in each backend, from its own clock.
 
-**The delay** ([R-new-idle-start](#r-new-idle-start)):
+**The delay** ([R4](#r4)):
 
 * **a few named values, `OFF` then 1, 2, 5, 10, 30 and 60 minutes, `OFF` by default**, a line of `SETUP` kept with
   the settings;
@@ -133,7 +133,7 @@ render interval.
 **A screen of the engine** (`Screen::Screensaver`, `oc_core::screensaver`), started by `SCREENSAVER` on the global
 page (D-054, [R6](D-054-global-settings-page.md#r6)), by the host's `Request::StartScreensaver`
 (protocol 16), which the engine refuses as busy while the settings screen or the calibration wizard is open, or by
-itself after a delay without a touch of the panel (below, [R-new-idle-start](#r-new-idle-start)). The
+itself after a delay without a touch of the panel (below, [R4](#r4)). The
 applets play on behind it, their inputs and outputs live; the panel's controls reach none of them.
 
 **The scene** is the prototype's, ported in integers, a frame a pure function of its rank in a loop of 480 frames at
@@ -181,8 +181,8 @@ pressed while it is held. The chord stops it too. **So does a turn of either enc
 the rest of that turn swallowed with it: the encoders reach the applet once they have been still for
 `WAKE_QUIET_MICROS` (150 ms), their pace counted afresh.
 
-**It starts by itself** ([R-new-idle-start](#r-new-idle-start)) once the panel has gone untouched for the delay
-`SETUP`'s `SCR SAVER` sets (D-026, [R-new-saver-line](D-026-system-settings-screen.md#r-new-saver-line)): `OFF`, the
+**It starts by itself** ([R4](#r4)) once the panel has gone untouched for the delay
+`SETUP`'s `SCR SAVER` sets (D-026, [R12](D-026-system-settings-screen.md#r12)): `OFF`, the
 default, or 1, 2, 5, 10, 30 or 60 minutes (`settings::ScreensaverDelay`), kept in the settings (D-028). The engine
 counts the time since the panel was last touched in the ticks' elapsed time (`idle_micros`, 4 bytes of the engine): a
 touch is any button down, held or going down, or any detent of either encoder, read as they come from the backend,
@@ -248,30 +248,30 @@ ways, the gourd sways by ±4 pixels across and ±3 up and down.
   screensaver would be changed unseen. A hand turns a few detents over tens of milliseconds: swallowing the
   waking tick's alone let the rest of the turn through, accelerated; 150 ms of stillness ends a turn without
   delaying a deliberate one.
-* **After a delay rather than by hand alone** ([R-new-idle-start](#r-new-idle-start)). Asked for: a module left
+* **After a delay rather than by hand alone** ([R4](#r4)). Asked for: a module left
   playing for an hour wears its panel on whatever the applet shows, and a hand that reaches for the panel is what
   says someone is looking. `OFF` by default rather than a delay: nothing changes for a module whose settings say
   nothing of it, in particular after the update.
-* **From an applet's screen only rather than from any page** ([R-new-idle-start](#r-new-idle-start)). Waking then
+* **From an applet's screen only rather than from any page** ([R4](#r4)). Waking then
   comes back to the applet, as it already does: nothing else needs remembering, no page's draft (`SETUP`, the
   wizard, a patch name) is left half done under the screensaver, and the host's start keeps its refusal over them.
   A page is left by a click, which starts the count again.
-* **The boot's notice too rather than the pages alone** ([R-new-idle-start](#r-new-idle-start)). It opens with no
+* **The boot's notice too rather than the pages alone** ([R4](#r4)). It opens with no
   hand near the panel, at every power-up while anything stored is older, and holds no draft: a module powered with
   no one at it would keep it lit for good, the wear the screensaver is for. The review found it.
-* **A host's action not a touch rather than one** ([R-new-idle-start](#r-new-idle-start)). Asked for: the panel
+* **A host's action not a touch rather than one** ([R4](#r4)). Asked for: the panel
   alone counts. A host that changes the applet behind the screensaver is not looking at the panel; VCV Rack's own
   panel, its buttons and knobs, goes through the controls and counts.
-* **A button held counts as a touch rather than its press alone** ([R-new-idle-start](#r-new-idle-start)). A hand
+* **A button held counts as a touch rather than its press alone** ([R4](#r4)). A hand
   holding a switch (`CONTOUR`'s gate by hand) is using the panel; the screensaver starting under it would also take
   the button from the applet.
-* **The panel alone rather than the inputs or the probe** ([R-new-idle-start](#r-new-idle-start)). A patch plays
+* **The panel alone rather than the inputs or the probe** ([R4](#r4)). A patch plays
   its inputs all the time: they would keep it off forever; the probe's requests are a host's, not a hand on the
   panel.
-* **In the engine rather than in each backend** ([R-new-idle-start](#r-new-idle-start)). The ticks' elapsed time is
+* **In the engine rather than in each backend** ([R4](#r4)). The ticks' elapsed time is
   what the engine already counts the screensaver's frames and a turn's quiet in, the same on every backend: the
   simulators and VCV Rack have it with no code of their own, and the tests drive it with the mock clock.
-* **A few named delays rather than any number of minutes** ([R-new-idle-start](#r-new-idle-start)). Six steps cover
+* **A few named delays rather than any number of minutes** ([R4](#r4)). Six steps cover
   a minute to an hour; a list of names the right encoder steps through stops at either end (D-069).
 * **Twenty frames a second rather than the render interval.** The scene was designed and measured at that rate; its
   loop then closes at a whole number of frames.
@@ -287,7 +287,7 @@ ways, the gourd sways by ±4 pixels across and ±3 up and down.
 * The loop's period overrun on a tick that draws a step, by work the engine does not see (parameters prepared after
   the tick, an applet started from the host): the backend's own time counted from the loop's start.
 * A page left open long enough to wear the panel: start over pages too, the page remembered and shown again on
-  waking ([R-new-idle-start](#r-new-idle-start)).
+  waking ([R4](#r4)).
 * A faulty switch held down for good keeping the screensaver off: count a button's press alone.
 
 ## Revisions
@@ -332,9 +332,9 @@ counted afresh. The review found the first draft, which swallowed the waking tic
 later detents through. Tests: `a_turn_of_either_encoder_stops_it_and_does_nothing_else`,
 `a_turn_of_several_detents_that_stops_it_does_nothing_else` in `crates/oc-core/tests/screensaver.rs`.
 
-<a id="r-new-idle-start"></a>
+<a id="r4"></a>
 
-### R-new-idle-start — 2026-12-21: it starts by itself after a delay
+### R4 — 2026-12-21: it starts by itself after a delay
 
 * Asked for: the screensaver starts by itself after a time without a touch of the panel, the time set in `SETUP`;
   the signal of field 5, "a start after a time without a touch, asked for later", now taken.
