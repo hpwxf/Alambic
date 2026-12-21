@@ -28,7 +28,9 @@ use crate::buttons::ButtonEvents;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, WIDTH_I32};
 use crate::platform::Button;
-use crate::settings::{ChordPage, DisplaySettings, MAX_TRIGGER_DELAY_MICROS, Settings};
+use crate::settings::{
+    ChordPage, DisplaySettings, MAX_TRIGGER_DELAY_MICROS, ScreensaverDelay, Settings,
+};
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, TextStyle};
 use crate::walk::Walk;
@@ -57,6 +59,9 @@ pub enum Line {
     Rotate,
     /// Horizontal picture shift.
     Shift,
+    /// How long the panel goes untouched before the screensaver starts by
+    /// itself (journal/D-070).
+    Screensaver,
     /// Direction of the left encoder.
     LeftEncoder,
     /// Direction of the right encoder.
@@ -75,10 +80,11 @@ pub enum Line {
 
 impl Line {
     /// Every line, in screen order.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Contrast,
         Self::Rotate,
         Self::Shift,
+        Self::Screensaver,
         Self::LeftEncoder,
         Self::RightEncoder,
         Self::Acceleration,
@@ -93,6 +99,7 @@ impl Line {
             Self::Contrast => "CONTRAST",
             Self::Rotate => "SCR ROTATE",
             Self::Shift => "SCR SHIFT",
+            Self::Screensaver => "SCR SAVER",
             Self::LeftEncoder => "ENC LEFT",
             Self::RightEncoder => "ENC RIGHT",
             Self::Acceleration => "ENC ACCEL",
@@ -159,6 +166,25 @@ const _: () = {
         assert!(
             VALUE_COLUMN + chars * FONT_5X8.advance() <= WIDTH_I32,
             "a page's name runs off the screen"
+        );
+        index += 1;
+    }
+};
+
+/// Every delay of the screensaver is named within the value column, as the
+/// chord's pages are.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    reason = "a name is a handful of ASCII characters, so its length fits an `i32`"
+)]
+const _: () = {
+    let mut index = 0;
+    while index < ScreensaverDelay::ALL.len() {
+        let chars = ScreensaverDelay::ALL[index].label().len() as i32;
+        assert!(
+            VALUE_COLUMN + chars * FONT_5X8.advance() <= WIDTH_I32,
+            "a delay's name runs off the screen"
         );
         index += 1;
     }
@@ -323,6 +349,12 @@ impl SystemScreen {
                 let next = (i32::from(draft.display.column_shift) + detents).clamp(-limit, limit);
                 draft.display.column_shift = i8::try_from(next).unwrap_or(0);
             }
+            // A list of names too, which stops (journal/D-069).
+            Line::Screensaver => {
+                let delays = ScreensaverDelay::ALL.len();
+                let next = Walk::stopping(delays).moved(draft.screensaver_delay.index(), detents);
+                draft.screensaver_delay = ScreensaverDelay::ALL[next];
+            }
             Line::LeftEncoder => draft.encoder_reversed[0] = !draft.encoder_reversed[0],
             Line::RightEncoder => draft.encoder_reversed[1] = !draft.encoder_reversed[1],
             Line::Acceleration => {
@@ -359,6 +391,7 @@ impl SystemScreen {
             Line::Contrast => write!(out, "{}", draft.display.contrast),
             Line::Rotate => out.write_str(if draft.display.rotated { "ON" } else { "OFF" }),
             Line::Shift => write!(out, "{:+}", draft.display.column_shift),
+            Line::Screensaver => out.write_str(draft.screensaver_delay.label()),
             Line::LeftEncoder => out.write_str(direction(draft.encoder_reversed[0])),
             Line::RightEncoder => out.write_str(direction(draft.encoder_reversed[1])),
             Line::Acceleration => match draft.acceleration() {
@@ -419,7 +452,7 @@ mod tests {
     use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT};
     use crate::gfx::controls::{LIST_ROWS as VISIBLE_LINES, first_in_view};
     use crate::platform::{BUTTONS, Button, ControlEvents, ENCODERS};
-    use crate::settings::{DisplaySettings, Settings};
+    use crate::settings::{DisplaySettings, ScreensaverDelay, Settings};
 
     /// Button events with `button` firing on this tick (see the same helper
     /// in `menu`).
@@ -453,7 +486,7 @@ mod tests {
         screen.update(&press(Button::Down), [0, 0]);
         assert_eq!(screen.line(), Line::Rotate);
         screen.update(&ButtonEvents::default(), [2, 0]);
-        assert_eq!(screen.line(), Line::LeftEncoder);
+        assert_eq!(screen.line(), Line::Screensaver);
         screen.update(&press(Button::Up), [0, 0]);
         assert_eq!(screen.line(), Line::Shift);
         screen.update(&ButtonEvents::default(), [-3, 0]);
@@ -511,6 +544,44 @@ mod tests {
         assert_eq!(value.as_str(), "3.0ms");
         screen.update(&ButtonEvents::default(), [0, 1]);
         assert_eq!(screen.draft().trigger_delay_micros, 4_000);
+    }
+
+    #[test]
+    fn the_screensaver_s_delay_follows_the_screen_s_lines_and_stops_at_either_end() {
+        // With the screen's lines, before the encoders'.
+        let mut screen = opened_at(Line::Shift);
+        screen.update(&ButtonEvents::default(), [1, 0]);
+        assert_eq!(screen.line(), Line::Screensaver);
+        assert_eq!(screen.line().label(), "SCR SAVER");
+        screen.update(&ButtonEvents::default(), [1, 0]);
+        assert_eq!(screen.line(), Line::LeftEncoder);
+
+        // `OFF` by default, then each delay a detent, the list stopping at
+        // either end (journal/D-069).
+        let mut screen = opened_at(Line::Screensaver);
+        let shown = |screen: &SystemScreen, expected: &str| {
+            let mut value = TextBuf::<12>::new();
+            screen.value(Line::Screensaver, &mut value);
+            assert_eq!(value.as_str(), expected);
+        };
+        assert_eq!(screen.draft().screensaver_delay, ScreensaverDelay::Off);
+        shown(&screen, "OFF");
+        screen.update(&ButtonEvents::default(), [0, -1]);
+        assert_eq!(screen.draft().screensaver_delay, ScreensaverDelay::Off);
+        for expected in [
+            "1 MIN", "2 MIN", "5 MIN", "10 MIN", "30 MIN", "60 MIN", "60 MIN",
+        ] {
+            screen.update(&ButtonEvents::default(), [0, 1]);
+            shown(&screen, expected);
+        }
+        assert_eq!(screen.draft().screensaver_delay, ScreensaverDelay::OneHour);
+        screen.update(&ButtonEvents::default(), [0, -2]);
+        assert_eq!(
+            screen.draft().screensaver_delay,
+            ScreensaverDelay::TenMinutes
+        );
+        screen.update(&ButtonEvents::default(), [0, -100]);
+        assert_eq!(screen.draft().screensaver_delay, ScreensaverDelay::Off);
     }
 
     #[test]

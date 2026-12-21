@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Identifier** | D-026 |
-| **Date** | 2026-12-21 (last revision, [R11](#r11)) |
+| **Date** | 2026-12-21 (last revision, [R-new-saver-line](#r-new-saver-line)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | ADR in the initial commit; implemented in lot 4c of step 4; [R3](#r3) to [R6](#r6) with D-053, D-054 and D-060; [R7](#r7) recorded on consolidation; [R8](#r8): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R9](#r9): branch `shared-sources`, with D-075; [R10](#r10): branch `panel-fixes`, with D-075; [R11](#r11): branch `panel-fixes` |
-| **Relations** | **extends** D-021 (the menu, then the global settings page of D-054) and D-020 (power-up gestures); serves D-002 (the same screen on the three backends); relies on D-027 (calibration) and D-028 (persistence); hosts `TRIG DELAY` (D-053, D-055) and `ENC ACCEL` (D-059); the start applet replaced by the last patch (D-060) |
+| **Commits** | ADR in the initial commit; implemented in lot 4c of step 4; [R3](#r3) to [R6](#r6) with D-053, D-054 and D-060; [R7](#r7) recorded on consolidation; [R8](#r8): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R9](#r9): branch `shared-sources`, with D-075; [R10](#r10): branch `panel-fixes`, with D-075; [R11](#r11): branch `panel-fixes`; [R-new-saver-line](#r-new-saver-line): branch `screensaver-auto`, with D-070 |
+| **Relations** | **extends** D-021 (the menu, then the global settings page of D-054) and D-020 (power-up gestures); serves D-002 (the same screen on the three backends); relies on D-027 (calibration) and D-028 (persistence); hosts `TRIG DELAY` (D-053, D-055), `ENC ACCEL` (D-059) and the screensaver's delay (D-070); the start applet replaced by the last patch (D-060) |
 
 ## 1. Context
 
@@ -37,7 +37,8 @@ Needs that appeared since:
 * `SETUP` moved out of the applet menu to the global settings page, and gained the trigger delay ([R3](#r3));
 * the trigger delay is set by ear, so the applets must keep playing behind `SETUP` ([R4](#r4));
 * the module reloads its last patch at power-up, which makes a start applet pointless ([R5](#r5));
-* `CALIBRATE` moved to the global settings page ([R6](#r6)).
+* `CALIBRATE` moved to the global settings page ([R6](#r6));
+* the screensaver starts by itself after a delay, set here ([R-new-saver-line](#r-new-saver-line), D-070).
 
 ## 2. Options considered
 
@@ -80,11 +81,13 @@ Needs that appeared since:
 * **power-up gestures**, read on the debounced buttons at the end of the boot screen and recalled on it
   (`L:CALIB  UP+DN:SAFE`):
   * the **left** encoder button held opens the calibration wizard ([R2](#r2));
-  * **`up` + `down`** held opens `SETUP` in safe mode, **without** the screen and encoder settings loaded; nothing
-    is erased until the user saves. The chord held at power-up does not open the menu.
+  * **`up` + `down`** held opens `SETUP` in safe mode, **without** the display's settings (contrast, rotation,
+    shift) and the encoders' (direction, acceleration) loaded, the others (`SCR SAVER`, `ENC CHORD`, `TRIG DELAY`)
+    as stored ([R-new-saver-line](#r-new-saver-line)); nothing is erased until the user saves. The chord held at power-up does not open the menu.
 
-**Content** ([R5](#r5), [R6](#r6), [R7](#r7), [R8](#r8)): contrast, 180° rotation, horizontal shift, the direction
-of each encoder, `ENC ACCEL` (D-059), `ENC CHORD`, the page the encoders' chord opens (D-075,
+**Content** ([R5](#r5), [R6](#r6), [R7](#r7), [R8](#r8)): contrast, 180° rotation, horizontal shift, `SCR SAVER`,
+the delay without a touch of the panel after which the screensaver starts (D-070,
+[R-new-saver-line](#r-new-saver-line)), the direction of each encoder, `ENC ACCEL` (D-059), `ENC CHORD`, the page the encoders' chord opens (D-075,
 [R10](#r10)), `TRIG DELAY` (D-053; shown and set in milliseconds, to a tenth, held in
 microseconds since D-055), then `SAVE`, run by the right encoder's click; the left one's leaves from any
 line (D-075, [R9](#r9)). No start applet: the last patch is reloaded (D-060). The wizard is reached
@@ -126,6 +129,9 @@ lines touches the outputs. Only the calibration wizard drives the outputs.
 * **Applets playing behind `SETUP` rather than outputs at 0 V** ([R4](#r4)). `TRIG DELAY` is set by ear. Accepted
   consequence: `SAVE` writes the flash with interrupts masked; erasing a sector, a few tens of milliseconds,
   interrupts the samples, so a short dropout is possible at that moment.
+* **`SCR SAVER` rather than `SCREENSAVER`** ([R-new-saver-line](#r-new-saver-line)). A label ends before the
+  value column, ten characters at most: `SCREENSAVER` does not fit. `SCR` groups it with the screen's lines; the
+  value of `ENC CHORD`, `SCREENSAVER`, names the global page's line it opens, a page, not a setting.
 * **`SETUP` and `CALIBRATE` on the global settings page rather than in the applet menu** ([R3](#r3), [R6](#r6)).
   Decided with D-054, whose entry gives the reasons; `CALIBRATE` was moved at the user's request.
 
@@ -244,3 +250,14 @@ wizard directly, as Phazerville's `[L] => Calibrate`; the `CALIBRATE` line opens
 
 * The `up` + `down` chord no longer leaves the screen: the left click alone does, restoring what was in force, as on
   every page (D-075, R5).
+
+<a id="r-new-saver-line"></a>
+
+### R-new-saver-line — 2026-12-21: `SCR SAVER`
+
+* A line after `SCR SHIFT`, with the screen's other lines: `OFF` (the default), 1, 2, 5, 10, 30 or 60 minutes
+  without a touch of the panel before the screensaver starts by itself (D-070,
+  [R-new-idle-start](D-070-screensaver.md#r-new-idle-start)); the right encoder steps through them and stops at
+  either end (D-069). Ten lines, `SAVE` the last.
+* Safe mode leaves it as stored: it cannot make the module hard to use. Field 3 now names what safe mode resets.
+* `SCR SAVER` rather than `SCREENSAVER`, which runs into the value column.

@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-077 |
-| **Date** | 2026-12-21 |
+| **Date** | 2026-12-21 (last revision, [R-new-dev-formats](#r-new-dev-formats)) |
 | **Author** | Pascal Havé |
-| **Status** | adopted |
-| **Commits** | branch `panel-fixes`: this entry, the tests and the code in one commit |
+| **Status** | adopted, revised |
+| **Commits** | branch `panel-fixes`: this entry, the tests and the code in one commit; [R-new-dev-formats](#r-new-dev-formats): branch `screensaver-auto` |
 | **Relations** | reads the stored formats of D-028 (the settings) and D-060 (the patches) and VCV Rack's document (D-028); the page `VERSION` (D-076) shows what is read and what is not; replaces the feature `older-patches` of D-060's R14; tested without it by D-017's R13 |
 
 ## 1. Context
@@ -18,7 +18,8 @@ module two releases behind lost its calibration and its patches without a word, 
 formats it no longer wrote.
 
 Released so far: v0.7.0 wrote settings of format 1 and no patch; v0.8.0, settings of format 5 and patches of format
-1. Between them and after, formats 2 to 4 of the settings and 2 of the patches were never released.
+1. Between them and after, formats 2 to 4 and 6 of the settings and 2 of the patches were never released; format 6
+is on modules built from `master`, their calibration in it ([R-new-dev-formats](#r-new-dev-formats)).
 
 ## 2. Options considered
 
@@ -33,13 +34,19 @@ into it first.
 
 **A format older than all those read:** ignored, the defaults in use, as now; told as such.
 
+**A format written in development after a release, never released** ([R-new-dev-formats](#r-new-dev-formats)):
+
+* **behind the feature of the release before it**, with what that release wrote;
+* read by every build, as the current format is.
+
 ## 3. Decision
 
-**One feature of `oc-core` per release, `formats-X.Y`**, which reads the formats that release wrote and those written
-in development after it, up to the next release. `formats-0.8`: the settings of format 5 and the patches of formats 1
-and 2. Each converts in memory into the current format (`oc_core::formats::v0_8`): the settings into `Settings`, a
-patch into a record of the current format, which alone `AppHost::restore` reads; the core keeps no structure of a
-format before, the converters alone do.
+**One feature of `oc-core` per release, `formats-X.Y`**, which reads the formats that release wrote and those written in
+development after it, up to the next release. `formats-0.8`: the settings of formats 5 and 6 (format 6 written in
+development after v0.8.0, [R-new-dev-formats](#r-new-dev-formats)) and the patches of formats 1 and 2. Each converts in
+memory into the current format (`oc_core::formats::v0_8`): the settings into `Settings`, a patch into a record of the
+current format, which alone `AppHost::restore` reads; the core keeps no structure of a format before, the converters
+alone do.
 
 **The features add up.** `oc_core::formats` is the one place that knows which release reads what: `reads_settings`,
 `convert_settings`, `reads_patch` and `convert_patch` each try every release whose feature is on; the stores and the
@@ -70,7 +77,7 @@ format. The page `VERSION` names it (D-076).
 |---|---|---|---|
 | v0.7.0 | 1 | none | 1 |
 | v0.8.0 | 5 | 1 | 5; patches 1 |
-| this one | 6 | 3 | 6, 5; patches 3, 2, 1 (`formats-0.8`) |
+| this one | 7 | 3 | 7, 6, 5; patches 3, 2, 1 (`formats-0.8`) |
 
 ## 4. Why
 
@@ -82,6 +89,10 @@ format. The page `VERSION` names it (D-076).
 * **Every release on the other backends rather than the firmware's choice.** A Rack patch keeps the settings and slots
   of the version that saved it, however old: it loads wherever it can, and the room it costs matters only on the
   module.
+* **A format of development behind the release before it rather than read by every build**
+  ([R-new-dev-formats](#r-new-dev-formats)). It is what the feature's rule already says, and the firmware's default:
+  a module built from `master` keeps its calibration across the update, and a build that reads no release before
+  (`--no-default-features`) reads none of what came between, one rule for both.
 * **One dispatch rather than a test of each feature at each use.** A second release's feature would otherwise touch
   every store and every test of a format; with one place, `formats-0.8` and the next coexist without either knowing
   the other.
@@ -110,3 +121,13 @@ format. The page `VERSION` names it (D-076).
 * Tests: `crates/oc-core/tests/patch.rs` and `crates/oc-core/tests/version.rs`, `oc_core::settings`'s and
   `oc_core::version`'s own, run with and without the feature (`cargo test --all-features`, `cargo test --package
   oc-core --no-default-features`); `oc-vcv-ffi`'s `settings_too_old_to_read_are_told_not_applied`.
+
+<a id="r-new-dev-formats"></a>
+
+### R-new-dev-formats — 2026-12-21: format 6 of the settings, behind `formats-0.8`
+
+* The settings' format becomes 7 (D-028, [R-new-format-seven](D-028-settings-persistence.md#r-new-format-seven)).
+  Format 6 was never released, but modules built from `master` hold it, their calibration in it.
+* Read behind `formats-0.8`, as the feature's rule puts what was written in development after a release, rather than
+  in every build: the firmware's default reads it, the table's row of this firmware reads 7, 6, 5.
+* Tests: `oc_core::settings`'s own, with and without the feature.

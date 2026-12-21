@@ -873,6 +873,15 @@ trigger inputs), the screensaver over it.
    garbled; the same with a column shift.
 5. *(Host: `cargo probe screensaver` refused over `SETUP`,
    `the_host_starts_it_unless_the_settings_are_open`.)*
+6. **Started by itself** (journal/D-070; what counts as a touch, the pages it
+   waits behind and the notice are tested on the host,
+   `crates/oc-core/tests/screensaver.rs`): `SETUP`'s `SCR SAVER` reads `OFF`
+   on a module updated from v0.8.0 or an earlier build; set to `1 MIN` and
+   saved, the panel left alone on an applet's screen, clocks and CVs
+   patched: it starts a minute later by the watch, not before, the outputs
+   on the scope unchanged as it starts. Power-cycled: still `1 MIN`, a
+   minute from the end of the splash. Back to `OFF` and saved: ten minutes
+   untouched, it never starts.
 
 #### 9.3u — Mortar (journal/D-072)
 
@@ -943,7 +952,7 @@ unit tests, scenario `version_page.scn`); here, with what v0.8.0 really left
 in the flash:
 
 1. Settings saved by v0.8.0 (format 5), this firmware flashed: after the
-   splash, the notice `OLDER FORMAT`, `SETTINGS` `5` and `6` in inverse
+   splash, the notice `OLDER FORMAT`, `SETTINGS` `5` and `7` in inverse
    video, the applet playing behind it.
 2. *(Host: the notice's left click.)*
 3. The right click: `VERSION`, its version and `USB PROTOCOL` as
@@ -963,6 +972,11 @@ in the flash:
    nothing, the module runs on the defaults, the slot reads `????`. This
    firmware flashed again, without saving: the settings and the patch come
    back.
+8. **Format 6** (journal/D-077), on a module last saved by a build of
+   `master` before format 7, its calibration done: this firmware flashed,
+   the notice shows `SETTINGS` `6` / `7`; the calibration and the other
+   settings kept (`ENC CHORD` as set), `SCR SAVER` at `OFF`; steps 3 and 4
+   migrate it.
 
 #### 9.4 — Calibration
 
@@ -1090,9 +1104,11 @@ power-supply noise; none is in scope.
 * **Parts of Level 9.** The DAC8565's simultaneous update has no step. Not
   run on the module: 9.3 point 9, and point 8 by ear (it was measured);
   9.3h (journal/D-041); 9.3r (journal/D-066); 9.5d; `ENV` read by another
-  app (9.3m point 4); the screensaver rotated or shifted (9.3t step 4); the
-  browser page's routing pictograms (9.3j). The other sections have been
-  run on the TLM module, their results in the progress files.
+  app (9.3m point 4); the screensaver rotated or shifted (9.3t step 4) or
+  started by itself (9.3t step 6); a module of settings format 6 updated
+  (9.3w step 8); the browser page's routing pictograms (9.3j). The other
+  sections have been run on the TLM module, their results in the progress
+  files.
 * **9.3o step 8 through the panel** (journal/D-067): run from the probe
   (`cargo probe slot check`, 200 rounds; a patch and the settings saved,
   then read back after a power cycle), not through the patch page, which

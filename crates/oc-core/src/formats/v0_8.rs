@@ -5,7 +5,9 @@
 //! (journal/D-077).
 //!
 //! The settings of format 5 become [`Settings`], the encoders' chord at its
-//! default. A patch of format 1 or 2 is rewritten in memory as a record of
+//! default, through format 6, written in development after v0.8.0 and held
+//! by modules built from `master` then: the screensaver's delay `OFF`. A
+//! patch of format 1 or 2 is rewritten in memory as a record of
 //! [`FORMAT`] ([`convert_patch`]), which alone is ever restored, and
 //! `MIGRATE` on the patch page stores it so (journal/D-060). Both patch
 //! formats hold the same slots as the current one but for their
@@ -23,11 +25,16 @@ use crate::modulation::{Assign, Effect, Source};
 use crate::patch::record;
 use crate::patch::{FORMAT, Malformed, NameKey, PatchName, Reader, Writer};
 use crate::platform::{ENCODERS, MilliVolts};
-use crate::settings::{DisplaySettings, Settings};
+use crate::settings::{ChordPage, DisplaySettings, ScreensaverDelay, Settings};
 use crate::shared::clock::ClockSettings;
 
 /// The settings' format v0.8.0 wrote, before the encoders' chord.
 pub const SETTINGS_FORMAT_V5: u8 = 5;
+
+/// The settings' format written in development after v0.8.0, before the
+/// screensaver's delay: never released, but modules built from `master`
+/// hold it, their calibration in it (journal/D-077).
+pub const SETTINGS_FORMAT_V6: u8 = 6;
 
 /// [`Settings`] as format 5 wrote them, before the encoders' chord: read and
 /// brought over, so that a module keeps its calibration across the update
@@ -41,7 +48,18 @@ pub(crate) struct SettingsV5 {
     pub(crate) encoder_acceleration: u8,
 }
 
-impl From<SettingsV5> for Settings {
+/// [`Settings`] as format 6 wrote them, before the screensaver's delay.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct SettingsV6 {
+    pub(crate) calibration: Calibration,
+    pub(crate) display: DisplaySettings,
+    pub(crate) encoder_reversed: [bool; ENCODERS],
+    pub(crate) trigger_delay_micros: u16,
+    pub(crate) encoder_acceleration: u8,
+    pub(crate) encoder_chord: ChordPage,
+}
+
+impl From<SettingsV5> for SettingsV6 {
     /// Every field as stored, the chord at its default.
     fn from(old: SettingsV5) -> Self {
         Self {
@@ -55,13 +73,34 @@ impl From<SettingsV5> for Settings {
     }
 }
 
-/// The settings `body` of format 5 holds, brought over; `None` for bytes
-/// that do not read.
+impl From<SettingsV6> for Settings {
+    /// Every field as stored, no screensaver but by hand, as before.
+    fn from(old: SettingsV6) -> Self {
+        Self {
+            calibration: old.calibration,
+            display: old.display,
+            encoder_reversed: old.encoder_reversed,
+            trigger_delay_micros: old.trigger_delay_micros,
+            encoder_acceleration: old.encoder_acceleration,
+            encoder_chord: old.encoder_chord,
+            screensaver_delay: ScreensaverDelay::Off,
+        }
+    }
+}
+
+/// The settings `body` of `format`, 5 or 6, holds, brought over; `None` for
+/// another format or bytes that do not read.
 #[must_use]
-pub(crate) fn convert_settings(body: &[u8]) -> Option<Settings> {
-    postcard::from_bytes::<SettingsV5>(body)
-        .ok()
-        .map(Settings::from)
+pub(crate) fn convert_settings(format: u8, body: &[u8]) -> Option<Settings> {
+    match format {
+        SETTINGS_FORMAT_V5 => postcard::from_bytes::<SettingsV5>(body)
+            .ok()
+            .map(|old| Settings::from(SettingsV6::from(old))),
+        SETTINGS_FORMAT_V6 => postcard::from_bytes::<SettingsV6>(body)
+            .ok()
+            .map(Settings::from),
+        _ => None,
+    }
 }
 
 /// The patch format this module's records are converted into: format 3,

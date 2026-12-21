@@ -66,7 +66,9 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
 
 * Économiseur d'écran (D-070) : la rotation, le décalage de colonnes et le refus de
   `cargo probe screensaver` sur `SETUP` restent à voir sur le module (`TESTING.md` 9.3t) ; le report d'une étape
-  sur un tick chargé n'est testé que sur l'hôte ; `docs/plan/avancement/economiseur.md`.
+  sur un tick chargé n'est testé que sur l'hôte ; `docs/plan/avancement/economiseur.md`. Son départ seul après le
+  délai de `SCR SAVER` (D-070, branche `screensaver-auto`) n'est essayé que sur l'hôte (9.3t étape 6), de même
+  que la relecture du format 6 des réglages, calibration comprise, par le format 7 (9.3w étape 8).
 
 * `CATALYST` (D-068, étape 26) : une horloge de triggers de 1 ms donne des sorties de 1 ms, pas encore essayées sur
   des modules de percussion en aval ; `docs/plan/avancement/etape-26.md`.

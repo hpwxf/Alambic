@@ -511,7 +511,8 @@ mod tests {
     fn the_call_to_action_says_what_to_do_the_settings_first() {
         let current = (Some(settings::FORMAT), Some(patch::FORMAT));
         assert_eq!(about(current.0, current.1).call_to_action(), None);
-        // v0.8.0's settings, read with formats-0.8; v0.7.0's, never.
+        // v0.8.0's settings, and those written in development after it,
+        // read with formats-0.8; v0.7.0's, never.
         let migrate = if cfg!(feature = "formats-0.8") {
             "PRESS RIGHT ENC TO MIGRATE"
         } else {
@@ -519,6 +520,7 @@ mod tests {
         };
         for patches in [current.1, Some(1)] {
             assert_eq!(about(Some(5), patches).call_to_action(), Some(migrate));
+            assert_eq!(about(Some(6), patches).call_to_action(), Some(migrate));
             assert_eq!(
                 about(Some(1), patches).call_to_action(),
                 Some("TOO OLD: SAVE IN SETUP")
@@ -542,7 +544,8 @@ mod tests {
             settings: Some(settings::FORMAT),
             patches: Some(1),
         };
-        // v0.8.0's, read with formats-0.8 alone.
+        // The format before, written in development after v0.8.0, read
+        // with formats-0.8 alone.
         assert_eq!(
             update_page(&press(Button::RightEncoder), older),
             cfg!(feature = "formats-0.8").then_some(VersionOutcome::MigrateSettings)

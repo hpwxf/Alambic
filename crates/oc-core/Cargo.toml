@@ -24,7 +24,7 @@ serde.workspace = true
 default = ["formats-0.8"]
 all-formats = ["formats-0.8"]
 # What firmware v0.8.0 wrote, and what was written in development after it:
-# the settings of format 5, the patches of formats 1 and 2
+# the settings of formats 5 and 6, the patches of formats 1 and 2
 # (`oc_core::formats::v0_8`).
 "formats-0.8" = ["converters"]
 # The reading helpers every release's converter shares: implied by each

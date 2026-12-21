@@ -29,8 +29,8 @@ use serde::{Deserialize, Serialize};
 use crate::patch::{Malformed, PatchDirectory, PatchOutcome, PatchRequest, Restored};
 use crate::patches::{PatchPage, PatchPageOutcome};
 use crate::platform::{
-    AnalogIn, AnalogOut, Button, CV_CHANNELS, Clock, Controls, CvChannel, DigitalIn, Display,
-    ENCODERS, MilliVolts, TRIGGER_CHANNELS, TriggerChannel,
+    AnalogIn, AnalogOut, Button, CV_CHANNELS, Clock, ControlEvents, Controls, CvChannel, DigitalIn,
+    Display, ENCODERS, MilliVolts, TRIGGER_CHANNELS, TriggerChannel,
 };
 use crate::playback::Patch;
 use crate::profile::{Profile, Stage};
@@ -38,7 +38,7 @@ use crate::render_cache::RenderCache;
 use crate::replace::{Choice, ReplacePage};
 use crate::routing::{RoutingOutcome, RoutingPage};
 use crate::screensaver::Screensaver;
-use crate::settings::{ChordPage, Settings};
+use crate::settings::{ChordPage, ScreensaverDelay, Settings};
 use crate::shared::SharedId;
 use crate::shared::page::{ClockCellsPage, Origin};
 use crate::splash::SplashScreen;
@@ -166,8 +166,10 @@ enum Screen {
     /// After the splash, what is stored in an older format than this
     /// firmware's, until a click (journal/D-076).
     Notice,
-    /// The screensaver, from the global page, until a button is pressed or
-    /// an encoder turned; the applets play on behind it. Its state lives
+    /// The screensaver, from the global page, or by itself over the
+    /// applet's screen once the panel has gone untouched for `SETUP`'s
+    /// delay, until a button is pressed or an encoder turned; the applets
+    /// play on behind it. Its state lives
     /// here, so that nothing of it is kept while it is off (journal/D-070).
     Screensaver(Screensaver),
 }
@@ -213,6 +215,11 @@ pub struct Engine<A, O, D, C, K, S> {
     /// Microseconds the encoders are still swallowed for, after a turn
     /// stopped the screensaver: [`WAKE_QUIET_MICROS`] again at each detent.
     waking: u32,
+    /// Microseconds of the ticks' time since the panel was last touched,
+    /// held at the most a `u32` counts, which outlasts the longest
+    /// [`ScreensaverDelay`]: what starts the screensaver by itself
+    /// (journal/D-070).
+    idle_micros: u32,
     /// The buttons as last seen during the splash screen: what is still held
     /// when it ends picks the boot gesture.
     boot_buttons: ButtonEvents,
@@ -364,6 +371,7 @@ where
             previous_micros: None,
             paces: [Pace::new(); ENCODERS],
             waking: 0,
+            idle_micros: 0,
             last_duration_micros: 0,
             render_interval: DEFAULT_RENDER_INTERVAL,
             ticks_since_render: 0,
@@ -453,6 +461,9 @@ where
         let mark = self.clock.fine_count();
         let mut snapshot = self.acquire(elapsed);
         self.record_since(Stage::Acquire, mark);
+        // Read as the backend gave them, before any page or the screensaver
+        // takes them (journal/D-070).
+        let touched = panel_touched(snapshot.controls);
         // The settings screen and the wizard read the encoders as wired (see
         // `crate::system`); everything else follows the reversal setting.
         let wired = snapshot.controls.encoder_delta;
@@ -471,6 +482,7 @@ where
             self.buttons.swallow();
         }
         self.swallow_waking_turn(&mut snapshot);
+        self.start_screensaver_when_idle(touched, elapsed);
 
         // The applet keeps running while the menu is up: time advances, the
         // inputs still reach it and its outputs stay live. Only the panel
@@ -630,6 +642,7 @@ where
         self.boot_buttons = ButtonEvents::default();
         self.screen = Screen::Splash;
         self.render_cache = RenderCache::Empty;
+        self.idle_micros = 0;
         self.tick_count = 0;
         self.previous_micros = None;
         self.previous_fine = None;
@@ -1248,6 +1261,29 @@ where
         }
     }
 
+    /// Counts the time since the panel was last `touched`, and starts the
+    /// screensaver once it reaches `SETUP`'s delay, over the applet's own
+    /// screen or the boot's notice only: a page of the engine waits until
+    /// it is left, by a click that is a touch, and waking comes back to the
+    /// applet as after a start by hand, with nothing else to remember. The
+    /// notice opens with no hand near the panel and holds nothing; waking
+    /// dismisses it as `LATER` does (journal/D-070).
+    fn start_screensaver_when_idle(&mut self, touched: bool, elapsed: u32) {
+        self.idle_micros = if touched {
+            0
+        } else {
+            self.idle_micros.saturating_add(elapsed)
+        };
+        let due = self
+            .settings
+            .screensaver_delay
+            .micros()
+            .is_some_and(|delay| self.idle_micros >= delay);
+        if due && matches!(self.screen, Screen::App | Screen::Notice) {
+            self.screen = Screen::Screensaver(Screensaver::new());
+        }
+    }
+
     /// Swallows the rest of a turn that stopped the screensaver: the
     /// encoders reach no one until they have been still for
     /// [`WAKE_QUIET_MICROS`], and their pace starts afresh, so that the
@@ -1796,6 +1832,31 @@ where
         )
     }
 }
+
+/// Whether a hand is on the panel this tick: any button down, held or
+/// going down, so that a switch held as a gate keeps the screensaver off,
+/// or a detent of either encoder (journal/D-070). The inputs and the probe
+/// are not the panel.
+fn panel_touched(controls: ControlEvents) -> bool {
+    controls.button_down.iter().any(|&down| down)
+        || controls.encoder_delta.iter().any(|&detents| detents != 0)
+}
+
+/// Every delay computed when the core is built: one longer than a `u32` of
+/// microseconds counts, which the engine's count without a touch could
+/// never reach, stops the build (journal/D-070).
+const _: () = {
+    let mut index = 0;
+    while index < ScreensaverDelay::ALL.len() {
+        if let Some(micros) = ScreensaverDelay::ALL[index].micros() {
+            assert!(
+                micros < u32::MAX,
+                "a delay the engine's count never reaches"
+            );
+        }
+        index += 1;
+    }
+};
 
 /// Converts a raw microsecond difference into a plausible duration.
 fn clamp_duration(raw: u64) -> u32 {
