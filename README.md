@@ -1355,6 +1355,18 @@ ticks, which is the same gesture the engine sees from two thumbs. Everything
 after that — moving the highlight, launching — works from the panel as usual.
 **Open the page SETUP names** does the same for both encoder switches.
 
+**Patches to and from a file.** *Save patches…*, in the same menu, writes
+the module's eight patches to the file the browser simulator's *Download
+patches* gives and the terminal simulator's `--patches` keeps. *Load
+patches…* takes such a file in place of every patch, and loads the one last
+loaded or saved, as the module does at power-up; Rack's undo puts the
+patches back as they were. A demo of the browser simulator comes to Rack
+this way: *Play the demo*, *Download patches*, then *Load patches…* in Rack.
+The file holds the patches alone: what the page plugs into the inputs and
+where it sends the outputs are Rack's cables to patch.
+`cargo xtask patches export` turns the file into patch files for `cargo
+probe load` (journal/D-015, R-new-patch-files).
+
 The plugin builds and links against a real Rack SDK (2.6.x) and loads in
 Rack, but it has not been checked systematically there, nor its audio
 listened to: treat the panel layout and the encoder-emulation-via-knob

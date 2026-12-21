@@ -20,7 +20,8 @@ use oc_core::testing::adc_reading;
 use oc_vcv_ffi::{
     OcEngine, oc_engine_audio, oc_engine_button, oc_engine_buttons, oc_engine_cv_channels,
     oc_engine_cv_out, oc_engine_encoder, oc_engine_encoders, oc_engine_framebuffer_copy,
-    oc_engine_framebuffer_len, oc_engine_free, oc_engine_new, oc_engine_patches_load,
+    oc_engine_framebuffer_len, oc_engine_free, oc_engine_new, oc_engine_patches_image,
+    oc_engine_patches_image_len, oc_engine_patches_image_load, oc_engine_patches_load,
     oc_engine_patches_max_len, oc_engine_patches_save, oc_engine_set_cv_in, oc_engine_set_trigger,
     oc_engine_settings_load, oc_engine_settings_max_len, oc_engine_settings_save, oc_engine_tick,
     oc_engine_trigger_channels,
@@ -74,6 +75,16 @@ fn null_engine_pointers_are_safe_everywhere() {
             0
         );
         assert!(frame.iter().all(|&byte| byte == 0xAA), "nothing written");
+        let mut image = vec![0xAA; oc_engine_patches_image_len()];
+        assert_eq!(
+            oc_engine_patches_image(null_mut, image.as_mut_ptr(), image.len()),
+            0
+        );
+        assert!(image.iter().all(|&byte| byte == 0xAA), "nothing written");
+        assert_eq!(
+            oc_engine_patches_image_load(null_mut, image.as_ptr(), image.len()),
+            -2
+        );
     }
 }
 
@@ -270,21 +281,51 @@ fn the_audio_call_plays_a_tone_between_ticks() {
     }
 }
 
-/// The bytes of a bank of patches whose last, in slot 3, runs `app` alone.
-fn bank_of(app: oc_core::apps::AppId) -> Vec<u8> {
-    use oc_core::patch::{PatchName, PatchRequest, PatchSlot, PatchStore, serve};
+/// A store of patches whose last, in slot 3, runs `app` alone, in a flash
+/// held in memory as the simulators keep theirs.
+fn store_of(app: oc_core::apps::AppId) -> Store {
+    use oc_core::patch::{PatchName, PatchRequest, PatchSlot, serve};
     use oc_core::testing::{PatchMemoryFlash, mock_engine};
 
     let mut engine = mock_engine(0);
     engine.select_app(app);
-    let mut store = PatchStore::new(PatchMemoryFlash::erased(), Box::default());
+    let mut store = Store::new(PatchMemoryFlash::erased(), Box::default());
     let slot = PatchSlot::ALL[2];
     engine.request_patch(PatchRequest::Save(slot, PatchName::default_for(slot)));
     serve(&mut engine, Some(&mut store));
+    store
+}
+
+/// The patch store the tests build, as `oc-sim` keeps one.
+type Store = oc_core::patch::PatchStore<
+    oc_core::testing::PatchMemoryFlash,
+    Box<oc_core::patch::PatchBuffers>,
+>;
+
+/// The bytes Rack's document keeps of `store`'s patches.
+fn bank_from(store: &mut Store) -> Vec<u8> {
     let mut bank = vec![0; oc_engine_patches_max_len()];
     let len = store.export(&mut bank).unwrap();
     bank.truncate(len);
     bank
+}
+
+/// The bytes of a bank of patches whose last, in slot 3, runs `app` alone.
+fn bank_of(app: oc_core::apps::AppId) -> Vec<u8> {
+    bank_from(&mut store_of(app))
+}
+
+/// The bytes Rack's document keeps of `engine`'s patches.
+///
+/// # Safety
+///
+/// `engine` must be live.
+unsafe fn saved_bank(engine: *mut OcEngine) -> Vec<u8> {
+    let mut saved = vec![0; oc_engine_patches_max_len()];
+    // SAFETY: `engine` is live, per the contract; `saved` is a whole vector.
+    let len = unsafe { oc_engine_patches_save(engine, saved.as_mut_ptr(), saved.len()) };
+    saved.truncate(len);
+    saved
 }
 
 /// Rack calls `dataToJson` and the screen's `draw` on its UI thread while
@@ -405,5 +446,145 @@ fn the_patches_round_trip_through_the_document() {
         assert!(!oc_engine_patches_load(again, std::ptr::null(), 0));
         oc_engine_free(engine);
         oc_engine_free(again);
+    }
+}
+
+/// The patches go to a file and come back as the browser's simulator and
+/// `oc-sim`'s `--patches` keep them: a flash image of the patch store, the
+/// last one loaded on the way in, as at power-up (journal/D-015,
+/// R-new-patch-files).
+#[test]
+fn the_patches_go_to_a_file_as_the_simulators_flash_image() {
+    let mut store = store_of(oc_core::apps::AppId::Scope);
+    let image = store.flash().as_bytes().to_vec();
+    let bank = bank_from(&mut store);
+    let engine = oc_engine_new();
+    let again = oc_engine_new();
+    // SAFETY: both engines are live until freed below; the buffers are
+    // whole vectors.
+    unsafe {
+        assert_eq!(
+            oc_engine_patches_image_len(),
+            oc_core::testing::PATCH_MEMORY_FLASH_BYTES
+        );
+        assert_eq!(
+            oc_engine_patches_image_load(engine, image.as_ptr(), image.len()),
+            1,
+            "the last patch, loaded"
+        );
+        assert_eq!(saved_bank(engine), bank, "Rack's document keeps them");
+
+        let mut file = vec![0; oc_engine_patches_image_len()];
+        assert_eq!(
+            oc_engine_patches_image(engine, file.as_mut_ptr(), file.len()),
+            file.len()
+        );
+        assert_eq!(
+            oc_engine_patches_image_load(again, file.as_ptr(), file.len()),
+            1
+        );
+        assert_eq!(
+            saved_bank(again),
+            bank,
+            "the same patches in another module"
+        );
+        oc_engine_free(engine);
+        oc_engine_free(again);
+    }
+}
+
+/// A file that is not a patches image changes nothing and says so; an
+/// erased one is a module without patches.
+#[test]
+fn a_file_of_another_size_leaves_the_patches_as_they_were() {
+    let bank = bank_of(oc_core::apps::AppId::Scope);
+    let engine = oc_engine_new();
+    // SAFETY: `engine` is live until freed below; the buffers are whole
+    // vectors.
+    unsafe {
+        assert!(oc_engine_patches_load(engine, bank.as_ptr(), bank.len()));
+        let short = vec![0xFF; oc_engine_patches_image_len() - 1];
+        assert_eq!(
+            oc_engine_patches_image_load(engine, short.as_ptr(), short.len()),
+            -1
+        );
+        assert_eq!(
+            oc_engine_patches_image_load(engine, std::ptr::null(), 0),
+            -2
+        );
+        assert_eq!(saved_bank(engine), bank, "nothing changed");
+
+        let mut file = vec![0; 3];
+        assert_eq!(
+            oc_engine_patches_image(engine, file.as_mut_ptr(), file.len()),
+            0,
+            "too short"
+        );
+
+        let erased = vec![0xFF; oc_engine_patches_image_len()];
+        assert_eq!(
+            oc_engine_patches_image_load(engine, erased.as_ptr(), erased.len()),
+            0,
+            "no patch"
+        );
+        assert_ne!(saved_bank(engine), bank, "the patches gone");
+        oc_engine_free(engine);
+    }
+}
+
+/// Rack's undo after a load puts back a document whose bank has no patch to
+/// load: the module then plays nothing, as one without patches starts,
+/// rather than the applets of the file just undone (journal/D-015,
+/// R-new-patch-files).
+#[test]
+fn patches_with_none_to_load_empty_the_slots() {
+    let mut store = store_of(oc_core::apps::AppId::Scope);
+    let image = store.flash().as_bytes().to_vec();
+    let empty = bank_from(&mut Store::new(
+        oc_core::testing::PatchMemoryFlash::erased(),
+        Box::default(),
+    ));
+    let engine = oc_engine_new();
+    let fresh = oc_engine_new();
+    // SAFETY: both engines are live until freed below; the buffers are
+    // whole vectors.
+    unsafe {
+        assert_eq!(
+            oc_engine_patches_image_load(engine, image.as_ptr(), image.len()),
+            1
+        );
+        skip_boot(engine);
+        skip_boot(fresh);
+        assert_ne!(frame_of(engine), frame_of(fresh), "SCOPE plays");
+
+        assert!(oc_engine_patches_load(engine, empty.as_ptr(), empty.len()));
+        let ticks = u64::from(DURATION_MICROS / 1_000 + 2);
+        for step in ticks..ticks + 10 {
+            oc_engine_tick(engine, (step + 1) * 1_000);
+            oc_engine_tick(fresh, (step + 1) * 1_000);
+        }
+        assert_eq!(frame_of(engine), frame_of(fresh), "every slot empty");
+        oc_engine_free(engine);
+        oc_engine_free(fresh);
+    }
+}
+
+/// An image of the right size that does not read leaves the patches as
+/// they were, and says so.
+#[test]
+fn an_unreadable_image_leaves_the_patches_as_they_were() {
+    let bank = bank_of(oc_core::apps::AppId::Scope);
+    let engine = oc_engine_new();
+    // SAFETY: `engine` is live until freed below; the buffers are whole
+    // vectors.
+    unsafe {
+        assert!(oc_engine_patches_load(engine, bank.as_ptr(), bank.len()));
+        let garbage = vec![0; oc_engine_patches_image_len()];
+        assert_eq!(
+            oc_engine_patches_image_load(engine, garbage.as_ptr(), garbage.len()),
+            2
+        );
+        assert_eq!(saved_bank(engine), bank, "nothing changed");
+        oc_engine_free(engine);
     }
 }

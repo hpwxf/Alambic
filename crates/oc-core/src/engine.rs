@@ -602,6 +602,15 @@ where
         }
     }
 
+    /// Puts the module back as it starts without a patch, as `PATCH RESET`
+    /// does but without its notice: for a host that replaces the stored
+    /// patches by some with none to load, VCV Rack's undo of a load among
+    /// them (journal/D-015, R-new-patch-files). The stored patches are not
+    /// touched.
+    pub fn reset_patch(&mut self) {
+        self.apps.reset_patch();
+    }
+
     /// Restarts the engine as if freshly powered on: every slot emptied
     /// (journal/D-060, revision of 2026-12-06) and the boot splash screen
     /// played again before normal execution resumes.

@@ -3,7 +3,11 @@
 #include <cassert>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
+#include <string>
 #include <vector>
+
+#include <osdialog.h>
 
 #include "oc_vcv_ffi.h"
 #include "plugin.hpp"
@@ -230,6 +234,97 @@ struct Alambic : Module {
         }
     }
 
+    // The module's patches to and from a file, as the browser's simulator
+    // downloads and loads them: the flash image that `oc-sim --patches`
+    // keeps and `cargo xtask patches export` reads (journal/D-015,
+    // R-new-patch-files). The context menu runs on the UI thread, beside
+    // process(): the ABI takes the engine's lock (R4).
+    void savePatchesFile() {
+        std::vector<uint8_t> image(oc_engine_patches_image_len());
+        if (oc_engine_patches_image(engine, image.data(), image.size()) != image.size()) {
+            return;
+        }
+        std::string path = chooseFile(OSDIALOG_SAVE, "alambic-patches.bin");
+        if (path.empty()) {
+            return;
+        }
+        // As Rack's own save dialogs: a name typed without an extension
+        // would be hidden from the load dialog's filter.
+        if (system::getExtension(path).empty()) {
+            path += ".bin";
+        }
+        try {
+            system::writeFile(path, image);
+        } catch (Exception &error) {
+            warn("Could not write the patches: " + std::string(error.what()));
+        }
+    }
+
+    // Replaces every patch by a file's, then loads the last one loaded or
+    // saved, as the module does at power-up. Rack's undo puts the patches
+    // back, through dataFromJson, and loads their last one; with none, every
+    // slot is emptied.
+    void loadPatchesFile() {
+        const std::string path = chooseFile(OSDIALOG_OPEN, nullptr);
+        if (path.empty()) {
+            return;
+        }
+        const uint64_t size = system::getFileSize(path);
+        if (size != oc_engine_patches_image_len()) {
+            warn("That file is not a patches image: " + std::to_string(size) +
+                 " bytes, where an image of Alambic's patches has " +
+                 std::to_string(oc_engine_patches_image_len()) + ".");
+            return;
+        }
+        std::vector<uint8_t> image;
+        try {
+            image = system::readFile(path);
+        } catch (Exception &error) {
+            warn("Could not read the patches: " + std::string(error.what()));
+            return;
+        }
+        auto *change = new history::ModuleChange;
+        change->name = "load Alambic patches";
+        change->moduleId = id;
+        change->oldModuleJ = APP->engine->moduleToJson(this);
+        const int32_t verdict = oc_engine_patches_image_load(engine, image.data(), image.size());
+        if (verdict == 2 || verdict == -1) {
+            // Nothing changed: no step to undo.
+            delete change;
+            warn(verdict == 2 ? "The patches in that file could not be read: the module keeps its own."
+                              : "That file is not a patches image.");
+            return;
+        }
+        // From here the patches may have changed, a failure (-2) included:
+        // the step is undoable whatever happened.
+        change->newModuleJ = APP->engine->moduleToJson(this);
+        APP->history->push(change);
+        if (verdict == -2) {
+            warn("The module failed while loading the patches: they may be lost. Undo puts them back.");
+        } else if (verdict == 3) {
+            warn("The last patch in that file is another version's: it stays in its slot as ????, "
+                 "and the module keeps what it plays.");
+        }
+    }
+
+    // The file dialog, its filter on the extension the browser's simulator
+    // gives its downloads; empty when cancelled.
+    static std::string chooseFile(osdialog_file_action action, const char *name) {
+        osdialog_filters *filters = osdialog_filters_parse("Alambic patches (.bin):bin");
+        char *chosen = osdialog_file(action, nullptr, name, filters);
+        osdialog_filters_free(filters);
+        if (chosen == nullptr) {
+            return {};
+        }
+        std::string path = chosen;
+        std::free(chosen);
+        return path;
+    }
+
+    static void warn(const std::string &text) {
+        osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, text.c_str());
+    }
+
     // Converts a knob's movement since the last call into whole detents,
     // carrying the fractional remainder forward so it is never lost.
     int8_t encoderDelta(int index, float value) {
@@ -424,6 +519,11 @@ struct AlambicWidget : ModuleWidget {
                                        [alambic]() { alambic->requestAppMenu(); }));
         menu->addChild(createMenuItem("Open the page SETUP names", "both encoders",
                                        [alambic]() { alambic->requestEncoderChord(); }));
+        menu->addChild(new MenuSeparator);
+        menu->addChild(createMenuItem("Load patches…", "",
+                                       [alambic]() { alambic->loadPatchesFile(); }));
+        menu->addChild(createMenuItem("Save patches…", "",
+                                       [alambic]() { alambic->savePatchesFile(); }));
     }
 };
 
