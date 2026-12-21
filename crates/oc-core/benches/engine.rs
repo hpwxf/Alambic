@@ -59,7 +59,7 @@ fn busy_snapshot() -> InputSnapshot {
 }
 
 /// Four applets playing, their settings and their inputs on the module's
-/// clock and its eight cells if `shared`, on the jacks if not
+/// clock and its twelve cells if `shared`, on the jacks if not
 /// (journal/D-074).
 fn four_apps(shared: bool) -> MockEngine {
     let mut engine = mock_engine(0);
@@ -94,7 +94,9 @@ fn four_apps(shared: bool) -> MockEngine {
         if shared {
             host.set_input(slot, 0, clock).unwrap();
         }
-        for (count, cell) in CellId::ALL.into_iter().enumerate() {
+        // The first eight cells, as when there were no more: the same
+        // assignments, the four cells past them computed all the same.
+        for (count, cell) in CellId::ALL.into_iter().take(8).enumerate() {
             let jack = CvChannel::ALL[count % CvChannel::ALL.len()];
             let assign = Assign {
                 input: Some(if shared {

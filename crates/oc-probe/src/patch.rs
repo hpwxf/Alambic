@@ -99,7 +99,7 @@ const IN_SLOT: [&str; 7] = [
 /// One of the module's cells.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CellPatch {
-    /// Which one, `G1` to `G8`.
+    /// Which one, `G1` to `G12`.
     pub cell: String,
     /// Its settings, each by the name its page gives it, `KIND` among them;
     /// one left out is as a free cell keeps it.

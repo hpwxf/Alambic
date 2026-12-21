@@ -1448,3 +1448,158 @@ fn migrate_writes_nothing_that_would_not_load() {
     assert_eq!(store.load(slot).unwrap().unwrap(), cut, "untouched");
     assert!(engine.patch_directory().older(slot));
 }
+
+/// What the patch `patches/format-3-eight-cells.record` sets each of its
+/// cells to, every kind among them.
+fn eight_cells() -> [CellSettings; 8] {
+    let clock = InputSource::Clock(Ratio::times(4).unwrap());
+    let base = CellSettings::DEFAULT;
+    [
+        CellSettings {
+            kind: CellKind::Number,
+            number: 16,
+            ..base
+        },
+        CellSettings {
+            kind: CellKind::Volts,
+            volts_mv: -2_500,
+            ..base
+        },
+        CellSettings {
+            kind: CellKind::Lfo,
+            shape: LfoShape::Random,
+            synced: true,
+            ratio: Ratio::every(4).unwrap(),
+            ..base
+        },
+        CellSettings {
+            kind: CellKind::Env,
+            input: clock,
+            attack_ms: 0,
+            hold_ms: 80,
+            decay_ms: 0,
+            ..base
+        },
+        CellSettings {
+            kind: CellKind::Sample,
+            input: InputSource::Jack(1),
+            signal: InputSource::Cell(CellId::ALL[2]),
+            taking: Taking::Track,
+            ..base
+        },
+        CellSettings {
+            kind: CellKind::Vca,
+            input: InputSource::Cell(CellId::ALL[3]),
+            signal: InputSource::Jack(0),
+            ..base
+        },
+        CellSettings {
+            kind: CellKind::Number,
+            number: -9_999,
+            ..base
+        },
+        CellSettings {
+            kind: CellKind::Lfo,
+            shape: LfoShape::Triangle,
+            bipolar: true,
+            rate_mhz: 2_500,
+            ..base
+        },
+    ]
+}
+
+/// A patch captured by the firmware of eight cells (the commit before
+/// journal/D-074's revision for twelve), its cells as [`eight_cells`] sets
+/// them: no other cell is in it.
+const EIGHT_CELLS: &[u8] = include_bytes!("patches/format-3-eight-cells.record");
+
+/// Every cell set, a different way each: the eight of [`eight_cells`], then
+/// four more.
+fn twelve_cells() -> Vec<CellSettings> {
+    let mut cells = eight_cells().to_vec();
+    cells.extend([
+        CellSettings {
+            kind: CellKind::Number,
+            number: 12,
+            ..CellSettings::DEFAULT
+        },
+        CellSettings {
+            kind: CellKind::Vca,
+            signal: InputSource::Cell(CellId::new(8).unwrap()),
+            input: InputSource::Cell(CellId::ALL[1]),
+            ..CellSettings::DEFAULT
+        },
+        CellSettings {
+            kind: CellKind::Env,
+            gated: true,
+            input: InputSource::Jack(3),
+            sustain: 40,
+            ..CellSettings::DEFAULT
+        },
+        fullest_cell(),
+    ]);
+    cells
+}
+
+#[test]
+fn every_one_of_twelve_cells_comes_back_from_the_store() {
+    assert_eq!(CellId::ALL.len(), 12);
+    let mut store = store();
+    let mut engine = rich_engine();
+    let host = engine.apps_mut();
+    for (cell, settings) in CellId::ALL.into_iter().zip(twelve_cells()) {
+        host.set_cell(cell, settings).unwrap();
+    }
+    tick(&mut engine);
+    let shared = shared_kept(engine.apps());
+    let slot = PatchSlot::ALL[0];
+    let name = PatchName::from_text("TWELVE");
+    assert_eq!(
+        ask(&mut engine, &mut store, PatchRequest::Save(slot, name)),
+        PatchOutcome::Saved
+    );
+    engine.apps_mut().reset_patch();
+    assert_ne!(shared_kept(engine.apps()), shared);
+    assert_eq!(
+        ask(&mut engine, &mut store, PatchRequest::Load(slot)),
+        PatchOutcome::Loaded
+    );
+    assert_eq!(shared_kept(engine.apps()), shared);
+}
+
+#[test]
+fn a_patch_of_eight_cells_reads_with_the_others_free() {
+    assert_eq!(EIGHT_CELLS[0], FORMAT, "no new format");
+    let mut engine = rich_engine();
+    // Every cell busy before: those the patch leaves out are freed.
+    let host = engine.apps_mut();
+    for (cell, settings) in CellId::ALL.into_iter().zip(twelve_cells()) {
+        host.set_cell(cell, settings).unwrap();
+    }
+    let restored = engine.restore_patch(EIGHT_CELLS).unwrap();
+    assert_eq!(restored.skipped, 0);
+    let (_, cells) = shared_kept(engine.apps());
+    assert_eq!(cells[..8], eight_cells());
+    assert_eq!(cells[8..], [CellSettings::DEFAULT; 4], "G9 to G12 free");
+}
+
+#[test]
+fn a_cell_past_the_last_is_passed_over_and_counted() {
+    let engine = mock_engine(0);
+    let free = capture(&engine, "LATER");
+    // The count of cells is the last byte of a patch with none.
+    assert_eq!(free.last(), Some(&0));
+    let mut engine = mock_engine(0);
+    let last = CellId::ALL[CellId::ALL.len() - 1];
+    engine.apps_mut().set_cell(last, eight_cells()[0]).unwrap();
+    let mut bytes = capture(&engine, "LATER");
+    let at = free.len();
+    assert_eq!((bytes[at - 1], bytes[at]), (1, 11), "one cell, G12");
+    // As a firmware of more cells would write its thirteenth.
+    bytes[at] = 12;
+    let mut other = mock_engine(0);
+    let restored = other.restore_patch(&bytes).unwrap();
+    assert_eq!(restored.skipped, 1);
+    let (_, cells) = shared_kept(other.apps());
+    assert!(cells.iter().all(|cell| *cell == CellSettings::DEFAULT));
+}

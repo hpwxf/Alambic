@@ -801,6 +801,19 @@ fn a_cell_is_made_from_the_submenu_that_will_read_it() {
 }
 
 #[test]
+fn the_twelfth_cell_is_set_from_its_page_and_read_by_a_submenu() {
+    let mut simulator = replay("twelfth_cell");
+    assert!(!simulator.shared_is_open());
+    let cell = CellId::ALL[CellId::ALL.len() - 1];
+    assert_eq!(cell.name(), "G12");
+    let host = simulator.apps();
+    assert_eq!(host.cells().settings(cell).kind, CellKind::Volts);
+    let detune = host.assign(0, 1).and_then(|assign| assign.input);
+    assert_eq!(detune, Some(Source::Cell(cell)));
+    assert_screen_matches(&mut simulator, "twelfth_cell");
+}
+
+#[test]
 fn an_inputs_page_traces_it_before_and_after_its_operations() {
     let mut simulator = replay("input_page");
     let detune = simulator.apps().assign(0, 1).expect("assignable");
@@ -931,6 +944,7 @@ fn every_scenario_file_has_a_test_and_a_snapshot() {
         "shared_cell",
         "shared_vca",
         "cell_from_submenu",
+        "twelfth_cell",
         "input_page",
         "shared_clock",
         "shared_page",

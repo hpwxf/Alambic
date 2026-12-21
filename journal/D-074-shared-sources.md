@@ -1,12 +1,12 @@
-# D-074 — Shared sources: a global clock, and eight cells any input can read
+# D-074 — Shared sources: a global clock, and twelve cells any input can read
 
 | | |
 |---|---|
 | **Identifier** | D-074 |
-| **Date** | 2026-12-21 (last revision, [R12](#r12)) |
+| **Date** | 2026-12-21 (last revision, [R-new-twelve](#r-new-twelve)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `shared-sources`, step 28; [R11](#r11): branch `panel-fixes`; [R12](#r12): branch `readme-v0.9` |
+| **Commits** | branch `shared-sources`, step 28; [R11](#r11): branch `panel-fixes`; [R12](#r12): branch `readme-v0.9`; [R-new-twelve](#r-new-twelve): branch `twelve-cells` |
 | **Relations** | read through D-048's `Source` and `InputSource`, and D-035's `Assign`; the assignment submenu's state in the applet, its request to open a cell in the host's pool (D-056); the trigger delay applied once, at the reader's input (D-053), but for `S&H`, which pairs an edge with a CV converted after it (D-055); the page from `GLOBAL` (D-054); kept in the patch (D-060) and its file (D-050); the left encoder's lists (D-069); the switch that enters and the one that leaves (D-075) |
 
 ## 1. Context
@@ -83,10 +83,16 @@ Own ports and shaped ports are a revision of D-048. This entry is about what bel
 * in the system settings;
 * **in the patch**.
 
+**How many cells** ([R-new-twelve](#r-new-twelve)):
+
+* eight, the first count;
+* **twelve**;
+* sixteen or more.
+
 ## 3. Decision
 
-**A shared source** belongs to the module, not to an applet: the clock `CLK`, its reset `RST`, and eight cells `G1` to
-`G8` (`oc_core::shared`). An assignment reads a cell (`Source::Cell`); an input port reads the clock at a ratio, its
+**A shared source** belongs to the module, not to an applet: the clock `CLK`, its reset `RST`, and twelve cells `G1` to
+`G12` (`oc_core::shared`, [R-new-twelve](#r-new-twelve)). An assignment reads a cell (`Source::Cell`); an input port reads the clock at a ratio, its
 reset, or a cell (`InputSource::Clock`, `ClockReset`, `Cell`).
 
 **The clock** (`shared::clock`):
@@ -157,13 +163,13 @@ reset, or a cell (`InputSource::Clock`, `ClockReset`, `Cell`).
   through `OFF` to the kinds that give a level, so that a setting being given an LFO is not set to a number on the way
   ([R2](#r2)).
 
-**Order within a tick:** the clock, then `G1` to `G8`, then the slots in the order of their links (D-048). The clock
+**Order within a tick:** the clock, then `G1` to `G12`, then the slots in the order of their links (D-048). The clock
 and the cells reach the applets within the tick. A cell reads an applet's port as of the previous tick, a cell before
 it on this tick, itself and those after it on the previous one.
 
 **On the panel:**
 
-* the global page opens `CLOCK & CELLS`, the page named as its first line ([R11](#r11), [R12](#r12)): a line for the clock and one per cell, nine that scroll. The left encoder
+* the global page opens `CLOCK & CELLS`, the page named as its first line ([R11](#r11), [R12](#r12)): a line for the clock and one per cell, thirteen that scroll ([R-new-twelve](#r-new-twelve)). The left encoder
   picks, the right one turns the main value (`BPM`, a number, a level, an LFO's rate, an envelope's `HOLD`, or
   its `RELEASE` under a gate, the `SOURCE` of `S&H` and `VCA`); a free cell has none ([R2](#r2));
 * the **right click opens the source read** ([R5](#r5)), wherever `CLK` or a cell is named: in the assignment submenu, on
@@ -185,10 +191,13 @@ it on this tick, itself and those after it on the previous one.
 
 **In a patch:** the clock and the cells are saved with it, each with its length, so that a kind or a setting a
 firmware does not know is passed over and counted, and one that is missing takes its default (D-060); in its file, as
-`[clock]` and `[[cells]]` (D-050, R9). `PATCH RESET` gives `INT`, 120 BPM and every cell `OFF`.
+`[clock]` and `[[cells]]` (D-050, R9). `PATCH RESET` gives `INT`, 120 BPM and every cell `OFF`. A cell is listed by its
+number, and only if it is not free ([R-new-twelve](#r-new-twelve)): a patch of eight cells reads with `G9` to `G12`
+free, and a cell past the last of the firmware that reads the patch is passed over and counted, as an unknown kind is;
+neither asks for a new format of the patch or of its file.
 
 **From the host** ([R4](#r4)), protocol 18: `ListShared` answers the clock with the tempo it goes at, then each cell with
-what it gives; `SetClock` and `SetCell` set all the settings of one at a time, within what the page allows, and answer
+what it gives, twelve from protocol 24 ([R-new-twelve](#r-new-twelve)); `SetClock` and `SetCell` set all the settings of one at a time, within what the page allows, and answer
 it as it now is. `cargo probe clock` and `cells` take its settings under the names of its page, in any order; the web
 page shows them all, each list offering what the module takes.
 
@@ -215,13 +224,21 @@ page shows them all, each list offering what the module takes.
   again.
 * **The right click rather than the left one** ([R5](#r5)). The right switch enters on every page, the left one leaves
   (D-075); the first version had it the other way round, the right click closing the submenu then.
-* **Cells before the slots rather than among them.** A link order per cell would add eight nodes to the graph for a
+* **Cells before the slots rather than among them.** A link order per cell would add twelve nodes to the graph for a
   tick saved on a modulation; the clock and an envelope started by a jack reach the applets on the tick as it is.
 * **In the patch rather than in the system settings.** A patch that reads `G1` means nothing without it.
+* **Twelve cells rather than eight or sixteen** ([R-new-twelve](#r-new-twelve)). Twelve were asked for; sixteen were
+  not. Each cell costs its state in the engine, its reading in each `InputSnapshot` and, once set, its share of a
+  tick (measured in `docs/plan/avancement/douze-cellules.md`). The page holds the count by scrolling, as it did nine
+  lines.
+* **The count raises the protocol rather than leaving it** ([R-new-twelve](#r-new-twelve)). No message changes its
+  encoding, but a tool of protocol 23 would name `G9` to `G12` `?`, and its web page refuse the list as incomplete;
+  a raised protocol says to update the tool, as it did for the ports past the fourth (D-046).
 
 ## 5. What would change our mind
 
-* Eight cells running short: more of them, or a function of its own in the assignment for the simplest (a slew).
+* Twelve cells running short: more of them, each its state in the engine and its reading in every `InputSnapshot`, or a
+  function of its own in the assignment for the simplest (a slew).
 * A modulation through an applet's port heard late by its tick: cells in the link order.
 * The stack or the ITCM running short (`cargo xtask size`): the shared levels passed by reference rather than in each
   applet's `InputSnapshot`.
@@ -403,3 +420,21 @@ setting of the cell. An elbow now ties it to the line over it, and its name is s
   become `[[cells]]`, `[[global]]` still read (D-050, R9). In the code, the variants that
   read a cell are `Source::Cell` and `InputSource::Cell`, no longer `Global`.
 * Asked for after a review of the README's terms.
+
+<a id="r-new-twelve"></a>
+
+### R-new-twelve — 2026-12-21: twelve cells
+
+* The module has twelve cells, `G1` to `G12`, where it had eight. Asked for by the user.
+* `CLOCK & CELLS` lists thirteen lines, which scroll and go round as the nine did (D-069). `G10` to `G12` take a
+  column no wider than `CLK`; the longest source a submenu names, `G12:VOLT`, still leaves the arrow clear of `SRC`
+  (D-035).
+* A patch lists the cells it sets by their number: one of eight reads with `G9` to `G12` free, and a cell past the
+  last of the firmware that reads it is passed over and counted, as an unknown kind is. Patch format 3 and the file's
+  format 3 stay; the fullest patch, twelve cells at their fullest, still fits `RECORD_MAX` (D-060).
+* No message changes its encoding, but `ListShared` answers twelve cells: protocol 24, so that a tool of 23 is told to
+  update rather than name `G9` to `G12` `?`. The web page's codes for the clock's reset and ratios move past the
+  twelve cells; they are the page's own, never stored.
+* Measured (`cargo xtask size`, host benches; `docs/plan/avancement/douze-cellules.md`): the engine's static
+  +368 bytes (four cells of 92), the deepest stack +72 bytes, 4 496 left; `.text` −204 bytes. Not yet measured on the
+  module: a tick with twelve cells busy.

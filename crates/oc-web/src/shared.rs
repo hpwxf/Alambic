@@ -272,8 +272,8 @@ mod tests {
     fn the_clock_and_the_cells_show_and_set_as_their_pages_do() {
         let mut module = Module::running(AppId::Ratchet);
         let mut view = listed(&mut module);
-        assert_eq!(view.len(), 9);
-        assert_eq!((view.name(0), view.name(8)), ("CLK".into(), "G8".into()));
+        assert_eq!(view.len(), 13, "the clock, then twelve cells");
+        assert_eq!((view.name(0), view.name(12)), ("CLK".into(), "G12".into()));
         assert_eq!(view.now(0), "120 BPM");
         assert_eq!(view.fields(0), ["SOURCE", "BPM", "PPB", "RUN", "RESET"]);
         assert_eq!(view.fields(1), ["KIND"], "a free cell has no other");

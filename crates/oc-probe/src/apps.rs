@@ -140,7 +140,7 @@ pub fn parse_output(text: &str) -> Result<Option<u8>, String> {
 /// `cv4` or `tr1` to `tr4` for a trigger, an instance's port by
 /// its slot and the name `ports` gives it, `1:brst`, or its rank, `1:#2`
 /// (journal/D-048), for a trigger the module's clock at a ratio, `clk`,
-/// `clkx4` or `clk/4`, or its reset, `rst`, one of its cells, `g1` to `g8`
+/// `clkx4` or `clk/4`, or its reset, `rst`, one of its cells, `g1` to `g12`
 /// (journal/D-074), or nothing, `off`.
 ///
 /// # Errors
@@ -175,7 +175,7 @@ pub fn parse_input_source(
     parse_jack(text, trigger).map(InputSource::Jack)
 }
 
-/// The module's cell `text` names, `g1` to `g8`, case ignored.
+/// The module's cell `text` names, `g1` to `g12`, case ignored.
 pub(crate) fn parse_cell(text: &str) -> Option<CellId> {
     let text = text.trim();
     CellId::ALL
@@ -633,7 +633,7 @@ pub fn parse_input_field(
                 "none" | "--" | "" => None,
                 source => Some(parse_source(source, ports).ok_or_else(|| {
                     format!(
-                        "{field}: cv1 to cv4, g1 to g8, a slot and a port's name (1:note), or none"
+                        "{field}: cv1 to cv4, g1 to g12, a slot and a port's name (1:note), or none"
                     )
                 })?),
             };
@@ -657,7 +657,7 @@ pub fn parse_input_field(
 }
 
 /// The input `text` names, in lower case: `cv1` to `cv4`, one of the module's
-/// cells, `g1` to `g8`, or the slot from 1 of an instance and its port's name,
+/// cells, `g1` to `g12`, or the slot from 1 of an instance and its port's name,
 /// `1:note`, or rank, `1:#1`.
 fn parse_source(text: &str, ports: &PortNames) -> Option<Source> {
     if let Some(number) = text.strip_prefix("cv") {
@@ -984,9 +984,11 @@ mod tests {
         assert_eq!(parse("2:CH1"), Ok(Some(Source::Lane { slot: 1, port: 1 })));
         assert_eq!(parse("1:#2"), Ok(Some(Source::Lane { slot: 0, port: 1 })));
         assert_eq!(parse("G8"), Ok(Some(Source::Cell(CellId::ALL[7]))));
+        let twelfth = CellId::new(11).map(Source::Cell);
+        assert_eq!(parse("g12"), Ok(twelfth), "two digits");
         assert_eq!(parse("none"), Ok(None));
         for wrong in [
-            "g0", "g9", "cv5", "2:sub", "1:note", "5:#1", "2:#13", "0:#1", "2", "1a",
+            "g0", "g13", "g012", "cv5", "2:sub", "1:note", "5:#1", "2:#13", "0:#1", "2", "1a",
         ] {
             assert!(parse(wrong).is_err(), "{wrong}");
         }
@@ -1053,7 +1055,7 @@ mod tests {
             "RST"
         );
         assert_eq!(input_source_text(InputSource::Off, true, &ports), "OFF");
-        for wrong in ["cv1", "1:sub", "5:#1", "1", "g9"] {
+        for wrong in ["cv1", "1:sub", "5:#1", "1", "g13"] {
             assert!(parse(wrong).is_err(), "{wrong}");
         }
         let cell = InputSource::Cell(CellId::ALL[1]);

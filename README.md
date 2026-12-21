@@ -194,7 +194,7 @@ round: a quick turn down lands on `OFF`, one up on the last free jack.
   its ratio, `RATIO x4`, comes under it, tied to it by an elbow, which the
   right encoder turns. The right click on either opens the clock's settings,
   and the left click there comes back to the line it left.
-* **Both kinds read the module's [cells](#the-shared-cells)**, `G1` to `G8`:
+* **Both kinds read the module's [cells](#the-shared-cells)**, `G1` to `G12`:
   those in use before the ports, the first free one, `G3:NEW`, at the end.
   The right click on such a row opens the cell's page.
 * **Some inputs read something at `OFF`**, and the page says what: `OPEN`
@@ -244,7 +244,7 @@ source stops, the clock stops.
 
 ### The shared cells
 
-Eight cells, `G1` to `G8`, each a value or a small function that any app can
+Twelve cells, `G1` to `G12`, each a value or a small function that any app can
 read (journal/D-074): set once, heard everywhere it is read,
 and none of them takes a slot.
 
@@ -299,9 +299,10 @@ the first line is the first free cell, `G3:NEW`. The right click opens its page,
 still open on the same setting. The same goes for a row of the routing page,
 and for `IN`, `SOURCE` or `RESET` on a cell's page.
 
-`CLOCK & CELLS` on the global page lists them all: the left
-encoder picks one, the right one turns its main value there, the right click
-opens its settings. `PATCH RESET` frees every cell.
+`CLOCK & CELLS` on the global page lists them all, the clock then `G1` to
+`G12`, scrolling: the left encoder picks one, the right one turns its main
+value there, the right click opens its settings. `PATCH RESET` frees every
+cell. A patch saved with eight cells loads with `G9` to `G12` free.
 
 ### Screensaver
 
@@ -367,7 +368,7 @@ them.
 |----------|------------------|-----------------|--------------|------------------|
 | v0.7.0   | 1                | none            | 10           | settings 1 |
 | v0.8.0   | 5                | 1               | 14           | settings 5; patches 1 |
-| next     | 6                | 3               | 23           | settings 6, 5; patches 3, 2, 1 (`formats-0.8`) |
+| next     | 6                | 3               | 24           | settings 6, 5; patches 3, 2, 1 (`formats-0.8`) |
 
 A format older than every one read is shown too old on `VERSION`: its
 settings are not loaded, the defaults in use; its patches stay in their

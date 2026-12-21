@@ -198,7 +198,7 @@ Usage: the root `README.md` (*Assigning an input*) and `crates/oc-core/src/apps/
   of the three, for something useful and visual in the right half of the page, which the gauge left empty. The traces
   alone show the rhythm of the signal; the curve says what the operations do to any signal, but not what this one does;
   the bars hold no shape either.
-* **`SRC` rather than `SOURCE`.** The longest source, `G8:VOLT`, would touch the label and leave the arrow no room.
+* **`SRC` rather than `SOURCE`.** The longest source, `G12:VOLT`, would touch the label and leave the arrow no room.
 * **The whole line lit rather than the field alone** ([R11](#r11)). Asked for on use: the page
   read unlike the applets' lists, whose picked line is lit from end to end.
 * **An arrow before the value.** Asked for on use: nothing hinted that a click of the right encoder reaches an operation's

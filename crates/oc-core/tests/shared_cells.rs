@@ -1350,7 +1350,7 @@ fn a_cell_that_reads_a_slot_is_listed_and_unplugged_with_it() {
 #[test]
 fn a_patch_reset_frees_every_cell() {
     let mut engine = mock_engine(0);
-    for index in 0..8 {
+    for index in 0..CellId::ALL.len() {
         set_cell(&mut engine, index, number(7));
     }
     engine.apps_mut().reset_patch();
@@ -1750,4 +1750,88 @@ fn the_list_turns_the_main_value_of_every_source() {
     click(&mut engine, Button::LeftEncoder);
     assert!(engine.shared_is_open(), "the list again");
     assert_eq!(engine.shared_page().shown(), None);
+}
+
+// --- Twelve cells -------------------------------------------------------
+
+/// Whether `frame` shows `words` in the screen's font somewhere in its left
+/// third, lit or dark on a lit row, nothing else over the box it takes.
+fn shows_on_the_left(frame: &FrameBuffer, words: &str) -> bool {
+    let width = FONT_5X8.width_of(words);
+    (0..40).any(|left| {
+        let mut expected = FrameBuffer::new();
+        text::draw(
+            &mut expected,
+            words,
+            Point::new(left, 0),
+            TextStyle::lit(&FONT_5X8),
+        );
+        (0..=64 - ROW_HEIGHT).any(|top| {
+            let lit = |x: i32, y: i32| frame.pixel(x, top + y) == expected.pixel(x, y);
+            let dark = |x: i32, y: i32| frame.pixel(x, top + y) != expected.pixel(x, y);
+            let all = |same: &dyn Fn(i32, i32) -> bool| {
+                (left..left + width).all(|x| (0..ROW_HEIGHT - 1).all(|y| same(x, y)))
+            };
+            all(&lit) || all(&dark)
+        })
+    })
+}
+
+#[test]
+fn the_module_has_twelve_cells_named_g1_to_g12() {
+    let names: Vec<&str> = CellId::ALL.iter().map(|cell| cell.name()).collect();
+    let expected: Vec<String> = (1..=12).map(|number| format!("G{number}")).collect();
+    assert_eq!(names, expected);
+    assert_eq!(CellId::new(12), None, "none past G12");
+    assert_eq!(SharedId::COUNT, 13, "the clock, then twelve cells");
+    assert_eq!(SharedId::new(12), Some(SharedId::Cell(cell(11))));
+}
+
+#[test]
+fn the_twelfth_cell_moves_a_setting_and_reads_the_others() {
+    let mut engine = mock_engine(0);
+    engine.select_app(AppId::Supersaw);
+    let volts = CellSettings {
+        kind: CellKind::Volts,
+        volts_mv: 1_000,
+        ..CellSettings::DEFAULT
+    };
+    set_cell(&mut engine, 8, volts);
+    // G12 lets G9 through while TR1 is high: a cell reads one before it.
+    set_cell(&mut engine, 11, vca(reads(8), InputSource::Jack(0)));
+    set(&mut engine, TriggerChannel::One, true);
+    run(&mut engine, 3);
+    assert_eq!(level(&engine, 11), 1_000, "G12 gives G9's level");
+    let frequency = |engine: &mut MockEngine| {
+        run(engine, 2);
+        let app = engine.app::<SupersawApp>();
+        i64::from(app.frequency(&engine.assigned::<SupersawApp>()))
+    };
+    let before = frequency(&mut engine);
+    assign(&mut engine, 0, "NOTE", 11, Effect::Add);
+    let after = frequency(&mut engine);
+    assert!((after - 2 * before).abs() < before / 100, "an octave up");
+}
+
+#[test]
+fn the_page_scrolls_to_the_twelfth_cell_and_turns_it() {
+    let mut engine = mock_engine(0);
+    set_cell(&mut engine, 11, number(7));
+    hold(&mut engine, Button::Down);
+    click(&mut engine, Button::RightEncoder);
+    assert!(engine.shared_is_open());
+    // Back from the clock, round to the last line (journal/D-069).
+    turn(&mut engine, 0, -1);
+    assert_eq!(engine.shared_page().line(), SharedId::Cell(cell(11)));
+    turn(&mut engine, 1, 2);
+    assert_eq!(engine.apps().cells().settings(cell(11)).number, 9);
+    run(&mut engine, 40);
+    assert!(shows_on_the_left(engine.frame(), "G12"), "its line in view");
+    assert!(!shows_on_the_left(engine.frame(), "CLK"), "scrolled");
+    // And on round to the clock.
+    turn(&mut engine, 0, 1);
+    assert_eq!(engine.shared_page().line(), SharedId::Clock);
+    run(&mut engine, 40);
+    assert!(shows_on_the_left(engine.frame(), "CLK"));
+    assert!(!shows_on_the_left(engine.frame(), "G12"));
 }

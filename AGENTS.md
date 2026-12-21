@@ -268,7 +268,7 @@ Details per crate: `docs/agents/code-map.md`.
   `oc_core::testing::Standalone` (journal/D-056).
 * **What the module shares between applets is a shared source**
   (`oc_core::shared`): the clock `CLK`, read by any trigger input, and the
-  cells `G1` to `G8`, read by any input or assignment. A function of time or of a trigger (a slew, a random
+  cells `G1` to `G12`, read by any input or assignment. A function of time or of a trigger (a slew, a random
   draw) is one more kind of cell, never a field of an assignment or a copy in
   an applet. A patch and the protocol hold the settings of a cell and of the
   clock as a record (`oc_core::patch::record`): a new kind takes the next

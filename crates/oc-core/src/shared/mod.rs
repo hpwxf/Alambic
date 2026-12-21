@@ -1,7 +1,7 @@
 //! The shared sources (journal/D-074): what belongs to the
 //! module rather than to an applet, and any input can read. The clock,
 //! `CLK`, and its reset, `RST`, read by a trigger input
-//! ([`crate::apps::InputSource`]); the cells, `G1` to `G8`, read by any input
+//! ([`crate::apps::InputSource`]); the cells, `G1` to `G12`, read by any input
 //! or assignment ([`crate::modulation::Source`]).
 //!
 //! The host keeps them and moves them on before the applets, so that what

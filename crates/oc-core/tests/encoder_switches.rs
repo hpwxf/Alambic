@@ -181,7 +181,7 @@ fn no_page_ends_on_a_line_that_only_leaves() {
 
     let engine = open(GlobalLine::Shared);
     let last = SharedId::Cell(CellId::ALL[CellId::ALL.len() - 1]);
-    assert_eq!(engine.shared_page().shown(), Some(last), "G8");
+    assert_eq!(engine.shared_page().shown(), Some(last), "G12");
 
     let mut engine = open(GlobalLine::Patches);
     let last = PatchSlot::ALL[PatchSlot::ALL.len() - 1];

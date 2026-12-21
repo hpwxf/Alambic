@@ -258,6 +258,35 @@ fn a_patch_saved_reads_back_as_toml() {
 }
 
 #[test]
+fn the_cells_past_the_eighth_go_to_a_file_and_back() {
+    let mut client = patched();
+    let number = CellSettings {
+        kind: CellKind::Number,
+        number: 5,
+        ..CellSettings::DEFAULT
+    };
+    let level = CellSettings {
+        kind: CellKind::Volts,
+        volts_mv: -1_500,
+        ..CellSettings::DEFAULT
+    };
+    client.set_cell(9, number).unwrap();
+    client.set_cell(11, level).unwrap();
+    let saved = patch::save(&mut client).unwrap();
+    let cells: Vec<_> = saved.cells.iter().map(|cell| cell.cell.as_str()).collect();
+    assert_eq!(cells, ["G1", "G3", "G4", "G10", "G12"]);
+    let text = saved.to_toml().unwrap();
+    assert!(text.contains("cell = \"G12\""), "{text}");
+
+    client.set_cell(11, CellSettings::DEFAULT).unwrap();
+    assert_ne!(patch::save(&mut client).unwrap(), saved);
+    let read = Patch::from_toml(&text).unwrap();
+    let skipped = patch::load(&mut client, &read).unwrap();
+    assert!(skipped.is_empty(), "{skipped:?}");
+    assert_eq!(patch::save(&mut client).unwrap(), saved);
+}
+
+#[test]
 fn a_patch_loaded_brings_the_module_back_as_it_was() {
     let mut client = patched();
     let saved = patch::save(&mut client).unwrap();
@@ -311,7 +340,7 @@ fn what_a_file_gets_wrong_of_a_shared_source_is_said_and_left_alone() {
     let mut client = patched();
     let mut saved = patch::save(&mut client).unwrap();
     saved.clock.insert("BPM".to_owned(), "9999".to_owned());
-    saved.cells[0].cell = "G9".to_owned();
+    saved.cells[0].cell = "G13".to_owned();
     let set = |cell: &mut patch::CellPatch, name: &str, text: &str| {
         cell.settings.insert(name.to_owned(), text.to_owned());
     };
@@ -321,7 +350,7 @@ fn what_a_file_gets_wrong_of_a_shared_source_is_said_and_left_alone() {
     let skipped = patch::load(&mut client, &saved).unwrap();
     // Each by the setting it is, and nothing else: a cell of no known kind
     // has none.
-    let starts = ["clock: BPM <- 9999: ", "G9: ", "G3: KIND", "G4: SOURCE"];
+    let starts = ["clock: BPM <- 9999: ", "G13: ", "G3: KIND", "G4: SOURCE"];
     assert_eq!(skipped.len(), starts.len(), "{skipped:?}");
     for (line, start) in skipped.iter().zip(starts) {
         assert!(line.starts_with(start), "{line}");
@@ -332,7 +361,7 @@ fn what_a_file_gets_wrong_of_a_shared_source_is_said_and_left_alone() {
         ..before.clock.settings
     };
     assert_eq!(shared.clock.settings, clock, "the rest of it loaded");
-    let mut cells = [CellSettings::DEFAULT; 8];
+    let mut cells = [CellSettings::DEFAULT; 12];
     cells[3] = CellSettings {
         signal: CellSettings::DEFAULT.signal,
         ..before.cells[3].settings

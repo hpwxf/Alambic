@@ -178,7 +178,7 @@ enum Command {
     /// name, still reaches it.
     #[command(alias = "global")]
     Cells {
-        /// The cell, `g1` to `g8`; all of them when left out.
+        /// The cell, `g1` to `g12`; all of them when left out.
         cell: Option<String>,
         /// Fields to change, as `field=value`; the others are kept.
         #[arg(allow_hyphen_values = true, value_name = "FIELD=VALUE")]

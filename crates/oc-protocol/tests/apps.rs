@@ -660,15 +660,17 @@ fn the_clock_and_the_cells_are_listed_and_set_from_afar() {
         rate_mhz: 99_000,
         ratio: Ratio::every(64).unwrap(),
         input: burst,
-        signal: InputSource::Cell(CellId::ALL[6]),
+        signal: InputSource::Cell(CellId::new(10).unwrap()),
         ..CellSettings::DEFAULT
     };
+    // The last of twelve cells (journal/D-074), which protocol 24 lists.
+    assert_eq!(oc_protocol::VERSION, 24);
     let request = Request::SetCell {
-        cell: 7,
+        cell: 11,
         settings: cell,
     };
     let number = Reply::Cell {
-        cell: 7,
+        cell: 11,
         settings: cell,
         value: -9_999,
     };
@@ -686,13 +688,13 @@ fn the_clock_and_the_cells_are_listed_and_set_from_afar() {
 
     let host = engine.apps();
     assert_eq!(*host.clock().settings(), clock);
-    assert_eq!(*host.cells().settings(CellId::ALL[7]), cell);
+    assert_eq!(*host.cells().settings(CellId::new(11).unwrap()), cell);
     let mut listed = replies(&mut server, &mut engine, &Request::ListShared);
     let listed: Vec<Reply<'_>> = listed
         .iter_mut()
         .map(|frame| decode(frame).unwrap())
         .collect();
-    assert_eq!(listed.len(), 1 + 8 + 1);
+    assert_eq!(listed.len(), 1 + 12 + 1);
     assert_eq!(listed[0], set);
     assert!(
         matches!(listed[1], Reply::Cell { cell: 0, settings, value: 1_250 } if settings == level)
@@ -701,8 +703,8 @@ fn the_clock_and_the_cells_are_listed_and_set_from_afar() {
         listed[2],
         Reply::Cell { cell: 1, settings, value: 0 } if settings == CellSettings::DEFAULT
     ));
-    assert_eq!(listed[8], number);
-    assert_eq!(listed[9], Reply::Done);
+    assert_eq!(listed[12], number);
+    assert_eq!(listed[13], Reply::Done);
 }
 
 #[test]
@@ -730,7 +732,7 @@ fn a_clock_or_a_cell_its_page_would_not_set_is_refused() {
         ),
         (
             Request::SetCell {
-                cell: 8,
+                cell: 12,
                 settings: cell,
             },
             Refused::NoSuch,

@@ -94,13 +94,14 @@ const CELL_LINES: [CellLine; 16] = [
     CellLine::Release,
 ];
 
-/// The cell `text` names, `g1` to `g8`.
+/// The cell `text` names, `g1` to `g12`.
 ///
 /// # Errors
 ///
 /// Anything else, said in words.
 pub fn cell_named(text: &str) -> Result<CellId, String> {
-    parse_cell(text).ok_or_else(|| format!("{text}: a cell is G1 to G8"))
+    let [first, .., last] = CellId::ALL;
+    parse_cell(text).ok_or_else(|| format!("{text}: a cell is {first} to {last}"))
 }
 
 /// What the clock is set to, in the order of its page.
@@ -516,7 +517,8 @@ fn thousandths(value: i32) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        Takes, cell_fields, cell_line, clock_fields, clock_line, set_cell_fields, set_clock_fields,
+        Takes, cell_fields, cell_line, cell_named, clock_fields, clock_line, set_cell_fields,
+        set_clock_fields,
     };
     use crate::apps::PortNames;
     use crate::client::{CellEntry, ClockEntry};
@@ -581,6 +583,18 @@ mod tests {
             }
         }
         shown
+    }
+
+    #[test]
+    fn a_cell_is_named_g1_to_g12_in_any_case() {
+        let index = |text| cell_named(text).map(CellId::index);
+        assert_eq!(index("g1"), Ok(0));
+        assert_eq!(index("G10"), Ok(9));
+        assert_eq!(index("g12"), Ok(11));
+        for wrong in ["g13", "g0", "g", "12"] {
+            let said = cell_named(wrong).unwrap_err();
+            assert!(said.ends_with("a cell is G1 to G12"), "{said}");
+        }
     }
 
     #[test]
