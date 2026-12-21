@@ -333,10 +333,11 @@ impl SystemScreen {
                     .clamp(0, i32::from(MAX_ACCELERATION));
                 draft.encoder_acceleration = u8::try_from(next).unwrap_or(0);
             }
-            // A list of names: round, as the screen's lines are.
+            // A list of names the right encoder steps through: stopping,
+            // as every such list (journal/D-069).
             Line::Chord => {
                 let pages = ChordPage::ALL.len();
-                let next = Walk::round(pages).moved(draft.encoder_chord.index(), detents);
+                let next = Walk::stopping(pages).moved(draft.encoder_chord.index(), detents);
                 draft.encoder_chord = ChordPage::ALL[next];
             }
             Line::TriggerDelay => {

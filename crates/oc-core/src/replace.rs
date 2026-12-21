@@ -187,7 +187,8 @@ impl ReplacePage {
         // (journal/D-069).
         let last = rows(host, host.focus()).count().saturating_sub(LIST_ROWS);
         self.first = Walk::stopping(last + 1).moved(self.first, i32::from(deltas[0]));
-        self.choice = Choice::ALL[step(self.choice.index(), deltas[1], Choice::ALL.len() - 1)];
+        let choices = Walk::stopping(Choice::ALL.len());
+        self.choice = Choice::ALL[choices.moved(self.choice.index(), i32::from(deltas[1]))];
         if buttons.pressed(Button::LeftEncoder) {
             return Some(Choice::Cancel);
         }
@@ -327,13 +328,6 @@ fn title(current: AppId, target: AppId) -> TextBuf<32> {
 /// Where the badge's band starts: its text and padding from the right edge.
 fn badge_left() -> i32 {
     WIDTH_I32 - FONT_5X8.proportional_width_of(BADGE) - 2 * BADGE_PAD
-}
-
-/// `index` moved by `delta`, kept between 0 and `last`.
-fn step(index: usize, delta: i8, last: usize) -> usize {
-    let last = i32::try_from(last).unwrap_or(0);
-    let moved = i32::try_from(index).unwrap_or(0) + i32::from(delta);
-    usize::try_from(moved.clamp(0, last)).unwrap_or(0)
 }
 
 #[cfg(test)]

@@ -446,7 +446,10 @@ impl PatchPage {
             self.armed = false;
         }
         if deltas[1] != 0 {
-            self.action = step(self.action, deltas[1], self.actions().len());
+            // The actions, a list of names the right encoder steps through:
+            // stopping (journal/D-069).
+            let actions = Walk::stopping(self.actions().len());
+            self.action = actions.moved(self.action, i32::from(deltas[1]));
             self.armed = false;
         }
         if buttons.pressed(Button::LeftEncoder) {
@@ -547,13 +550,6 @@ impl Default for PatchPage {
     fn default() -> Self {
         Self::new()
     }
-}
-
-/// `at` moved by `delta` within `0..len`, stopping at the ends.
-fn step(at: usize, delta: i8, len: usize) -> usize {
-    let last = i32::try_from(len).unwrap_or(1) - 1;
-    let moved = i32::try_from(at).unwrap_or(0) + i32::from(delta);
-    usize::try_from(moved.clamp(0, last.max(0))).unwrap_or(0)
 }
 
 /// Where a slot's name starts: after its number, one digit, and a space.

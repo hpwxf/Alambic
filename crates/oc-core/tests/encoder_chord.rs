@@ -204,6 +204,12 @@ fn setup_walks_the_pages_the_chord_may_open() {
         screen.update(&oc_core::buttons::ButtonEvents::default(), [0, 1]);
     }
     let mut expected = ChordPage::ALL.to_vec();
-    expected.push(ChordPage::ALL[0]);
-    assert_eq!(seen, expected, "round the list");
+    expected.push(ChordPage::ALL[ChordPage::ALL.len() - 1]);
+    assert_eq!(seen, expected, "stopping at the last (journal/D-069)");
+    screen.update(&oc_core::buttons::ButtonEvents::default(), [0, -100]);
+    assert_eq!(
+        screen.draft().encoder_chord,
+        ChordPage::ALL[0],
+        "and the first"
+    );
 }

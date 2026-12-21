@@ -294,8 +294,9 @@ Details per crate: `docs/agents/code-map.md`.
 * **A list the left encoder walks takes `oc_core::walk::Walk`**: a list
   shown a page at a time (an applet's settings past one page) stops at
   either end, a list on one screen, scrolling or not, goes round, a view
-  it scrolls without picking a line (`REPLACE`) stops (`Walk::stopping`;
-  journal/D-069).
+  it scrolls without picking a line (`REPLACE`) stops (`Walk::stopping`),
+  and so does a list of names the right encoder steps through
+  (journal/D-069).
 * **Each encoder keeps one role, on every page and in every applet**: the
   right one turned changes the value, clicked enters what is picked or does
   it; the left one turned picks, clicked leaves, and on an applet's own
