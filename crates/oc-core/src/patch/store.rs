@@ -502,7 +502,7 @@ fn converted(bytes: &[u8], record: &mut [u8]) -> Option<usize> {
 fn is_before(bytes: &[u8]) -> bool {
     bytes
         .first()
-        .is_some_and(|&format| format != super::FORMAT && super::reads(format))
+        .is_some_and(|&format| crate::formats::reads_patch(format))
 }
 
 /// What [`start`] found.

@@ -17,8 +17,16 @@ use crate::settings::Settings;
 #[cfg(feature = "formats-0.8")]
 pub mod v0_8;
 
-/// Whether this build reads settings of `format`, one of a release before:
-/// the formats of every release's feature enabled.
+// A format a release before reads is before the current one: "read here" is
+// "older and converted", which the page `VERSION` and the stores ask alone.
+const _: () = assert!(
+    !reads_settings(crate::settings::FORMAT) && !reads_patch(crate::patch::FORMAT),
+    "a release's formats are before the current ones"
+);
+
+/// Whether this build reads settings of `format`, one of a release before,
+/// converted: the formats of every release's feature enabled, never the
+/// current one.
 #[must_use]
 pub const fn reads_settings(format: u8) -> bool {
     #[cfg(feature = "formats-0.8")]
@@ -41,7 +49,8 @@ pub(crate) fn convert_settings(format: u8, body: &[u8]) -> Option<Settings> {
     None
 }
 
-/// Whether this build reads a patch of `format`, one of a release before.
+/// Whether this build reads a patch of `format`, one of a release before,
+/// converted; never the current one.
 #[must_use]
 pub const fn reads_patch(format: u8) -> bool {
     #[cfg(feature = "formats-0.8")]

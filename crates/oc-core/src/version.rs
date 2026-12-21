@@ -101,17 +101,18 @@ impl StoredFormats {
     }
 
     /// Whether the settings are older and this build reads them
-    /// ([`settings::reads`]): the right click migrates them.
+    /// ([`crate::formats::reads_settings`], a format before the current
+    /// one): the right click migrates them.
     #[must_use]
     pub const fn settings_migrate(self) -> bool {
-        matches!(self.settings, Some(format) if format < settings::FORMAT && settings::reads(format))
+        matches!(self.settings, Some(format) if crate::formats::reads_settings(format))
     }
 
     /// Whether the oldest patch is older and this build reads it
-    /// ([`patch::reads`]): `MIGRATE` on the patch page.
+    /// ([`crate::formats::reads_patch`]): `MIGRATE` on the patch page.
     #[must_use]
     pub const fn patches_migrate(self) -> bool {
-        matches!(self.patches, Some(format) if format < patch::FORMAT && patch::reads(format))
+        matches!(self.patches, Some(format) if crate::formats::reads_patch(format))
     }
 
     /// Whether anything stored is older than this firmware's formats: the
