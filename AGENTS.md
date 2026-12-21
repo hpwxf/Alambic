@@ -19,7 +19,7 @@ tool file (journal/D-001).
 | Firmware: build chain, the loop and the audio interrupt, the screen, measuring costs | `docs/agents/firmware.md` |
 | What each crate does, which file holds what | `docs/agents/code-map.md` |
 | Host tools: flashing variants, probe, browser, VCV Rack, release, benchmarks | `docs/agents/tools.md` |
-| Test protocol per level, the hardware checklist | `TESTING.md` |
+| Test levels: what runs by itself, what needs a person (the hardware checklist) | `TESTING.md` |
 | Reviewing a lot before it closes | `docs/agents/review.md` |
 | Memory map, boot sections, reserved flash | `crates/oc-firmware/MEMORY.md` |
 | The hardware: principles, data sheets, this module's measurements (French) | `docs/hardware.md` |

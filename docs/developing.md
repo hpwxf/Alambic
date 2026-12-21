@@ -207,7 +207,7 @@ reports **all** the problems, exits non-zero, and never invokes the uploader:
 | SHA-256 shown, confirmation requested      | `--yes` skips |
 
 It then prints the loadable size, the entry point, the initial stack pointer
-and the SHA-256; how to read them: `TESTING.md`, Level 8.
+and the SHA-256 (`TESTING.md`, Level 8).
 
 ### ELF or HEX
 
