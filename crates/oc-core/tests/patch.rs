@@ -287,33 +287,55 @@ fn the_fullest_patch_fits_its_record() {
             engine.select_app_at(position, id);
             move_every_setting(engine.apps_mut(), position);
         }
-        // Every assignable setting on a shaped jack, as many as the pool
-        // holds, and every cell.
+        // Every cell and every assignable setting, as many as the pool
+        // holds, read from an applet's port wherever the host takes one:
+        // a lane is the longest source to write.
         let host = engine.apps_mut();
+        let lane = InputSource::lane(0, 0).expect("a lane");
         for cell in CellId::ALL {
-            let full = CellSettings {
-                signal: InputSource::Cell(cell),
+            let on_lanes = CellSettings {
+                reset: lane,
+                input: lane,
+                signal: lane,
                 ..fullest_cell()
             };
-            host.set_cell(cell, full).unwrap();
-        }
-        let shaped = Assign {
-            input: Some(Source::Jack(CvChannel::Four)),
-            effect: Effect::Mul,
-            ops: Ops::of(&[Op::new(OpKind::Min, -400_000); MAX_OPS]),
-        };
-        for position in 0..MAX_INSTANCES {
-            let count = host.at(position).unwrap().param_specs().len();
-            for index in 0..count {
-                let _ = host.set_assign(position, index, shaped);
+            if host.set_cell(cell, on_lanes).is_err() {
+                let full = CellSettings {
+                    signal: InputSource::Cell(cell),
+                    ..fullest_cell()
+                };
+                host.set_cell(cell, full).unwrap();
             }
         }
+        for position in 0..MAX_INSTANCES {
+            let other = (position + 1) % MAX_INSTANCES;
+            let count = host.at(position).unwrap().param_specs().len();
+            for index in 0..count {
+                let shaped = |input| Assign {
+                    input: Some(input),
+                    effect: Effect::Mul,
+                    ops: Ops::of(&[Op::new(OpKind::Min, -400_000); MAX_OPS]),
+                };
+                let on_lane = Source::lane(other, 0).map(shaped);
+                if on_lane.is_none_or(|assign| host.set_assign(position, index, assign).is_err()) {
+                    let _ = host.set_assign(position, index, shaped(Source::Jack(CvChannel::Four)));
+                }
+            }
+        }
+        // The applets' own states are in the record already: counted apart,
+        // at their largest, below.
+        let mut states = 0;
+        for position in 0..MAX_INSTANCES {
+            let mut state = [0_u8; STATE_MAX];
+            let app = engine.apps().at(position).unwrap();
+            states += app.save_state(&mut state).unwrap_or(0);
+        }
         let len = capture(&engine, "FULLEST ONE").len();
-        largest = largest.max(len);
+        largest = largest.max(len - states);
     }
-    // The own states are at most STATE_MAX each beside it.
+    // Each state at most STATE_MAX, and its length on two bytes at most.
     assert!(
-        largest + MAX_INSTANCES * STATE_MAX < RECORD_MAX,
+        largest + MAX_INSTANCES * (STATE_MAX + 2) < RECORD_MAX,
         "{largest} bytes"
     );
 }

@@ -930,6 +930,10 @@ Level 2; scenarios `shared*.scn`, `clock_cells_page.scn`,
    twelve cells busy, an `LFO` on `CLK`, an `ENV`, an `S&H`, a `VCA`),
    again. The longest tick under 1 ms, none late, no dropout; record the
    difference.
+6. **The last cells on the real screen**: on `CLOCK & CELLS`, one detent
+   back from `CLK` lands on `G12`, one forward from `G12` on `CLK`. `G12`
+   set to `VOLT`, `DETUNE`'s `SRC` on it: its submenu reads `G12:VOLT`, the
+   arrow clear of `SRC`; the routing page's row reads `G12:VOLT`, whole.
 
 #### 9.3w — Version and older formats (journal/D-076)
 

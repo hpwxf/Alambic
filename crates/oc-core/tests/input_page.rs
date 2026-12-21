@@ -295,6 +295,7 @@ fn an_arrow_shows_where_the_right_click_goes_on() {
         (cell(0), "G1:LFO", &mult[..]),
         (cell(1), "G2:NUM", &mult[..]),
         (cell(2), "G3:NEW", &mult[..]),
+        (cell(11), "G12:VOLT", &mult[..]),
         (Source::lane(0, 0), "1:THRU", &mult[..]),
         (jack, "CV1", &[]),
         (None, "--", &[]),
@@ -304,10 +305,13 @@ fn an_arrow_shows_where_the_right_click_goes_on() {
                 ops: Ops::of(ops),
                 ..Assign::starting(source)
             });
-            for (id, kind) in CellId::ALL
-                .into_iter()
-                .zip([CellKind::Lfo, CellKind::Number])
-            {
+            // The last cell's name with the longest kind's is the widest
+            // source a submenu names: its arrow still clears SRC.
+            for (id, kind) in [
+                (CellId::ALL[0], CellKind::Lfo),
+                (CellId::ALL[1], CellKind::Number),
+                (CellId::ALL[11], CellKind::Volts),
+            ] {
                 let cell = CellSettings {
                     kind,
                     ..CellSettings::DEFAULT

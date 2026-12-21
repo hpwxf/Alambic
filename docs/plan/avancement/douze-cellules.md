@@ -44,6 +44,30 @@ garde ses assignations sur les huit premières.
 
 Sur le module : non mesuré (réserve, `docs/plan/roadmap.md`).
 
+La revue a refait la construction : `.text` 303 252 o (−208) et `.rodata` 58 624 o (+440), au lieu de −204 et +456 ;
+les autres chiffres à l'identique. L'écart tient sans doute aux octets d'identification de la construction.
+
+`.text` diminue sans gain de structure : la comparaison des symboles des deux binaires met l'écart dans `run`
+(−166 o), `serve_flash` (−44 o) et `Usb::serve` (−22 o), où le compilateur inline et alloue autrement ; la boucle
+sur les cellules (`Cells::readings`) reste une boucle avant comme après. Le code ne dépend pas du nombre de cellules,
+la RAM si (92 o de `ENGINE` par cellule).
+
 ## Revue
 
-À compléter.
+Revue en contexte neuf (un agent sans part au lot, `docs/agents/review.md`, partie matérielle comprise), sur
+`60f92dee` : rien de bloquant, un point à corriger, quatre remarques.
+
+1. Aucune étape du niveau 9 ne vérifiait `G10` à `G12` sur l'écran réel : corrigé, `TESTING.md` 9.3v étape 6 (`G12`
+   atteint d'un cran depuis `CLK`, `G12:VOLT` dans un sous-menu et sur la page de routage).
+2. `the_fullest_patch_fits_its_record` comptait deux fois les états des applets et n'essayait aucune voie : il passait
+   à 28 o près pour une marge réelle de 520 o. Corrigé : les états sont retirés de la mesure puis comptés à leur
+   maximum, les sources sont des voies partout où l'hôte les prend ; le pire patch fait 3 064 o sur 3 584.
+3. `G12:VOLT` et sa flèche n'étaient vérifiés que par l'écran de référence de `twelfth_cell` : une ligne ajoutée à
+   `an_arrow_shows_where_the_right_click_goes_on` (`crates/oc-core/tests/input_page.rs`), vue échouer sur un nom faux.
+4. Deux mesures (`.text`, `.rodata`) diffèrent un peu à la reconstruction : notées ci-dessus.
+5. Le message de `60f92dee` dit que D-035 ne nomme plus le nombre ; il nomme désormais `G12:VOLT` comme exemple, ce
+   qui est voulu.
+
+Vérifié sain par la revue : plus aucun tableau, masque, boucle ou encodage à huit ; le format des patchs reste 3 (un
+firmware à huit cellules saute `G9` à `G12` et les assignations qui les lisent sans rien mal lire) ; les codes de la
+page web ne sont ni stockés ni envoyés ; les largeurs d'écran ; les tests échouent bien avec `CELLS = 8`.
