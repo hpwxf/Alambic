@@ -31,9 +31,8 @@ behaviour runs on the module, in a browser and inside VCV Rack 2.
 * **[The module tool](https://hpwxf.github.io/Alambic/)**: flashes a module
   over USB and controls it from afar (screen, apps, settings, routing, CV
   inputs), in Chrome or Edge. The firmware images are on the
-  [releases](https://github.com/hpwxf/Alambic/releases). Read
-  [Hardware safety](#hardware-safety) before plugging USB into a module
-  powered by the case.
+  [releases](https://github.com/hpwxf/Alambic/releases); how to flash, and
+  what to check first: [Flashing](#flashing).
 
 > Status: the cross-compilation chain, the shared core, the simulator, the
 > Teensy firmware, the safe flashing tool and the VCV Rack 2 module are in
@@ -348,7 +347,9 @@ bottom line says what to do, the settings first:
   again ([below](#patches));
 * `TOO OLD: SEE PATCH SAVE/LOAD`: a patch it no longer reads, shown `????`.
 
-The left click goes back. `SETUP`'s title reads `SETUP` alone.
+The left click goes back. `SETUP`'s title reads `SETUP` alone. Every
+splash screen shows the same commit under the version
+([how it is made](docs/developing.md#the-build-identifier)).
 
 After the splash, while anything stored is older, a notice shows the same
 table: its
@@ -357,18 +358,6 @@ comes back at each start until nothing is older: for a patch, until its
 slot is saved over, deleted or migrated (`PATCHES`, [below](#patches)).
 VCV Rack writes its document in this firmware's format whenever it saves
 its patch: migrating matters on the module and in the simulators.
-
-### Build identifier
-
-Under the version, every backend's splash screen shows which build is
-running: the short commit hash, suffixed `-dirty` when a tracked file differed
-from that commit at build time (untracked files do not count). It is computed
-by `crates/oc-buildinfo` from each backend's build script, through
-[vergen-gix](https://crates.io/crates/vergen-gix) (pure Rust, no `git` binary
-needed), and is empty when building outside a git checkout. A source edit
-shows as `-dirty` at the next build; a documentation-only edit, from the next
-`git add` or commit. Set `OC_BUILD_ID` in the environment to impose a value
-instead (journal/D-025).
 
 ### Formats by version
 
@@ -465,45 +454,43 @@ free one elsewhere first. `cargo probe assign` is refused the same way
 
 ## System settings
 
-`SETUP`, on the global settings page (a long press of `down`), opens the
-system settings: the screen contrast, a 180° rotation for a module mounted
-upside down, a horizontal picture shift, the direction of each encoder, the
-right encoder's acceleration, the page both encoders held together open
-(`ENC CHORD`: `ROUTING`, `GLOBAL`, `CLOCK&PARAMS`, `SCREENSAVER` or `PATCHES`,
-`GLOBAL` by default) and the trigger delay. `CALIBRATE`, the line
-under it, opens the calibration wizard (below). `ENC ACCEL`, `OFF` or 1
-to 4 (2 by default, journal/D-059), enlarges the right encoder's steps when
-it turns fast, on numeric settings with at least 32 values only, and more
-the more values they have (`NOTE`, an input's `ADD`): turned
-slower than about 20 detents a second, or the other way, every detent is
-one step again at once. Lists of names always move one name a detent. `TRIG DELAY`, 0 to 31 ms by steps of one tick of the
-loop, 1 ms (journal/D-053, D-055), makes every app see its trigger inputs that much
-later, a jack and an internal route alike, so that a CV an app latches on a
-clock, sent by the same sequencer, was converted after the clock and has
-settled; everything the apps play is late by as much. On the module it
-starts at 1 ms: the CV inputs are converted continuously, and a reading can
-be a fraction of a millisecond old, which the delay covers. The simulator
-and VCV Rack read triggers and CVs at the same instant and start at 0 ms.
-At `0.0ms` a warning sign follows the value: on the module, an edge may
-then meet the CV from before it. `up`/`down` or
-the left encoder move between lines, the right encoder changes the
-highlighted value, and pressing it runs `SAVE`.
-Changes show at once; `SAVE` keeps and stores them (the screen confirms with
-`SETTINGS SAVED`, or `SAVE FAILED!`); pressing the left
-encoder on any line leaves and puts back what was in force,
-without asking. The apps play on behind the screen, so a changed
-`TRIG DELAY` is heard at once; `SAVE` may cut the sound for a few
-milliseconds while it writes the flash. The screen always reads the encoders as
-wired, whatever their direction setting, and without acceleration, so that
-a wrong setting cannot make the very screen that fixes it unusable.
+`SETUP`, on the global page (a long press of `down`), holds the module's
+own settings: they belong to the module, never to a patch. The left encoder
+(or `up` / `down`) picks a line, the right encoder changes it, and its click
+on `SAVE` stores them. Changes show at once; the left click leaves and puts
+back what was in force.
 
-Two gestures work at power-up, held until the splash screen ends (it recalls
-them at the bottom):
+| Line | Values | What it does |
+|------|--------|--------------|
+| `CONTRAST` | 0 to 255, by 16 (207) | the screen's brightness |
+| `SCR ROTATE` | `OFF`, `ON` | turns the picture over, for a module mounted upside down |
+| `SCR SHIFT` | −8 to +8 | moves the picture sideways, for a screen whose picture sits off centre |
+| `ENC LEFT`, `ENC RIGHT` | `NORMAL`, `REVERSED` | each encoder's direction |
+| `ENC ACCEL` | `OFF`, 1 to 4 (2) | bigger steps when the right encoder turns fast, on settings of 32 values or more (`NOTE`, an input's `ADD`); lists of names always move one a detent |
+| `ENC CHORD` | `ROUTING`, `GLOBAL`, `CLOCK&PARAMS`, `SCREENSAVER`, `PATCHES` (`GLOBAL`) | the page both encoders held together open |
+| `TRIG DELAY` | 0 to 31 ms (1 ms on the module, 0 in the simulators and Rack) | how much later every app sees its triggers |
+| `SAVE` | | stores them (`SETTINGS SAVED`, or `SAVE FAILED!`) |
 
-| Held through the splash | Opens                                                         |
-|-------------------------|---------------------------------------------------------------|
-| left encoder switch     | the calibration wizard                                        |
-| `up` + `down`           | the settings in **safe mode**: screen and encoders at their defaults until saved, to recover from a setting that made the module hard to use |
+**`TRIG DELAY`.** A sequencer sends a clock and a CV together; the delay lets
+the CV settle before an app reads it on the clock's edge. It applies to
+jacks and internal routes alike, and everything the apps play is that much
+later. The module starts at 1 ms because it converts its CV inputs
+continuously; at `0.0ms` a warning sign follows the value.
+
+**You cannot lock yourself out.** The settings screen reads the encoders as
+wired, ignoring their direction and acceleration. If a setting still makes
+the module hard to use, two gestures work at power-up, held until the
+splash screen ends (it recalls them at its bottom):
+
+| Held through the splash | Opens |
+|-------------------------|-------|
+| left encoder switch | the [calibration wizard](#calibration-wizard) |
+| `up` + `down` | the settings in **safe mode**: screen and encoders at their defaults until saved |
+
+The settings live at the top of the module's flash, kept across firmware
+updates (in a file for the simulators, in the patch for VCV Rack). A
+firmware that used Teensyduino's EEPROM emulation there, Phazerville for
+one, finds its settings gone: the module starts here on the defaults.
 
 ### Patches
 
@@ -550,6 +537,9 @@ name, so a patch saved before a firmware update loads after it, if its format
 is the same (below); a setting or an output the update removed or renamed is
 passed over, the output left at `OFF`, and the message says `IN PART`. The calibration and the system
 settings are never part of a patch. A save or a load rests the outputs for a few milliseconds while the flash is written.
+
+<details>
+<summary>Patches of an older format, and where patches are kept</summary>
 
 An update that changes the format of the patches, as the one after version
 0.8.0 does, still reads those of the release before
@@ -598,6 +588,8 @@ files:
 cargo xtask patches export patches.bin out/   # out/01-my-patch.toml…, one per slot, for cargo probe load; same names replaced
 ```
 
+</details>
+
 ### Calibration wizard
 
 `CALIBRATE` on the global settings page opens it, as does holding the left
@@ -622,14 +614,8 @@ measured it asks first, `PUSH L AGAIN TO LEAVE`.
 A capture far from the factory values (an input left patched, nothing in
 `CV1`) is refused with a message instead of stored.
 
-The simulator keeps the settings in a file
-([`--settings`](docs/simulator.md#settings)), VCV
-Rack in the patch, the module in four sectors at the top of its own flash
-(`0x601F_0000`, outside the firmware image, kept across firmware uploads). A
-save takes a fraction of a second at most. That area is also where the
-Teensyduino EEPROM emulation lives: a module that ran a firmware storing its
-settings there (Phazerville, for one) starts here on the defaults, and finds
-its old settings gone if it goes back to that firmware.
+The calibration is stored with the system settings, and like them is never
+part of a patch.
 
 ## The simulator in the browser
 
@@ -715,141 +701,96 @@ start audio only after a click.
 The engine runs in the page's audio thread, ticked by the audio clock: the
 sound never drifts from the screen, and a busy page does not starve it.
 
-## The probe and flasher in the browser
+## Flashing
 
-The module's live probe ([`cargo probe`](docs/developing.md#performance-and-the-probe)), and a flasher, run in a web page (journal/D-031), for anyone
-without the Rust toolchain. Each version tag publishes it at
-**https://hpwxf.github.io/Alambic/**, and attaches the firmware to the
-[GitHub release](https://github.com/hpwxf/Alambic/releases): the ELF and HEX
-for the stock SH1106 panel, the HEX for SSD1306 and SSD1309 panels, and their
-SHA-256 (journal/D-034). To build the page yourself:
+A firmware upload cannot brick the module. The Teensy 4.0 keeps its
+bootloader (HalfKay) in ROM, on a chip of its own: pressing its PROGRAM
+button always brings it back, and a bad image can always be replaced.
+
+<a id="before-the-first-flash"></a>
+### ⚠️ Before the first flash
+
+* **USB with the case powered.** Flashing, and every tool reaching the
+  module over USB, happen while the module sits powered in the case. On a
+  Teensy the USB's 5 V (`VUSB`) and the board's 5 V input (`VIN`) are joined
+  by a pad on its underside. A module that feeds `VIN` from the case must
+  keep them apart, the pad cut or a diode between them; otherwise the
+  computer's 5 V and the case's meet, which can damage the computer's USB
+  port or the module's regulator. **Check the build before plugging USB
+  into a module powered by the case**: look at the pad, or, everything
+  unplugged, check with a multimeter that `VUSB` and `VIN` are not joined.
+  On the module this firmware is developed on (TLM Audio build), USB and the
+  case's power together work; that is one build, not a promise for another.
+* **The screen.** Most modules carry an SH1106 controller, the default.
+  Another build may carry an SSD1306 or SSD1309: take the firmware made for
+  it, or the screen stays blank or lights a band of rows only.
+* **Another build than TLM Audio's.** The firmware has been checked on one
+  module, screen, panel, inputs, outputs and audio included. On another,
+  check the inputs and outputs with the `DIAGNOSTIC` app before trusting
+  it, then run the [calibration wizard](#calibration-wizard): a module
+  starts from the reference firmware's factory calibration, which is only
+  close to its own. The full checklist is Level 9 of
+  [`TESTING.md`](TESTING.md#level-9--manual-hardware-validation).
+
+### In the browser: nothing to install
+
+1. Download the firmware from the
+   [latest release](https://github.com/hpwxf/Alambic/releases): the `.hex`
+   for your screen (SH1106 unless you know otherwise).
+2. Open **https://hpwxf.github.io/Alambic/** in Chrome or Edge on a desktop
+   (Firefox and Safari lack the Web Serial and WebHID it needs).
+3. Plug the module in, pick the file, read the checks and the file's
+   SHA-256 the page shows, and confirm. A module running Alambic restarts
+   into its bootloader by itself; another needs its PROGRAM button pressed.
+
+The page checks the file before writing it: an ELF fully, a HEX as far as
+its bytes allow ([what is checked](docs/developing.md#elf-or-hex)).
+
+### From the command line
+
+With the repository and its toolchain ([requirements](docs/developing.md#requirements))
+and PJRC's `teensy_loader_cli` (`brew install teensy_loader_cli` on macOS):
 
 ```sh
-cargo xtask web                              # builds dist/web/
-python3 -m http.server -d dist/web 8000      # then open http://localhost:8000
+cargo xtask flash --dry-run    # build and check, upload nothing
+cargo xtask flash              # build, check, show the digest, ask, upload
 ```
 
-It needs Chrome or Edge on a desktop (Web Serial and WebHID; neither Firefox
-nor Safari has them) and a secure context: `localhost` or https. The probe
-side does what `cargo probe` does: screen capture (live too), profile, sample
-stream, held outputs, and an *Apps* panel that reads and sets each applet's
-settings and their CV inputs as `cargo probe set` and `assign` do. Under it,
-*Clock and cells* shows and sets the module's clock and `G1` to `G8`, as
-`cargo probe clock` and `global` do. The flash side takes the firmware **ELF**, with the
-same checks as `cargo xtask flash`, or an Intel **HEX** (the CI artefact,
-say) with reduced checks ([ELF or HEX](#elf-or-hex)); it shows the file's
-SHA-256 and writes it through the bootloader (HalfKay) after an explicit
-confirmation; with the probe
-connected it restarts the module into the bootloader itself. `cargo xtask
-web` needs the `wasm-bindgen` command line at the version `Cargo.lock` pins
-(it says which, and how to install it). Both sides have been tried on a
-module from Chrome on macOS; `cargo xtask flash` stays the reference for
-development. Each build stamps the page's scripts with a fingerprint of
-what it built (`app.js?v=…`), so a plain reload picks up a rebuilt page:
-Chrome would otherwise keep the previous `app.js` under a new page, whose
-new buttons then do nothing.
+The command checks the image before any upload and stops on the least
+doubt; what it checks, how it finds the module, and the ELF and HEX files:
+[docs/developing.md](docs/developing.md#flashing-from-the-command-line).
 
-## Flashing the module
+### After flashing
 
-The module stays powered by the case while USB is plugged in: check its
-build first ([Hardware safety](#hardware-safety)).
+The module shows its splash screen, its name, version and build, then an
+empty slot: hold `up` + `down` for the [app menu](#the-app-menu). The first
+time, run the [calibration wizard](#calibration-wizard). If the screen stays
+dark, see the screen above; the module's boot log, on its first USB serial
+port, says what happened ([docs/developing.md](docs/developing.md#the-boot-log)).
 
-```sh
-cargo xtask flash --dry-run    # validate everything, upload nothing
-cargo xtask flash              # validate, show the digest, ask, restart the module into its bootloader, upload
-cargo xtask flash --yes        # no confirmation prompt (for CI)
-```
+## The probe
 
-To restart the module into its bootloader, the command opens only the
-serial ports that carry the module's USB identifiers, and only while they
-belong to one device: at that line rate any Teensyduino board would restart
-too, and the loader would write into it, and the module's identifiers are
-shared with other Rust Teensy 4 firmwares. When no port of the module is
-found, it may be unplugged or already in its bootloader: press PROGRAM.
-Name the module's port with `--port` only when it is there but not
-recognised (a host that lists ports without USB identifiers, such as
-FreeBSD) or when several devices show its identifiers.
-
-The upload itself is delegated to `teensy_loader_cli` (`brew install
-teensy_loader_cli` on macOS), which speaks the proven HalfKay HID protocol.
-What `xtask` adds is the validation that tool lacks; if any check fails it
-reports **all** the problems, exits non-zero, and never invokes the uploader:
-
-| Check                                      | On failure |
-|--------------------------------------------|------------|
-| ELF, 32-bit, little-endian, `ET_EXEC`      | abort      |
-| machine is `EM_ARM`                        | abort      |
-| loadable size within 1984 KiB              | abort      |
-| FlexSPI Configuration Block at `0x6000_0000` | abort    |
-| reset vector and stack pointer in valid memory | abort  |
-| built for `thumbv7em-none-eabihf`          | abort      |
-| Teensy detected                            | warning    |
-| SHA-256 shown, confirmation requested      | `--yes` skips |
-
-It then prints the loadable size, the entry point, the initial stack pointer
-and the SHA-256; how to read them: `TESTING.md`, Level 8.
-
-### ELF or HEX
-
-The build produces an **ELF**,
-`target/thumbv7em-none-eabihf/release/oc-firmware`; `cargo xtask hex` turns
-it into an **Intel HEX** file, `dist/oc-firmware.hex`, with the toolchain's
-own `llvm-objcopy`. The HEX is the format PJRC's tools read: the Teensy
-Loader application and `teensy_loader_cli`. Use it to install without this
-repository's tooling, or to hand a firmware to someone who uses PJRC's
-loader; CI uploads it as a build artefact. `cargo xtask flash` writes the
-same HEX itself before invoking the loader, so running `cargo xtask hex`
-first is never needed. Both commands run the whole gate on the HEX they
-write: the ELF's checks, then the HEX's own (below), then that the two
-describe the same flash contents byte for byte; a HEX that fails is
-removed from `dist/`.
-
-The checks above need the ELF: a HEX holds only addresses and bytes, so
-neither the architecture, nor the target, nor the vector table can be
-verified from it. The browser flasher ([In the browser](#in-the-browser))
-therefore prefers the ELF, and gives a HEX reduced checks: valid records
-and checksums, an end record (a truncated download is refused), every byte
-inside the application flash and none written twice, and the boot header
-the boot ROM reads (FlexSPI Configuration Block, Image Vector Table, boot
-data), which every Teensy 4.0 firmware carries (journal/D-031). The flash
-contents the page derives from the ELF and from its HEX are the same, byte
-for byte: `cargo xtask hex` and `cargo xtask flash --dry-run` check it on
-every build, CI's included (`TESTING.md`, Level 8).
+The module's second USB serial port carries a live probe: its screen
+captured, every app's settings and CV inputs read and set, the clock and the
+cells, outputs held at a voltage, the loop's timing. The web page above has
+it under *Probe*, with nothing to install; from a terminal, `cargo probe`
+does the same and more, saving and loading whole patches as files
+([docs/developing.md](docs/developing.md#performance-and-the-probe)).
 
 ## VCV Rack 2 module
 
-`crates/oc-vcv-ffi` builds `oc-core` into a `staticlib` behind a small,
-defensive C ABI (every function tolerates a null pointer or an out-of-range
-index, and no Rust panic is allowed to unwind across the boundary). The C++
-side, `vcv/OrnamentCrimeAlambic`, is a thin shim required by the Rack SDK: module
-declaration, port/param mapping, and a widget that reads the framebuffer —
-**no behaviour lives there**. The whole point is that the module inside VCV
-Rack runs the exact same `oc-core` engine as the firmware and the simulator,
-right down to the boot sequence: a freshly constructed engine (`Alambic()`)
-and Rack's own "Initialize" action (`Alambic::onReset`, wired to
-`oc_engine_reset`) both show the same splash screen — the module's name and
-version centred on the screen, the build identifier under it, with a one-pixel border tracing itself around
-the edge — before the first slot, empty, takes over.
-
-Building it needs a [Rack SDK](https://vcvrack.com/downloads) (not the full
-Rack source) matching your platform, extracted anywhere:
+The module inside VCV Rack runs the same engine as the firmware and the
+simulators, down to its splash screen, on a 10 HP panel laid out as the
+module's face. It is built from this repository, against a
+[Rack SDK](https://vcvrack.com/downloads) for your platform, extracted
+anywhere:
 
 ```sh
-cargo xtask vcv build --rack-dir /path/to/Rack-SDK     # or set $RACK_DIR
-cargo xtask vcv install --rack-dir /path/to/Rack-SDK   # build + drop into your Rack user folder
-cargo xtask vcv clean                                  # wipe plugin + oc-vcv-ffi artefacts
+cargo xtask vcv install --rack-dir /path/to/Rack-SDK   # build, then drop into your Rack user folder
 ```
 
-`build` and `install` rebuild `oc-vcv-ffi`, regenerate its C header with
-`cbindgen`, and copy it next to the plugin sources before invoking the Rack
-SDK's own `Makefile` — a plain `make` in `vcv/OrnamentCrimeAlambic` never sees a
-stale header or a staticlib built for the wrong profile. `vcv install`
-finishes by running the SDK's own `install` target, which already knows the
-correct plugin folder for the current OS. If a C++ rebuild looks polluted by
-older objects or a previously linked `plugin.*`, run `vcv clean` first: it
-removes the plugin's `build`/`dep`/`dist` trees, the linked binary, the
-copied header, and Cargo's host artefacts for `oc-vcv-ffi`, without needing
-a Rack SDK path.
+How the plugin is made, and its other commands:
+[docs/developing.md](docs/developing.md#the-vcv-rack-plugin).
 
 **Opening the app menu in Rack.** The module's buttons are Rack's momentary
 push buttons, and a mouse has one pointer, so the hardware's up + down chord
@@ -880,81 +821,6 @@ interaction as a first pass (`TESTING.md`, *What is not tested yet*).
 
 The code map, the commands of every day, the tests, the probe and the
 memory layout: [docs/developing.md](docs/developing.md).
-
-## ⚠️ Before the first flash
-
-The firmware has run on a real module (TLM build), and Level 9 of
-`TESTING.md` has been run on it: screen, panel, USB ports, CV inputs and
-outputs, trigger inputs, calibration, settings and the audio path. On
-another module, check with the diagnostic applet before trusting it:
-
-* **the calibration.** A module starts from the reference firmware's
-  factory calibration (`Calibration::FACTORY` in
-  `crates/oc-core/src/calibration.rs`: both stages invert, 0 V input at ADC
-  code 2730, 10 V over each converter's range); the exact gain and offset are
-  per-unit properties, measured by the calibration wizard (*System settings*
-  above) and saved in the module's flash.
-* **the CV inputs and the trigger inputs** on another build (pin mapping,
-  polarity, levels).
-* **the OLED controller** on other builds. SH1106 is the default and is what
-  the TLM build carries; build or flash with `cargo xtask … --features ssd1306`
-  or `--features ssd1309` if the screen stays blank or only a band of rows
-  lights up.
-
-The pinout itself is in one reviewed table in `crates/oc-board/src/lib.rs`,
-which is the only file allowed to name a pin. Note that the firmware drives
-**no** UART: every LPUART available on pins 0-23 collides with the panel. Boot
-diagnostics go out over **USB CDC** instead (a virtual serial port on the
-Teensy's native USB), which shows two serial ports: the text log first, the
-binary probe protocol second (journal/D-029). After flashing with the cable
-still plugged in:
-
-```sh
-# macOS — the ports usually appear as cu.usbmodem*1 (log) and *3 (probe)
-ls /dev/cu.usbmodem* 2>/dev/null
-cat /dev/cu.usbmodem*1          # or: cat … | tee boot.log; Ctrl-C to stop
-```
-
-The log carries the boot and the events only (settings loaded or saved,
-errors, restarts); live values and the loop profile come from `cargo probe`
-(`stats`, `stream`, `inputs`). It is held until a program opens the port, so
-there is no hurry: the boot lines come first, however late it starts. `cat`
-keeps every line in the terminal's scrollback, where `screen` scrolls them
-out of its own window (`screen -L` would keep them in `screenlog.0`).
-
-Setting either port to 134 baud restarts the module into its bootloader
-(Teensyduino's convention): `stty -f /dev/cu.usbmodem…1 134` with macOS's own `stty` (`/bin/stty`), or `stty -F …` with GNU coreutils.
-
-The lines to expect, and what the onboard LED's flash groups mean before
-SPI claims its pad (a Morse SOS is a panic): `TESTING.md` 9.1.
-
-Before connecting the real module, follow the **Level 9 — Manual hardware
-validation** checklist in [`TESTING.md`](TESTING.md#level-9--manual-hardware-validation):
-power-up and screen legibility, per-channel CV input checks, trigger checks,
-the calibration-slope measurement procedure, and encoder/button checks, in
-that order.
-
-## Hardware safety
-
-The Teensy 4.0 carries the **HalfKay** bootloader in ROM on a separate chip.
-Application firmware cannot erase it, so a bad image can neither destroy the
-module nor prevent a later upload: pressing PROGRAM always restores bootloader
-mode. The residual risks are electrical (driving a pin that is wired as an
-input, out-of-range voltages) and are addressed by a single reviewed pinout
-table in `crates/oc-board/src/lib.rs`, not by the upload tool.
-
-**USB with the case powered.** Flashing, the probe and the browser tools use
-the USB port while the module sits powered in the case. On a Teensy, the
-USB's 5 V (`VUSB`) and the board's 5 V input (`VIN`) are joined by a pad on
-its underside. A module that feeds `VIN` from the case's supply must keep
-them apart, the pad cut or a diode between them; otherwise the computer's
-5 V and the module's meet, and one feeds the other, which can damage the
-computer's USB port or the module's regulator. **Check the build before
-plugging USB into a module powered by the case**: look at the pad, or, with
-everything unplugged, check with a multimeter that `VUSB` and `VIN` are not
-joined. On the module this firmware is developed on (TLM Audio build), USB
-and the case's power together work; that is one build, not a promise for
-another.
 
 ## Licence
 

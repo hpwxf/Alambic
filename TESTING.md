@@ -582,7 +582,7 @@ cargo xtask flash --yes        # skip confirmation (CI only)
 shows the exact digest that would be written.
 **Does not prove:** the module works — it only gates what reaches it. Only
 Level 9 confirms the firmware runs correctly, and note that even a *rejected*
-image cannot brick the module — see *Hardware safety* in `README.md`.
+image cannot brick the module — see *Before the first flash* in `README.md`.
 
 ## Level 9 — Manual hardware validation
 
@@ -594,7 +594,7 @@ Record the results in the step's progress file, not here.
 
 ### 9.0 — Before touching anything
 
-* Re-read *Hardware safety* in `README.md`: the HalfKay bootloader is in ROM
+* Re-read *Before the first flash* in `README.md`: the HalfKay bootloader is in ROM
   on a separate chip, so a bad firmware cannot brick the module or block a
   future upload — pressing PROGRAM always recovers it. The residual risk is
   electrical, not "bricking".
@@ -610,7 +610,7 @@ Record the results in the step's progress file, not here.
 0. **Before plugging USB into a module the case powers**, check its build:
    the Teensy's `VUSB` and `VIN` kept apart (the pad on its underside cut,
    or a diode), or the computer's 5 V and the module's meet (README,
-   *Hardware safety*; `docs/hardware.md` §4.6). Working on the TLM Audio
+   *Before the first flash*; `docs/hardware.md` §4.6). Working on the TLM Audio
    build this firmware is developed on; check any other.
 1. `cargo xtask flash --dry-run` first, read the printed facts, then
    `cargo xtask flash` for real. Keep the USB cable on the Teensy so the
