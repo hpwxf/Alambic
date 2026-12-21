@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-074 |
-| **Date** | 2026-12-21 (last revision, [R-new-cells-name](#r-new-cells-name)) |
+| **Date** | 2026-12-21 (last revision, [R12](#r12)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `shared-sources`, step 28; [R11](#r11): branch `panel-fixes`; [R-new-cells-name](#r-new-cells-name): branch `readme-v0.9` |
+| **Commits** | branch `shared-sources`, step 28; [R11](#r11): branch `panel-fixes`; [R12](#r12): branch `readme-v0.9` |
 | **Relations** | read through D-048's `Source` and `InputSource`, and D-035's `Assign`; the assignment submenu's state in the applet, its request to open a cell in the host's pool (D-056); the trigger delay applied once, at the reader's input (D-053), but for `S&H`, which pairs an edge with a CV converted after it (D-055); the page from `GLOBAL` (D-054); kept in the patch (D-060) and its file (D-050); the left encoder's lists (D-069); the switch that enters and the one that leaves (D-075) |
 
 ## 1. Context
@@ -163,7 +163,7 @@ it on this tick, itself and those after it on the previous one.
 
 **On the panel:**
 
-* the global page opens `CLOCK & CELLS`, the page named as its first line ([R11](#r11), [R-new-cells-name](#r-new-cells-name)): a line for the clock and one per cell, nine that scroll. The left encoder
+* the global page opens `CLOCK & CELLS`, the page named as its first line ([R11](#r11), [R12](#r12)): a line for the clock and one per cell, nine that scroll. The left encoder
   picks, the right one turns the main value (`BPM`, a number, a level, an LFO's rate, an envelope's `HOLD`, or
   its `RELEASE` under a gate, the `SOURCE` of `S&H` and `VCA`); a free cell has none ([R2](#r2));
 * the **right click opens the source read** ([R5](#r5)), wherever `CLK` or a cell is named: in the assignment submenu, on
@@ -185,7 +185,7 @@ it on this tick, itself and those after it on the previous one.
 
 **In a patch:** the clock and the cells are saved with it, each with its length, so that a kind or a setting a
 firmware does not know is passed over and counted, and one that is missing takes its default (D-060); in its file, as
-`[clock]` and `[[cells]]` (D-050, R-new-cells-tables). `PATCH RESET` gives `INT`, 120 BPM and every cell `OFF`.
+`[clock]` and `[[cells]]` (D-050, R9). `PATCH RESET` gives `INT`, 120 BPM and every cell `OFF`.
 
 **From the host** ([R4](#r4)), protocol 18: `ListShared` answers the clock with the tempo it goes at, then each cell with
 what it gives; `SetClock` and `SetCell` set all the settings of one at a time, within what the page allows, and answer
@@ -392,14 +392,14 @@ setting of the cell. An elbow now ties it to the line over it, and its name is s
   holds, and the screensaver `SCREENSAVER` rather than `SCR SAVER`.
 * Asked for after an audit of the pages' names.
 
-<a id="r-new-cells-name"></a>
+<a id="r12"></a>
 
-### R-new-cells-name — 2026-12-21: the page named by its cells
+### R12 — 2026-12-21: the page named by its cells
 
-* The page is titled `CLOCK & CELLS`, as the line of `GLOBAL` that opens it (D-054, R-new-cells-line), and
+* The page is titled `CLOCK & CELLS`, as the line of `GLOBAL` that opens it (D-054, R13), and
   `SETUP`'s `ENC CHORD` names it `CLOCK&CELLS`: a cell is what the code, the guides and the web page call `G1` to
   `G8`, where a parameter is an applet's setting, and a cell gives an LFO or an envelope as well as a number.
 * `cargo probe global` becomes `cargo probe cells`, `global` kept as another name for it; a patch file's tables
-  become `[[cells]]`, `[[global]]` still read (D-050, R-new-cells-tables). In the code, the variants that
+  become `[[cells]]`, `[[global]]` still read (D-050, R9). In the code, the variants that
   read a cell are `Source::Cell` and `InputSource::Cell`, no longer `Global`.
 * Asked for after a review of the README's terms.

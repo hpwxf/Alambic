@@ -419,7 +419,7 @@ fn settings_that_contradict_each_other_are_said() {
 #[test]
 fn the_cells_tables_of_before_their_name_still_read() {
     // `[[global]]` was their name before `[[cells]]` (journal/D-050,
-    // R-new-cells-tables): a file written then reads the same, unsaid.
+    // R9): a file written then reads the same, unsaid.
     let cells = "format = 2\nfocus = 1\n[[cells]]\ncell = \"G1\"\nKIND = \"NUM\"\nVALUE = \"16\"\n";
     let global = cells.replace("[[cells]]", "[[global]]");
     let read = Patch::from_toml(&global).unwrap();

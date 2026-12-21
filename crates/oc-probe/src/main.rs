@@ -952,7 +952,7 @@ mod tests {
 
     #[test]
     fn cells_names_the_command_of_the_cells_and_global_still_does() {
-        // The cells are `cells` everywhere (journal/D-074, R-new-cells-name);
+        // The cells are `cells` everywhere (journal/D-074, R12);
         // `global`, their command's first name, still reaches it.
         for name in ["cells", "global"] {
             let cli = Cli::try_parse_from(["cargo-probe", name, "g1", "kind=num", "value=16"])

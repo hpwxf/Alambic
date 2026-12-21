@@ -68,7 +68,7 @@ pub struct Patch {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub clock: BTreeMap<String, String>,
     /// Each of the module's cells in use; the others are free. `[[global]]`
-    /// was their tables' name before (journal/D-050, R-new-cells-tables),
+    /// was their tables' name before (journal/D-050, R9),
     /// still read.
     #[serde(
         rename = "cells",

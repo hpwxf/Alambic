@@ -25,7 +25,7 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
   module (`TESTING.md` 9.5 étape 7) ; `CONTOUR`, la gauche d'abord, ouvre sa porte manuelle entre les deux appuis, sans test.
 * Page `VERSION` et formats d'une version précédente derrière `formats-0.8` (D-077, D-060, hors
   étape, [geste-encodeurs](avancement/geste-encodeurs.md)) : pas encore essayés sur le module (`TESTING.md` 9.3w).
-* Pages fermées par le seul clic gauche, noms `CLOCK & CELLS` (D-054 R-new-cells-line, D-074 R-new-cells-name) et `SCREENSAVER`, titres à x=4, rangée de choix
+* Pages fermées par le seul clic gauche, noms `CLOCK & CELLS` (D-054 R13, D-074 R12) et `SCREENSAVER`, titres à x=4, rangée de choix
   et listes communes (D-075 R5, D-069 R2, D-074 R11, hors étape,
   [geste-encodeurs](avancement/geste-encodeurs.md)) : pas encore essayés sur le module (`TESTING.md` 9.5b,
   9.5 étape 7) ; l'emplacement chargé en dernier, relu après la mise à jour depuis 0.8.0, non plus.

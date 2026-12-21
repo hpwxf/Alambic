@@ -617,7 +617,7 @@ mod tests {
     #[test]
     fn the_chord_names_the_cells_page_as_the_global_page_does() {
         // `GLOBAL`'s line reads `CLOCK & CELLS` (journal/D-054,
-        // R-new-cells-line); the value column holds its words without the
+        // R13); the value column holds its words without the
         // spaces.
         assert_eq!(ChordPage::Shared.label(), "CLOCK&CELLS");
     }
