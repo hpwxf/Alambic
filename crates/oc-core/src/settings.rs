@@ -290,9 +290,11 @@ pub enum LoadOutcome {
     /// module has ([`Calibration::is_plausible`]): the factory one in its
     /// place, the rest as stored.
     FactoryCalibration,
-    /// Nothing stored yet, or only a format this build does not read
-    /// ([`SettingsStore::stored_format`] says which): defaults in use.
+    /// Nothing stored yet: defaults in use.
     Empty,
+    /// Only settings of this format, which this build does not read: the
+    /// defaults in use, the format named for the backend's log.
+    Unread(u8),
     /// The store failed; defaults in use, and the reason.
     Failed(StoreError),
 }
@@ -380,7 +382,10 @@ impl<F: NorFlash> SettingsStore<F> {
                 (settings, false) => (settings, LoadOutcome::Loaded),
                 (settings, true) => (settings, LoadOutcome::FactoryCalibration),
             },
-            Ok(None) => (Settings::DEFAULT, LoadOutcome::Empty),
+            Ok(None) => match self.found {
+                Some(format) => (Settings::DEFAULT, LoadOutcome::Unread(format)),
+                None => (Settings::DEFAULT, LoadOutcome::Empty),
+            },
             Err(error) => (Settings::DEFAULT, LoadOutcome::Failed(error)),
         }
     }
@@ -424,7 +429,7 @@ where
     engine.set_stored_settings_format(store.stored_format());
     engine.apply_settings(match outcome {
         LoadOutcome::Loaded | LoadOutcome::FactoryCalibration => settings,
-        LoadOutcome::Empty | LoadOutcome::Failed(_) => defaults,
+        LoadOutcome::Empty | LoadOutcome::Unread(_) | LoadOutcome::Failed(_) => defaults,
     });
     outcome
 }
@@ -621,7 +626,11 @@ mod tests {
             assert!(!reads(older));
             assert_eq!(store.load(), Ok(None), "the defaults, not a misreading");
             assert_eq!(store.stored_format(), Some(older), "told");
-            assert_eq!(store.load_or_default().1, LoadOutcome::Empty);
+            assert_eq!(
+                store.load_or_default().1,
+                LoadOutcome::Unread(older),
+                "named for the log"
+            );
         }
     }
 

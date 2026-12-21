@@ -254,7 +254,8 @@ impl CalibrationWizard {
         self.draft = draft;
     }
 
-    /// Abandons the wizard: what leaving with the `up` + `down` chord means.
+    /// Abandons the wizard, what was in force put back: what the left click
+    /// does once confirmed.
     #[must_use]
     pub const fn discard(&self) -> WizardOutcome {
         WizardOutcome::Discard(self.original)

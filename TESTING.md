@@ -1815,8 +1815,8 @@ its sleeve, so the sign reads directly.
 ### 9.5b — System settings
 
 1. Hold `down` one second: the global settings page opens (journal/D-054),
-   the app still playing; hold it again, it closes; the app menu no longer
-   lists `SETUP`. Open the page again and click the right encoder on
+   the app still playing; hold it again, it stays open, and the left click
+   closes it (journal/D-075); the app menu no longer lists `SETUP`. Open the page again and click the right encoder on
    `SETUP`: the settings screen opens and the app keeps playing behind it
    (journal/D-026, revision of 2026-12-04). `SAVE` may cut the outputs for
    a few milliseconds while it writes the flash, no more.

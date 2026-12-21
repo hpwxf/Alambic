@@ -21,6 +21,7 @@ use oc_core::framebuffer::{FrameBuffer, ROW_HEIGHT, ROWS, WIDTH_I32};
 use oc_core::gfx::controls::LIST_LEFT;
 use oc_core::gfx::pictogram::Pictogram;
 use oc_core::global::GlobalLine;
+use oc_core::menu::MenuEntry;
 use oc_core::modulation::{Assign, AssignLine, Source};
 use oc_core::patch::{PatchBuffers, PatchName, PatchRequest, PatchSlot, PatchStore, serve};
 use oc_core::patches::NameFocus;
@@ -835,6 +836,7 @@ fn no_gesture_but_the_left_switch_closes_a_page() {
     type Open = fn(&mut MockEngine);
     type IsOpen = fn(&MockEngine) -> bool;
     type Gesture = fn(&mut MockEngine);
+    type Opened = fn() -> MockEngine;
     let pages: [(&str, Open, IsOpen); 8] = [
         ("menu", open_menu, |engine| engine.menu_is_open()),
         ("routing", open_routing, |engine| engine.routing_is_open()),
@@ -887,6 +889,49 @@ fn no_gesture_but_the_left_switch_closes_a_page() {
             assert!(is_open(&engine), "{page}: closed by a {gesture}");
         }
     }
+    // Two pages that need more than the applet's screen to open: `REPLACE`,
+    // for a slot another reads, and the notice of older formats at boot.
+    let built: [(&str, Opened, IsOpen); 2] = [
+        ("replace", replacing, |engine| engine.replace_is_open()),
+        ("notice", noticing, |engine| engine.notice_is_open()),
+    ];
+    for (page, opened, is_open) in built {
+        for (gesture, make) in gestures {
+            let mut engine = opened();
+            assert!(is_open(&engine), "{page}");
+            make(&mut engine);
+            assert!(is_open(&engine), "{page}: closed by a {gesture}");
+        }
+    }
+}
+
+/// `RATCHET` in slot 1 read by `MELODY` in slot 2, the menu picking `TONE`
+/// for slot 1: the page `REPLACE` asks first.
+fn replacing() -> MockEngine {
+    let mut engine = running(AppId::Ratchet);
+    assert!(engine.select_app_at(1, AppId::Melody));
+    let lane = InputSource::Lane { slot: 0, port: 1 };
+    engine.apps_mut().set_input(1, 0, lane).unwrap();
+    assert!(engine.apps_mut().set_focus(0));
+    run(&mut engine, 1);
+    open_menu(&mut engine);
+    for _ in 0..AppId::ALL.len() {
+        if engine.menu_selection() == MenuEntry::App(AppId::Tone) {
+            break;
+        }
+        press(&mut engine, Button::Down, CLICK_TICKS);
+    }
+    right(&mut engine);
+    engine
+}
+
+/// A module whose settings are of a format before, past its splash: the
+/// notice of older formats.
+fn noticing() -> MockEngine {
+    let mut engine = mock_engine_at_boot(0);
+    engine.set_stored_settings_format(Some(oc_core::settings::FORMAT - 1));
+    run(&mut engine, oc_core::splash::DURATION_MICROS / 1_000 + 10);
+    engine
 }
 
 #[test]

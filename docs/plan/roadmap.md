@@ -23,8 +23,11 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
 * Accord des encodeurs (D-075, hors étape, [geste-encodeurs](avancement/geste-encodeurs.md)) : pas encore essayé sur le
   module (`TESTING.md` 9.5 étape 7) ; `CONTOUR`, la gauche d'abord, ouvre sa porte manuelle entre les deux appuis, sans test.
 * Page `VERSION` et formats d'une version précédente derrière `formats-0.8` (D-new-format-support, D-060, hors
-  étape, [geste-encodeurs](avancement/geste-encodeurs.md)) : pas encore essayés sur le module (`TESTING.md` 9.3w) ;
-  le firmware sans ses features par défaut n'est compilé par aucune étape de CI.
+  étape, [geste-encodeurs](avancement/geste-encodeurs.md)) : pas encore essayés sur le module (`TESTING.md` 9.3w).
+* Pages fermées par le seul clic gauche, noms `CLOCK & PARAMETERS` et `SCREENSAVER`, titres à x=4, rangée de choix
+  et listes communes (D-075 R-new-left-only, D-069 R-new-names, D-074 R-new-page-name, hors étape,
+  [geste-encodeurs](avancement/geste-encodeurs.md)) : pas encore essayés sur le module (`TESTING.md` 9.5b,
+  9.5 étape 7) ; l'emplacement chargé en dernier, relu après la mise à jour depuis 0.8.0, non plus.
 * Fronts perdus entre deux gates qui se touchent, trouvés par lecture et mesurés sur l'hôte (étape 28, revue du lot 28y) :
   `CONTOUR`, `MOD` avec `IN` sur `OFF` en `MODE SYNC` ou `SPAN`, relancé avant la fin de sa durée, reste haut sans front
   (`DIV` à `/1` ou `X1.5` sur une horloge de 100 ms : 0 front en 20 coups) ; `RATCHET`, dont une impulsion dure 5 ms, de

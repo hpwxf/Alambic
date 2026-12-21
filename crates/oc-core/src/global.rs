@@ -1,6 +1,6 @@
 //! The global settings page (journal/D-054): what belongs to the module, not
-//! to an applet. Opened by a long press of `down`, closed the same way or by
-//! the menu chord, like the routing page by `up`.
+//! to an applet. Opened by a long press of `down` from an applet's screen,
+//! like the routing page by `up`, and closed by the left click alone.
 //!
 //! A screen of the engine that owns the display without owning the outputs:
 //! every applet keeps running behind it. The left encoder picks a line, going
@@ -14,8 +14,7 @@
 //! on `SCREENSAVER` starts the screensaver (journal/D-070), on `VERSION`
 //! opens the page of what runs and what is stored
 //! (journal/D-new-version-page). The left
-//! encoder's click closes the page from any line, quicker than a long `down`
-//! (journal/D-075).
+//! encoder's click closes the page from any line (journal/D-075).
 
 use crate::buttons::ButtonEvents;
 use crate::framebuffer::{FrameBuffer, WIDTH_I32};

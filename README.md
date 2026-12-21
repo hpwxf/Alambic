@@ -165,8 +165,7 @@ GATE      <- BRST          ACIDITY's GATE reads RATCHET's BRST
 * `UNPLUG` replaces the app and unplugs what the others read of it: their
   inputs go to `OFF`, their settings' inputs to none, as the submenu's none
   (the operations kept for a jack picked again).
-* `CANCEL`, picked when the page opens, the left click or the chord changes
-  nothing.
+* `CANCEL`, picked when the page opens, or the left click changes nothing.
 * What the replaced app read itself goes with it whichever the choice: the
   new one starts with its own inputs. When nothing reads the app, `KEEP` and
   `UNPLUG` do the same, and the hint says `ITS INPUTS GO WITH IT`.
@@ -957,7 +956,7 @@ one:
 | `x` `c` `v`    | pulse triggers 2 to 4                             |
 | `X` `C` `V`    | hold triggers 2 to 4 high or low                  |
 | `↑` / `↓`      | the module's up / down: the slot on the left / right (on release) |
-| `m`            | press up and down together: open or close the app menu |
+| `m`            | press up and down together: open the app menu      |
 | `u`            | press both encoders together: the page `SETUP`'s `ENC CHORD` names |
 | `Shift+↑` / `Shift+↓` | hold up / down, again to release: held a second, a long press (see below) |
 | `a`            | press the left encoder                            |

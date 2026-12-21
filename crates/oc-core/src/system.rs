@@ -10,7 +10,7 @@
 //! with the draft while the screen is open, so a contrast, rotation or shift
 //! change shows at once, and either keeps it (`SAVE`, which also asks the
 //! backend to store it) or goes back to what was in force on entry (the left
-//! encoder's click or the `up` + `down` chord).
+//! encoder's click).
 //!
 //! The interaction follows the reference firmware's setup screens: `up` and
 //! `down` (or the left encoder) move between lines, the right encoder adjusts

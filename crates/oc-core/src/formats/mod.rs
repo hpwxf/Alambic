@@ -19,10 +19,23 @@ pub mod v0_8;
 
 // A format a release before reads is before the current one: "read here" is
 // "older and converted", which the page `VERSION` and the stores ask alone.
-const _: () = assert!(
-    !reads_settings(crate::settings::FORMAT) && !reads_patch(crate::patch::FORMAT),
-    "a release's formats are before the current ones"
-);
+const _: () = {
+    let mut format = 0_u8;
+    loop {
+        assert!(
+            !(format >= crate::settings::FORMAT && reads_settings(format)),
+            "a release's settings formats are before the current one"
+        );
+        assert!(
+            !(format >= crate::patch::FORMAT && reads_patch(format)),
+            "a release's patch formats are before the current one"
+        );
+        if format == u8::MAX {
+            break;
+        }
+        format += 1;
+    }
+};
 
 /// Whether this build reads settings of `format`, one of a release before,
 /// converted: the formats of every release's feature enabled, never the

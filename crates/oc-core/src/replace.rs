@@ -9,8 +9,7 @@
 //! owning the outputs: every applet keeps running behind it. The left
 //! encoder scrolls the list, the right one picks a choice, stopping at the
 //! ends, and its click confirms it, as it confirmed the menu's entry; the
-//! left one's click cancels, as the menu chord does
-//! (journal/D-075).
+//! left one's click cancels, as it leaves every page (journal/D-075).
 
 use core::fmt::Write as _;
 

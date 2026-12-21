@@ -209,9 +209,10 @@ nommée, assertion à la compilation contre un changement de format), MIGRATE sa
 features par défaut ajouté à la CI, docs qui nommaient `formats-0.8` en dur. Accepté : la feature interne
 `converters` seule ne passe pas `-D warnings` (jamais demandée seule) ; un document Rack abîmé du format courant
 s'affiche à son format.
-Réserves : `VERSION` ne regarde que le plus ancien format des patches (un mélange lu / non lu, impossible aujourd'hui,
-dirait `TOO OLD` alors qu'un emplacement migre) ; le journal de démarrage dit `settings: Empty` pour un format non lu
-sans le nommer ; le firmware sans ses features par défaut n'est compilé par aucune étape de CI.
+Réserves, tranchées depuis (2026-12-21) : `VERSION` ne regarde que le plus ancien format des patches (un mélange
+lu / non lu, impossible aujourd'hui, dirait `TOO OLD` alors qu'un emplacement migre), accepté ; le journal de démarrage
+nomme désormais le format non lu (`settings: Unread(5)`, lot suivant) ; le firmware sans ses features par défaut n'est
+compilé par aucune étape de CI, accepté : ses features par défaut sont celles qu'il livre.
 
 
 ## `adr land` retire les révisions propres d'une fiche neuve
@@ -227,3 +228,62 @@ Revue (contexte neuf, agent sans part au lot, `docs/agents/review.md`) : rien de
 d'une lettre (`#revisions`) et `#r0` étaient tronqués, des mentions de plusieurs révisions (`(R1, R2)`, `R1 and R2`,
 `R1 to R2`) et un `R2` nu dans la fiche passaient sans erreur, la ligne de l'index gardait `revised`, seule la forme
 `adopted, revised` était reconnue, un message d'erreur était mal formé, un lien imbriqué faisait paniquer.
+
+## Rationalisation des pages, du magasin et des formats
+
+Branche `panel-fixes`, 2026-12-21, à la suite de l'audit des inhomogénéités (code, ITCM, interface). Décisions :
+D-075 ([R-new-left-only](../../../journal/D-075-encoder-switches.md#r-new-left-only)), D-021
+([R-new-chord-opens](../../../journal/D-021-app-host-and-menu-chord.md#r-new-chord-opens)), D-026
+([R-new-left-leaves](../../../journal/D-026-system-settings-screen.md#r-new-left-leaves)), D-046
+([R-new-up-opens](../../../journal/D-046-simultaneous-applets-and-routing.md#r-new-up-opens)), D-048
+([R-new-no-chord](../../../journal/D-048-internal-routing.md#r-new-no-chord)), D-050
+([R-new-core-shaping](../../../journal/D-050-patch-file.md#r-new-core-shaping)), D-054
+([R-new-down-opens](../../../journal/D-054-global-settings-page.md#r-new-down-opens)), D-069
+([R-new-names](../../../journal/D-069-left-encoder-ends.md#r-new-names)), D-074
+([R-new-page-name](../../../journal/D-074-shared-sources.md#r-new-page-name)).
+
+| Commit | Contenu | `.text` |
+|---|---|---|
+| `6413c081` | le cadre d'une page encadrée dessiné une fois (`titled_frame`) | −320 o |
+| `dcbc56de` | les listes inchangées d'un patch de 0.8.0 copiées en octets à la conversion | −252 o |
+| `1de57a63` | chaque page ouverte d'une seule façon (`Engine::open_page`), par l'accord comme par sa ligne | +36 o |
+| `9dc59223` | le dernier emplacement chargé lu et écrit en octets, comme les autres clés | −608 o |
+| `647ae110` | un emplacement lu d'une seule façon dans le magasin, converti d'une seule façon | −56 o |
+| `b0060251` | chaque backend démarre sur ses réglages par le cœur (`settings::start`) | +40 o |
+| `aee56223` | « plus ancien et lu » dit une fois (`formats::reads_*`) | −40 o |
+| `2dce2a12` | toute page se ferme par le seul clic gauche ; appui long `up`/`down` et accord du menu n'ouvrent que depuis l'écran d'une app | −360 o |
+| `d290f9dd` | les listes de variantes de `Screen` du moteur nomment l'exception | 0 |
+| `d45c7431` | la sonde prend le `Shaping` du cœur (`formats-0.8`) au lieu de sa copie | 0 |
+| `bd525e04` | page `CLOCK & PARAMETERS` ; `ENC CHORD` : `CLOCK&PARAMS`, `SCREENSAVER` | 0 |
+| `dee7bb90` | titres de `SETUP` et de l'assistant à x=4 | −92 o |
+| `f39eddf8` | les listes de noms de l'encodeur droit s'arrêtent aux bouts (`Walk::stopping`), `ENC CHORD` compris | −48 o |
+| `7927fe8a` | une rangée de choix (`choice_row`) pour `REPLACE` et l'éditeur de nom | −520 o |
+| `9fb38837` | un dessin de liste (`list_rows`, `first_in_view`, `row_style`) pour cinq pages | +52 o |
+| ce commit | corrections de la revue ; le journal de démarrage nomme un format de réglages non lu (`LoadOutcome::Unread`) | +108 o |
+
+Mesures (`cargo xtask size`, `cargo xtask flash --dry-run`), de `b9fd0225` (le firmware de `9fb30797`) à ce commit :
+
+| | avant | après | écart |
+|---|---|---|---|
+| `.text` (ITCM) | 306 428 o | 304 368 o | −2 060 o (23 312 o libres sur 320 Kio) |
+| `.rodata` (OCRAM) | 57 948 o | 57 948 o | 0 |
+| `.bss`, `.data` | 28 732 o, 11 328 o | inchangés | 0 |
+| pile estimée | 11 816 o | 11 824 o | +8 o ; 4 560 o libres |
+| image chargée en flash | 384 592 o | 382 532 o | −2 060 o |
+
+Essayé et retiré : un seul tableau dans `PatchDirectory` (+140 o de `.text` pour rien) ; `row_style` inliné dans
+chaque liste coûtait environ 340 o, d'où son `#[inline(never)]` ; les libellés des rangées de choix construits à
+chaque image coûtaient 196 o, d'où leurs constantes. Non tentés : les listes de dispatch de `oc_core::formats` (une
+seule version) et les automates d'accord des boutons.
+
+Revue (contexte neuf, agent sans part à la série, `docs/agents/review.md` avec sa partie matérielle) : rien de
+bloquant ; les octets écrits en flash restent ceux du firmware d'avant (la clé du dernier emplacement, `[1, n]` ou
+`[0]`, relue par le test contre `sequential-storage`). Corrigés : TESTING 9.5b fermait `GLOBAL` par un appui long ; le
+README disait que l'accord annulait `REPLACE` et que `m` refermait le menu ; D-026 et D-048 disaient encore que
+l'accord quittait `SETUP` et `REPLACE` (révisés) ; les commentaires de module de `GLOBAL`, `SETUP`, `REPLACE`, du
+routage et de l'assistant décrivaient les anciens gestes ; `REPLACE` et la notice manquaient au test des fermetures ;
+l'assertion de `oc_core::formats` ne vérifiait que le format courant, elle couvre désormais tout format au-delà ; la
+série manquait ici et la réserve de la feuille de route. Accepté : un document Rack abîmé du format courant s'affiche à
+son format (déjà accepté) ; `SystemScreen::original` n'est plus appelé que par un test ; la sonde ne lit les fichiers
+de patch anciens qu'avec `formats-0.8`, qui reste dans ses dépendances.
+Réserve : rien de cette série n'est encore essayé sur le module (`TESTING.md` 9.5b, 9.5 étape 7, 9.3w étapes 6–7).
