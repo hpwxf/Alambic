@@ -72,7 +72,7 @@ ssd1309 = ["oc-board/ssd1309"]
 # module in use: it wears the settings sectors for nothing.
 settings-stress = []
 # The formats of the releases before this one that the firmware reads
-# (journal/D-new-format-support): by default v0.8.0's; more with more
+# (journal/D-077): by default v0.8.0's; more with more
 # features, none with `--no-default-features`.
 default = ["formats-0.8"]
 "formats-0.8" = ["oc-core/formats-0.8"]

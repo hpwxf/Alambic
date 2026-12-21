@@ -1,13 +1,13 @@
-# D-new-format-support — The formats of a release, read behind a feature of their own
+# D-077 — The formats of a release, read behind a feature of their own
 
 | | |
 |---|---|
-| **Identifier** | D-new-format-support |
+| **Identifier** | D-077 |
 | **Date** | 2026-12-21 |
 | **Author** | Pascal Havé |
 | **Status** | adopted |
 | **Commits** | branch `panel-fixes`: this entry, the tests and the code in one commit |
-| **Relations** | reads the stored formats of D-028 (the settings) and D-060 (the patches) and VCV Rack's document (D-028); the page `VERSION` (D-new-version-page) shows what is read and what is not; replaces the feature `older-patches` of D-060's R-new-older-feature; tested without it by D-017's R-new-core-alone |
+| **Relations** | reads the stored formats of D-028 (the settings) and D-060 (the patches) and VCV Rack's document (D-028); the page `VERSION` (D-076) shows what is read and what is not; replaces the feature `older-patches` of D-060's R14; tested without it by D-017's R13 |
 
 ## 1. Context
 
@@ -25,7 +25,7 @@ Released so far: v0.7.0 wrote settings of format 1 and no patch; v0.8.0, setting
 **How the readers of the formats before are chosen:**
 
 * always in the firmware, removed by a commit when judged old enough (as until now);
-* one feature for every format before, off by default (D-060's R-new-older-feature);
+* one feature for every format before, off by default (D-060's R14);
 * one feature per release: its formats, those written in development after it, and nothing older.
 
 **What the core restores:** each format, by readers of its own; the current format alone, the older ones converted
@@ -62,7 +62,7 @@ migrate a module that far behind, until removed.
 **What is not read is told.** `settings::reads` and `patch::reads` say whether this firmware reads a format. The
 settings' store looks for the highest format it holds, the current one first: one it reads is loaded, one older
 it does not is reported (`SettingsStore::stored_format`) and the defaults are in use; a patch's first byte gives its
-format. The page `VERSION` names it (D-new-version-page, R2).
+format. The page `VERSION` names it (D-076).
 
 **The formats by firmware**, kept in `README.md` ("Formats by version"):
 

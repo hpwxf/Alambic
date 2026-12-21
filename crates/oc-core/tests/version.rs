@@ -1,5 +1,5 @@
 //! The page `VERSION` and the notice after the splash
-//! (journal/D-new-version-page): the global page's last line opens the page,
+//! (journal/D-076): the global page's last line opens the page,
 //! whose right click saves settings stored in an older format; anything
 //! stored in an older format shows the notice once the splash ends, whose
 //! right click opens the page.
@@ -166,7 +166,7 @@ fn nothing_older_and_no_notice() {
 }
 
 /// v0.8.0's settings, read with the feature `formats-0.8`
-/// (journal/D-new-format-support).
+/// (journal/D-077).
 #[cfg(feature = "formats-0.8")]
 #[test]
 fn the_right_click_on_the_page_migrates_older_settings() {

@@ -197,7 +197,7 @@ mod tests {
     #[test]
     fn the_default_features_are_dropped_on_demand() {
         // The firmware reading the current formats alone
-        // (journal/D-new-format-support).
+        // (journal/D-077).
         let mut current = args(Profile::Release, &[]);
         assert!(!firmware_build_args(&current).contains(&"--no-default-features".to_owned()));
         current.no_default_features = true;

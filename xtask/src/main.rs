@@ -145,7 +145,7 @@ pub(crate) struct BuildArgs {
 
     /// Drops `oc-firmware`'s default features: the firmware then reads the
     /// current formats alone, not those of the release before
-    /// (journal/D-new-format-support).
+    /// (journal/D-077).
     #[arg(long)]
     no_default_features: bool,
 }

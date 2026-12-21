@@ -758,7 +758,7 @@ impl Simulator {
     }
 
     /// Whether the page `VERSION` currently owns the screen
-    /// (journal/D-new-version-page).
+    /// (journal/D-076).
     #[must_use]
     pub const fn version_is_open(&self) -> bool {
         self.engine.version_is_open()

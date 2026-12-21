@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-001 |
-| **Date** | 2026-12-21 (last revision, [R-new-fold](#r-new-fold)) |
+| **Date** | 2026-12-21 (last revision, [R9](#r9)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | the commit opening the journal (D-001 to D-023); revisions: see [R1](#r1) to [R3](#r3); [R5](#r5): `c58d36c` (entry), `17a1a20` (`PLAN.md` slimmed), `6b190f6` (plans of finished steps removed), PR #65; `4469ca9` ([R6](#r6)), `543460b` ([R7](#r7)); [R8](#r8): the change adding `cargo xtask adr`; [R-new-fold](#r-new-fold): branch `panel-fixes` |
+| **Commits** | the commit opening the journal (D-001 to D-023); revisions: see [R1](#r1) to [R3](#r3); [R5](#r5): `c58d36c` (entry), `17a1a20` (`PLAN.md` slimmed), `6b190f6` (plans of finished steps removed), PR #65; `4469ca9` ([R6](#r6)), `543460b` ([R7](#r7)); [R8](#r8): the change adding `cargo xtask adr`; [R9](#r9): branch `panel-fixes` |
 
 ## 1. Context
 
@@ -165,7 +165,7 @@ rebased, the line runs `cargo xtask adr land`, which numbers them after `master`
 take revisions of its own while the line lives, its text in force kept the last; `adr land` drops them, their
 citations and the status `revised`, so that the entry lands as one decision, its `R0` kept true to it by the line;
 their states stay in the line's commits. `adr check` refuses a link to a revision's anchor its entry does not define
-([R-new-fold](#r-new-fold)).
+([R9](#r9)).
 
 **Definition of done:** the lot's acceptance tests pass, it has been reviewed ([R6](#r6)), and the CI commands pass
 locally — **exactly what CI replays** (D-017). Any difference between the local command and the CI command is a
@@ -207,7 +207,7 @@ ADR revised in the same commit.
   renumbering by hand misses citations, and an abandoned line leaves a gap. A token unique in the tree is renumbered
   by plain substitution, once, by the line that lands. Reserving numbers would need a commit on `master` per entry;
   dates or slugs would need no step, but lose the short identifiers the code and documents cite.
-* **A new entry lands without its own revisions rather than with them** ([R-new-fold](#r-new-fold)). Its revisions
+* **A new entry lands without its own revisions rather than with them** ([R9](#r9)). Its revisions
   record the line's drafts, not changes to a decision `master` held: `master` never saw them, and the line's commits
   keep them. Dropped by hand, a citation would be missed; `adr land` drops them all, and refuses a sentence it cannot
   rewrite alone.
@@ -332,9 +332,9 @@ ADR revised in the same commit.
   request.
 * Prompted by `CONTOUR`'s line, whose revision of D-038 had to be renumbered by hand when `master` took its number.
 
-<a id="r-new-fold"></a>
+<a id="r9"></a>
 
-### R-new-fold — 2026-12-21: a new entry lands without its own revisions
+### R9 — 2026-12-21: a new entry lands without its own revisions
 
 * A new entry revised on its line (`R1`, `R2`…, while the line lived) lands with its text in force alone: `cargo xtask
   adr land` drops what follows its first own revision, every citation of them (the links `[R2](#r2)` and

@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-021 |
-| **Date** | 2026-12-21 (last revision, [R-new-chord-opens](#r-new-chord-opens)) |
+| **Date** | 2026-12-21 (last revision, [R10](#r10)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
-| **Commits** | `d97db13` (`up` + `down` resets the offset), `a839a03` (menu, `AppHost`, `ButtonReader`, `ScopeApp`), `0b0fe3b` (`apps/` as a module, shared `InputSnapshot` and `TickContext`); revisions: `e99e4c6`, `527f0bc` ([R1](#r1)), `67e1eab` ([R2](#r2)), `5dd01b9` ([R3](#r3)), and the fix of issue #78 ([R5](#r5)) with its review ([R6](#r6)); branch `panel-fixes` ([R7](#r7)); [R8](#r8): branch `shared-sources`, with D-075; [R9](#r9): branch `shared-sources`, with the end of the freeze (D-049); [R-new-chord-opens](#r-new-chord-opens): branch `panel-fixes` |
+| **Commits** | `d97db13` (`up` + `down` resets the offset), `a839a03` (menu, `AppHost`, `ButtonReader`, `ScopeApp`), `0b0fe3b` (`apps/` as a module, shared `InputSnapshot` and `TickContext`); revisions: `e99e4c6`, `527f0bc` ([R1](#r1)), `67e1eab` ([R2](#r2)), `5dd01b9` ([R3](#r3)), and the fix of issue #78 ([R5](#r5)) with its review ([R6](#r6)); branch `panel-fixes` ([R7](#r7)); [R8](#r8): branch `shared-sources`, with D-075; [R9](#r9): branch `shared-sources`, with the end of the freeze (D-049); [R10](#r10): branch `panel-fixes` |
 | **Relations** | revised by D-046 (instances, `up` / `down` to the panel); the global settings page of D-054 (`SETUP`, the long `down`); the debounce of D-019; the Rack menu item of D-015; the pages that hand the panel back as the menu does: `SETUP` and the calibration wizard (D-026, D-027), the patch page (D-060) |
 
 ## 1. Context
@@ -81,7 +81,7 @@ Needs that appeared since:
 **The menu:**
 
 * The `up` + `down` chord opens it from an applet's screen, and does nothing on a page: the left click alone closes
-  the menu and every other page (D-075, R-new-left-only; [R-new-chord-opens](#r-new-chord-opens)). It answers at any
+  the menu and every other page (D-075, R5; [R10](#r10)). It answers at any
   time ([R9](#r9)).
 * It is an overlay: the applets keep tracking their inputs and driving their jacks; only the panel and the framebuffer
   belong to the menu (`InputSnapshot::silence_controls`).
@@ -268,9 +268,9 @@ Drifts between the text and the code, each caused by another decision:
 
 * The freeze, during which the chord opened nothing ([R4](#r4)), is gone (D-049).
 
-<a id="r-new-chord-opens"></a>
+<a id="r10"></a>
 
-### R-new-chord-opens — 2026-12-21: the chord opens the menu, and closes nothing
+### R10 — 2026-12-21: the chord opens the menu, and closes nothing
 
 * The chord no longer closes the menu, nor leaves any other page; the left click alone does (D-075,
-  R-new-left-only).
+  R5).

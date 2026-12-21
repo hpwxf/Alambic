@@ -161,10 +161,10 @@ enum Screen {
     /// the outputs.
     Calibration,
     /// What runs and what is stored, from the global page or the notice
-    /// (journal/D-new-version-page).
+    /// (journal/D-076).
     Version,
     /// After the splash, what is stored in an older format than this
-    /// firmware's, until a click (journal/D-new-version-page).
+    /// firmware's, until a click (journal/D-076).
     Notice,
     /// The screensaver, from the global page, until a button is pressed or
     /// an encoder turned; the applets play on behind it. Its state lives
@@ -191,7 +191,7 @@ pub struct Engine<A, O, D, C, K, S> {
     /// page `VERSION`.
     protocol: Option<u16>,
     /// The format of the settings the backend found in its store, `None`
-    /// for none; this firmware's once saved (journal/D-new-version-page).
+    /// for none; this firmware's once saved (journal/D-076).
     stored_settings: Option<u8>,
     menu: Menu,
     replace: ReplacePage,
@@ -726,7 +726,7 @@ where
     }
 
     /// Sets the probe's protocol version, for the page `VERSION`: only the
-    /// module speaks it (journal/D-new-version-page). It survives
+    /// module speaks it (journal/D-076). It survives
     /// [`Self::reset`].
     pub const fn set_protocol_version(&mut self, version: u16) {
         self.protocol = Some(version);
@@ -1047,7 +1047,7 @@ where
 
     /// Drives the notice of older formats: its right click opens the page
     /// `VERSION`, whose left click then goes on to the applet; its left one
-    /// goes to the applet (journal/D-new-version-page).
+    /// goes to the applet (journal/D-076).
     fn route_notice(&mut self, snapshot: &InputSnapshot) {
         match version::update_notice(&snapshot.buttons) {
             Some(NoticeOutcome::OpenVersion) => {
@@ -1062,7 +1062,7 @@ where
     /// Drives the page `VERSION`: the left switch goes back to where it was
     /// opened from,
     /// the right one saves settings stored in an older format
-    /// (journal/D-new-version-page).
+    /// (journal/D-076).
     fn route_version(&mut self, snapshot: &InputSnapshot) {
         match version::update_page(&snapshot.buttons, self.stored_formats()) {
             Some(VersionOutcome::MigrateSettings) => self.save_requested = true,
@@ -1482,7 +1482,7 @@ where
     }
 
     /// Whether the page `VERSION` owns the screen
-    /// (journal/D-new-version-page).
+    /// (journal/D-076).
     #[must_use]
     pub const fn version_is_open(&self) -> bool {
         matches!(self.screen, Screen::Version)

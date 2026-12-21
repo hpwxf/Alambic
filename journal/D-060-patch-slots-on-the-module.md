@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-060 |
-| **Date** | 2026-12-21 (last revision, [R-new-older-feature](#r-new-older-feature)) |
+| **Date** | 2026-12-21 (last revision, [R14](#r14)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `patch-slots`: the entry `62b9be9`, then the code `1c7e63b`; revisions: `7c52af2` ([R1](#r1)), `a7c643c` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): the entry `3c81241`, the code `25947f5` (branch `module-feedback`); `969b724` ([R6](#r6)); [R7](#r7): branch `probe-slots`; [R8](#r8): branch `shared-sources`, step 28; [R9](#r9): branch `shared-sources`, with D-075; [R10](#r10), [R11](#r11): branch `shared-sources`, step 28; [R-new-delete](#r-new-delete), [R-new-tap](#r-new-tap): branch `panel-fixes`; [R-new-older-feature](#r-new-older-feature): branch `panel-fixes` |
+| **Commits** | branch `patch-slots`: the entry `62b9be9`, then the code `1c7e63b`; revisions: `7c52af2` ([R1](#r1)), `a7c643c` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): the entry `3c81241`, the code `25947f5` (branch `module-feedback`); `969b724` ([R6](#r6)); [R7](#r7): branch `probe-slots`; [R8](#r8): branch `shared-sources`, step 28; [R9](#r9): branch `shared-sources`, with D-075; [R10](#r10), [R11](#r11): branch `shared-sources`, step 28; [R12](#r12), [R13](#r13): branch `panel-fixes`; [R14](#r14): branch `panel-fixes` |
 | **Relations** | carries out the reserve of D-050 (field 5: the patch saved on the module); a line of the page `GLOBAL` (D-054); the persistence of D-028 (a second flash region, `Settings` format 5); removes `START APP` from `SETUP` (D-026); the applets' own state of D-050; the assignments of D-056's pool |
 
 ## 1. Context
@@ -32,8 +32,8 @@ Needs that appeared since:
   (D-074), which a patch that reads them means nothing without ([R8](#r8));
 * one click that leaves every page, from any of its lines (D-075), which leaves nothing for the `EXIT`
   line of the request to do ([R9](#r9));
-* patches of the formats before still in a module's slots, which the page `VERSION` shows (D-new-version-page), to be
-  written again in the current format on the module itself ([R-new-older-feature](#r-new-older-feature)).
+* patches of the formats before still in a module's slots, which the page `VERSION` shows (D-076), to be
+  written again in the current format on the module itself ([R14](#r14)).
 
 ## 2. Options considered
 
@@ -100,8 +100,8 @@ does not have is passed over, one the patch does not have takes its default, and
 the cell free and counts as passed over (`PARTIAL`): a kind or a setting added later asks for no new format. A source a
 patch names is kept even when its port is gone, as an assignment's is; one the module cannot have becomes `OFF`.
 
-**The formats before are read behind a feature of their release** ([R-new-older-feature](#r-new-older-feature),
-D-new-format-support): `formats-0.8`, on by default, reads a patch of format 1 (version 0.8.0) or 2 and converts it, in
+**The formats before are read behind a feature of their release** ([R14](#r14),
+D-077): `formats-0.8`, on by default, reads a patch of format 1 (version 0.8.0) or 2 and converts it, in
 memory, into a record of the current format (`formats::v0_8::convert_patch`: the shaping of each assignment made
 operations, a missing clock the clock as it starts), and only those are ever restored; the core keeps no structure of
 the formats before. Such a slot is listed by name; `LOAD` converts, then loads; the page offers `MIGRATE` first, with
@@ -124,14 +124,14 @@ are not translated (D-048, [R9](D-048-internal-routing.md#r9); D-058): `README.m
 
 **Screen:** page `PATCHES`, opened by the line `PATCH SAVE/LOAD` of `GLOBAL`. Eight slots; the chosen
 line's action at the right: on a slot holding a patch `LOAD`, `SAVE`, `DELETE`, `RENAME`, `LOAD` shown first
-([R4](#r4)), `DELETE` spelt out ([R-new-delete](#r-new-delete)); `SAVE` alone on an empty slot; `SURE?` at the first
+([R4](#r4)), `DELETE` spelt out ([R12](#r12)); `SAVE` alone on an empty slot; `SURE?` at the first
 click of `DELETE` and of a `SAVE` that overwrites, a turn
 cancelling. A slot whose record this firmware does not read (`SlotContent::Unreadable`: another format, or a name
 it could not have written) reads `????` and offers `SAVE` and `DELETE`, both with `SURE?` ([R6](#r6)); a slot of a
 format before that it reads offers `MIGRATE`, `LOAD`, `SAVE`, `DELETE`, `RENAME`, `MIGRATE` first and asking first
-([R-new-older-feature](#r-new-older-feature)). The right encoder's click does what is picked: a slot's
+([R14](#r14)). The right encoder's click does what is picked: a slot's
 action, a letter or an action (`RENAME`, `CANCEL`, `DEL`) of the name editor, at its release
-([R-new-tap](#r-new-tap)); the left one's leaves, the page for where it was opened from, `GLOBAL` or the applet by
+([R13](#r13)); the left one's leaves, the page for where it was opened from, `GLOBAL` or the applet by
 the encoders' chord, the editor as `CANCEL` does (D-075, [R9](#r9)). A `LOAD` that succeeds goes back to the applet. A toast tells the outcome.
 
 **`PATCH RESET`** ([R1](#r1)): a line of `GLOBAL` under `PATCH SAVE/LOAD`, with `SURE?` as `DELETE`.
@@ -183,9 +183,9 @@ The page's controls and the name editor are in the main `README.md` and in `crat
   cells are the likeliest thing to be added; each would otherwise make every patch saved since unreadable to the
   firmware before, and need a format of its own.
 * **The formats before converted behind a feature of their release rather than read always, or never**
-  ([R-new-older-feature](#r-new-older-feature)): D-new-format-support.
+  ([R14](#r14)): D-077.
 * **Converted into a record of the current format before the restore rather than restored as they are**
-  ([R-new-older-feature](#r-new-older-feature)). The core then restores one format, its structures those of today; what
+  ([R14](#r14)). The core then restores one format, its structures those of today; what
   is old stays in one module, which a format retired takes away whole.
 * **The formats before left to the probe's file rather than read on the module too**
   ([R11](#r11)). Reading them took 2 KiB of ITCM, the older state of `WEAVE` included, under its alert by then (D-038), for patches that
@@ -379,27 +379,27 @@ What the decision left implicit, read in `sequential-storage` 8.0.2 (`map.rs`):
 * The records of formats 1 and 2 stay as fixtures, of patches kept in their slot and not read
   (`a_patch_of_an_older_format_is_kept_but_not_read`, `crates/oc-core/tests/patch.rs`).
 
-<a id="r-new-delete"></a>
+<a id="r12"></a>
 
-### R-new-delete — 2026-12-20: `DELETE` spelt out
+### R12 — 2026-12-20: `DELETE` spelt out
 
 * Asked for: the page's action that empties a slot reads `DELETE`, which has room at the right of a line, as `RENAME`
   does. The name editor keeps `DEL` for the action that takes the last letter off, its three actions sharing one line.
 
-<a id="r-new-tap"></a>
+<a id="r13"></a>
 
-### R-new-tap — 2026-12-20: the right click on its release, the page opened by the chord
+### R13 — 2026-12-20: the right click on its release, the page opened by the chord
 
 * With D-075's encoders' chord: the page may be opened from the applet's screen, and its left click goes back there.
 * The right click acts at its release. Pressed first for the chord made again to leave the page, it loaded or saved at
   once, neither asking; the chord's left press now leaves the page and takes the right switch with it.
 
-<a id="r-new-older-feature"></a>
+<a id="r14"></a>
 
-### R-new-older-feature — 2026-12-21: the formats before, behind a feature of their release, and `MIGRATE`
+### R14 — 2026-12-21: the formats before, behind a feature of their release, and `MIGRATE`
 
-* Asked for, with the page `VERSION` (D-new-version-page): the reading [R11](#r11) removed comes back behind the
-  feature `formats-0.8`, v0.8.0's formats and those after it, on by default (D-new-format-support); [R11](#r11)
+* Asked for, with the page `VERSION` (D-076): the reading [R11](#r11) removed comes back behind the
+  feature `formats-0.8`, v0.8.0's formats and those after it, on by default (D-077); [R11](#r11)
   holds without it.
 * With it, a record of a format before is converted in memory into one of the current format before anything is
   restored, rather than restored by readers of its own: asked for, so that the core keeps no structure of the formats

@@ -1,6 +1,6 @@
 //! The page `VERSION` of the global page, and the notice the module shows
 //! after its splash when what it holds is in a format older than this
-//! firmware's (journal/D-new-version-page).
+//! firmware's (journal/D-076).
 //!
 //! The page says what runs, the firmware's name and version in its frame's
 //! top edge, its commit and the probe's protocol, then what is stored
@@ -36,7 +36,7 @@ const MIGRATE_SETTINGS: &str = "PRESS RIGHT ENC TO MIGRATE";
 
 /// What it says while the settings are in a format this build does not
 /// read: the defaults are in use, which `SETUP`'s `SAVE` writes in the
-/// current one (journal/D-new-format-support).
+/// current one (journal/D-077).
 const SETTINGS_TOO_OLD: &str = "TOO OLD: SAVE IN SETUP";
 
 /// What it says while a patch alone is older, in a format this build
@@ -45,7 +45,7 @@ const MIGRATE_PATCHES: &str = "MIGRATE IN PATCH SAVE/LOAD";
 
 /// What it says while a patch alone is older, in a format this build does
 /// not read: the page where its slot, `????`, is saved over or deleted
-/// (journal/D-new-format-support).
+/// (journal/D-077).
 const PATCHES_TOO_OLD: &str = "TOO OLD: SEE PATCH SAVE/LOAD";
 
 /// The font of the bottom line, small enough for its longest.
@@ -231,7 +231,7 @@ impl About {
 
     /// The bottom line: what to do while something is older, the settings
     /// first, which the right click migrates when this build reads them; a
-    /// format it does not read is too old (journal/D-new-format-support).
+    /// format it does not read is too old (journal/D-077).
     /// Nothing otherwise.
     #[must_use]
     pub const fn call_to_action(&self) -> Option<&'static str> {

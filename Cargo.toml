@@ -49,7 +49,7 @@ authors = ["Pascal Havé"]
 
 [workspace.dependencies]
 # Without its default features, the formats of a release before (journal/
-# D-new-format-support): each backend asks for those it reads.
+# D-077): each backend asks for those it reads.
 oc-core = { path = "crates/oc-core", version = "0.8.0", default-features = false }
 oc-drivers = { path = "crates/oc-drivers", version = "0.8.0" }
 oc-dsp = { path = "crates/oc-dsp", version = "0.8.0" }

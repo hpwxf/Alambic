@@ -165,7 +165,7 @@ impl<F: NorFlash, B: DerefMut<Target = PatchBuffers>> PatchStore<F, B> {
     /// The patch in `slot` in this firmware's format, `None` for an empty
     /// slot or one that does not convert: a record of a release before that
     /// this build reads is converted in the record buffer first
-    /// ([`crate::formats::convert_patch`]; journal/D-new-format-support).
+    /// ([`crate::formats::convert_patch`]; journal/D-077).
     ///
     /// # Errors
     ///
@@ -454,7 +454,7 @@ where
 /// Stores the patch in `slot`, of a release before, again in this
 /// firmware's format; nothing playing changes. [`PatchOutcome::Saved`] once
 /// done, [`PatchOutcome::Unreadable`] for a slot with nothing this build can
-/// migrate (journal/D-060, D-new-format-support).
+/// migrate (journal/D-060, D-077).
 fn migrate<F, B>(
     store: &mut PatchStore<F, B>,
     slot: PatchSlot,

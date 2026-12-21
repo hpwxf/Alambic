@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-048 |
-| **Date** | 2026-12-21 (last revision, [R-new-no-chord](#r-new-no-chord)) |
+| **Date** | 2026-12-21 (last revision, [R12](#r12)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `48f3689` (ADR, plan `docs/plan/etape-15-routage-interne.md`); implementation `1d868b9`; `0d40cb2` ([R1](#r1)); `c439365`, `e029434`, `a37eab3` ([R2](#r2)); `e61cc5d` ([R3](#r3), issue #43); branch `replace-warning` ([R5](#r5)); branch `acidity-env-cv` ([R6](#r6)); branch `shared-sources`, step 28 ([R7](#r7)); [R8](#r8): branch `shared-sources`, with D-075; [R9](#r9), [R10](#r10), [R11](#r11): branch `shared-sources`, step 28; [R-new-no-chord](#r-new-no-chord): branch `panel-fixes` |
+| **Commits** | `48f3689` (ADR, plan `docs/plan/etape-15-routage-interne.md`); implementation `1d868b9`; `0d40cb2` ([R1](#r1)); `c439365`, `e029434`, `a37eab3` ([R2](#r2)); `e61cc5d` ([R3](#r3), issue #43); branch `replace-warning` ([R5](#r5)); branch `acidity-env-cv` ([R6](#r6)); branch `shared-sources`, step 28 ([R7](#r7)); [R8](#r8): branch `shared-sources`, with D-075; [R9](#r9), [R10](#r10), [R11](#r11): branch `shared-sources`, step 28; [R12](#r12): branch `panel-fixes` |
 | **Relations** | extends D-035 / D-036's `Assign` and its assignment through the trait (D-045); reads the ports of D-046's instances; input ports of D-046's input map read an internal port too ([R2](#r2)); a trigger port routed to `OFF` reads what it declares for it, its `Rest` (D-046, revision of 2026-12-04, [R4](#r4)); assignments kept in the host's pool (D-056); the trigger delay applies to internal trigger inputs too (D-053); D-005's millivolts; the first step of the "future routing" D-043 announced; used by `NOTES` and `RHYTHM` (D-058); the module's own sources beside the applets' ports (D-074); a patch saved before ports were shaped still reads (D-060, D-050) |
 
 ## 1. Context
@@ -198,7 +198,7 @@ Needs that appeared since:
   none as the submenu's none, a shaping set by hand kept inert, an entry left equal to none freed
   (`AssignPool::unplug`).
   `CANCEL` or the left encoder's click changes nothing (D-075,
-  [R8](#r8), [R-new-no-chord](#r-new-no-chord)).
+  [R8](#r8), [R12](#r12)).
 * The links the replaced applet read itself go with it whatever the choice: the new one starts from its own defaults.
   When nothing reads the slot, `KEEP` and `UNPLUG` do the same, and the page says so.
 * The probe (`select_at`) and a patch loaded replace without asking: they say the whole patch. A host replacing the
@@ -424,8 +424,8 @@ next. [R7](#r7) had a jack go back to `ADD`.
 * An input's list grows with the ports: up to 48 of them with four applets of twelve, where 16 was the most. It stops at
   both ends as before, the jacks, the clock and the cells ahead of the ports.
 
-<a id="r-new-no-chord"></a>
+<a id="r12"></a>
 
-### R-new-no-chord — 2026-12-21: the menu chord no longer cancels
+### R12 — 2026-12-21: the menu chord no longer cancels
 
-* The `up` + `down` chord does nothing on `REPLACE`: the left click alone leaves a page (D-075, R-new-left-only).
+* The `up` + `down` chord does nothing on `REPLACE`: the left click alone leaves a page (D-075, R5).

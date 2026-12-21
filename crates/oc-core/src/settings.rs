@@ -41,7 +41,7 @@ use crate::platform::{AnalogIn, AnalogOut, Clock, Controls, DigitalIn, Display, 
 /// update. Format 5 drops the startup applet, the last patch taking its
 /// place (journal/D-060). Format 6 adds the page the encoders' chord opens
 /// (journal/D-075). The formats of the releases before are read behind a
-/// feature each ([`reads`], journal/D-new-format-support).
+/// feature each ([`reads`], journal/D-077).
 pub const FORMAT: u8 = 6;
 
 /// Whether this build reads settings stored in `format`: [`FORMAT`], and
@@ -244,7 +244,7 @@ pub fn decode(bytes: &[u8]) -> Option<Settings> {
 }
 
 /// The settings `body` holds in `format`, as stored: [`FORMAT`], or one of
-/// a release before converted (journal/D-new-format-support); `None` for
+/// a release before converted (journal/D-077); `None` for
 /// another format or bytes that do not read.
 fn decode_body(format: u8, body: &[u8]) -> Option<Settings> {
     match format {
@@ -308,7 +308,7 @@ pub struct SettingsStore<F: NorFlash> {
     map: MapStorage<u8, F, NoCache>,
     buffer: [u8; ENCODED_MAX],
     /// The format of the settings last loaded, or found but not read; `None`
-    /// before or for none: what the engine is told at start (journal/D-new-version-page).
+    /// before or for none: what the engine is told at start (journal/D-076).
     found: Option<u8>,
 }
 
@@ -437,7 +437,7 @@ where
 /// Starts `engine` on the settings of `document`, which a backend without a
 /// store keeps in its own (VCV Rack's patch), and tells it their format,
 /// its first byte, even when this build does not read it
-/// (journal/D-new-format-support); a damaged document shows as its format
+/// (journal/D-077); a damaged document shows as its format
 /// too. Whether they were applied.
 pub fn start_from_document<A, O, D, C, K, S>(
     engine: &mut Engine<A, O, D, C, K, S>,
@@ -497,7 +497,7 @@ mod tests {
         }
     }
 
-    /// The format v0.8.0 wrote (journal/D-new-format-support).
+    /// The format v0.8.0 wrote (journal/D-077).
     const FORMAT_V5: u8 = 5;
 
     /// The fields of format 5, in its order: without the chord. The test's

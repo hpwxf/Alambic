@@ -312,7 +312,7 @@ it was. No pixel stays lit over the loop, which spares the OLED.
 
 ### Version
 
-`VERSION` on the global page (journal/D-new-version-page) shows, in a frame
+`VERSION` on the global page (journal/D-076) shows, in a frame
 titled with the firmware's name, `O&C Alambic`, and its version, `v` then
 `x.y.z`:
 
@@ -348,7 +348,7 @@ its patch: migrating matters on the module and in the simulators.
 ### Formats by version
 
 The firmware reads the settings and patches its own release writes, and by
-default those of the release before (journal/D-new-format-support); what it
+default those of the release before (journal/D-077); what it
 reads, it converts to its own format when loading, and migrates when asked
 ([above](#version)). The formats of each release before are a Cargo feature,
 `formats-X.Y`; they add up: build with more to read further back (`cargo

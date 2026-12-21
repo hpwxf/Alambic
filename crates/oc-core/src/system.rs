@@ -376,7 +376,7 @@ impl SystemScreen {
 
     /// Draws the title and the visible lines, the highlight in inverse video;
     /// `SAFE MODE` at the right of the title while it holds. The version and
-    /// the commit are the page `VERSION`'s (journal/D-new-version-page).
+    /// the commit are the page `VERSION`'s (journal/D-076).
     pub fn render(&self, frame: &mut FrameBuffer) {
         frame.clear();
         draw_title(frame, TITLE);

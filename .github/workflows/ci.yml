@@ -80,7 +80,7 @@ jobs:
       - name: Run tests
         run: cargo test --all-features
       # The core alone, without the formats of the releases before: only the
-      # current ones read (journal/D-new-format-support).
+      # current ones read (journal/D-077).
       - name: Run the core's tests without its features
         run: cargo test --package oc-core --no-default-features
       - name: Lint the core without its features

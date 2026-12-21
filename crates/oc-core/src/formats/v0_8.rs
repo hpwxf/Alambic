@@ -2,7 +2,7 @@
 //! after it up to the next release, converted to the current ones: read by
 //! a firmware built with the feature `formats-0.8`, a default one, through
 //! [`crate::formats`]
-//! (journal/D-new-format-support).
+//! (journal/D-077).
 //!
 //! The settings of format 5 become [`Settings`], the encoders' chord at its
 //! default. A patch of format 1 or 2 is rewritten in memory as a record of
@@ -68,7 +68,7 @@ pub(crate) fn convert_settings(body: &[u8]) -> Option<Settings> {
 /// laid out by today's `snapshot` types, the shared tail copied as it is.
 /// When the patch format changes, the assertion below stops the build:
 /// update this conversion, or chain it into the next release's
-/// (journal/D-new-format-support).
+/// (journal/D-077).
 const PATCH_TARGET: u8 = 3;
 
 const _: () = assert!(

@@ -16,7 +16,7 @@ crate-type = ["staticlib", "rlib"]
 
 [dependencies]
 # Every release's formats: not short of room as the firmware is
-# (journal/D-new-format-support).
+# (journal/D-077).
 oc-core = { workspace = true, features = ["all-formats"] }
 
 [build-dependencies]

@@ -34,7 +34,7 @@ pub const NAME_LEN: usize = 10;
 /// The version of a patch's layout, its first byte: raised on a change a
 /// reader of the last one would misread, which then says it cannot read the
 /// patch. The formats of the releases before are read behind a feature each
-/// ([`reads`], journal/D-new-format-support); the probe reads a patch's file
+/// ([`reads`], journal/D-077); the probe reads a patch's file
 /// of the ones before (journal/D-050, D-060).
 ///
 /// After the slots and the module's shared sources the stream is open: what a
@@ -316,7 +316,7 @@ pub struct PatchDirectory {
     slots: [SlotContent; PATCH_SLOTS],
     /// The format each slot's record starts with, `None` for an empty one:
     /// what the page `VERSION` compares with [`FORMAT`]
-    /// (journal/D-new-version-page).
+    /// (journal/D-076).
     formats: [Option<u8>; PATCH_SLOTS],
 }
 

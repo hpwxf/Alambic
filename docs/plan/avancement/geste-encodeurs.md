@@ -1,9 +1,9 @@
 # Accord des encodeurs, `DELETE` (avancement, 2026-12-20)
 
-Travail hors étape, sur la branche `panel-fixes`. Décisions : D-075 ([R-new-chord](../../../journal/D-075-encoder-switches.md#r-new-chord)),
-D-026 ([R-new-chord-line](../../../journal/D-026-system-settings-screen.md#r-new-chord-line)), D-028
-([R-new-format-six](../../../journal/D-028-settings-persistence.md#r-new-format-six)), D-060
-([R-new-delete](../../../journal/D-060-patch-slots-on-the-module.md#r-new-delete)).
+Travail hors étape, sur la branche `panel-fixes`. Décisions : D-075 ([R4](../../../journal/D-075-encoder-switches.md#r4)),
+D-026 ([R10](../../../journal/D-026-system-settings-screen.md#r10)), D-028
+([R9](../../../journal/D-028-settings-persistence.md#r9)), D-060
+([R12](../../../journal/D-060-patch-slots-on-the-module.md#r12)).
 
 ## Fait
 
@@ -39,7 +39,7 @@ Revue en contexte neuf (un agent Claude, `docs/agents/review.md`, partie matéri
 * **corrigé** — l'accord refait sur la page qu'il a ouverte agissait : le second bouton, libre, tapait sur l'app
   (sous-menu de `RATCHET`, transport de `RECORDER`), et sur `PATCHES` le clic droit pressé le premier chargeait ou
   sauvait sans `SURE?`. Une page qui prend un bouton prend désormais les deux, et `PATCHES` agit au relâché du clic
-  droit (D-060 [R-new-tap](../../../journal/D-060-patch-slots-on-the-module.md#r-new-tap)) ; test
+  droit (D-060 [R13](../../../journal/D-060-patch-slots-on-the-module.md#r13)) ; test
   `the_chord_again_on_its_page_reaches_neither_the_page_nor_the_applet` ;
 * **corrigé** — textes restés à « retour à `GLOBAL` » pour `PATCHES` (README, D-060, `PatchPageOutcome::Close`), doc
   d'`opened_from`, `DEL` dans `global.rs`, guides des applets (relâché ; `CONTOUR` : la droite d'abord), carte du code,
@@ -51,8 +51,8 @@ Revue en contexte neuf (un agent Claude, `docs/agents/review.md`, partie matéri
 
 ## Page `VERSION`
 
-Branche `panel-fixes`, 2026-12-21, sous le retrait des anciens formats. Décision : D-new-version-page, D-054
-([R-new-version-line](../../../journal/D-054-global-settings-page.md#r-new-version-line)).
+Branche `panel-fixes`, 2026-12-21, sous le retrait des anciens formats. Décision : D-076, D-054
+([R11](../../../journal/D-054-global-settings-page.md#r11)).
 
 `GLOBAL` gagne une ligne `VERSION` : une page encadrée (nom, `vx.y.z`, commit et `-dirty`, protocole USB, format des
 réglages stockés et plus vieux format des patchs, chacun face au dernier du firmware ; un format dépassé en vidéo
@@ -92,8 +92,8 @@ Revue en contexte neuf (un agent Claude, `docs/agents/review.md`, partie matéri
 ## Anciens formats de patch derrière une feature, `MIGRATE`
 
 Branche `panel-fixes`, 2026-12-21, sur la page `VERSION`. Décisions : D-060
-([R-new-older-feature](../../../journal/D-060-patch-slots-on-the-module.md#r-new-older-feature)), D-017
-([R-new-core-alone](../../../journal/D-017-ci-and-lint-policy.md#r-new-core-alone)).
+([R14](../../../journal/D-060-patch-slots-on-the-module.md#r14)), D-017
+([R13](../../../journal/D-017-ci-and-lint-policy.md#r13)).
 
 La feature `older-patches` (`oc-core`, `oc-firmware`), absente par défaut, convertit en mémoire un enregistrement des
 formats 1 et 2 en enregistrement du format 3 (`patch::older::convert`) ; le cœur ne restaure que le format 3 et ne garde
@@ -134,9 +134,8 @@ déjà pour `????`.
 
 ## Page `VERSION` lisible, titre de `SETUP` sans version
 
-Branche `panel-fixes`, 2026-12-21, après un premier regard sur la page. Décisions : D-new-version-page
-([R1](../../../journal/D-new-version-page.md#r1)), D-025
-([R-new-setup-title](../../../journal/D-025-build-identifier.md#r-new-setup-title)).
+Branche `panel-fixes`, 2026-12-21, après un premier regard sur la page. Décisions : D-076, D-025
+([R4](../../../journal/D-025-build-identifier.md#r4)).
 
 Le nom et la version passent dans le bord haut du cadre ; les formats deviennent un tableau, `SAVED` à côté de
 `LATEST` (en-tête en 4×6), au lieu de `5/6` ; la ligne du bas dit quoi faire (`PRESS RIGHT ENC TO MIGRATE` pour les
@@ -167,10 +166,10 @@ du bas nomme la migration des réglages seuls, celle des patches venant ensuite.
 
 ## Les formats d'une version, une feature chacune
 
-Branche `panel-fixes`, 2026-12-21. Décisions : D-new-format-support (nouvelle), D-060
-([R-new-older-feature](../../../journal/D-060-patch-slots-on-the-module.md#r-new-older-feature), mise à jour),
-D-028 ([R-new-format-six](../../../journal/D-028-settings-persistence.md#r-new-format-six), mise à jour), D-017
-([R-new-core-alone](../../../journal/D-017-ci-and-lint-policy.md#r-new-core-alone)), D-new-version-page (R2).
+Branche `panel-fixes`, 2026-12-21. Décisions : D-077 (nouvelle), D-060
+([R14](../../../journal/D-060-patch-slots-on-the-module.md#r14), mise à jour),
+D-028 ([R9](../../../journal/D-028-settings-persistence.md#r9), mise à jour), D-017
+([R13](../../../journal/D-017-ci-and-lint-policy.md#r13)), D-076.
 
 La feature `older-patches` devient `formats-0.8` : les formats écrits par v0.8.0 et ceux écrits ensuite en
 développement (réglages 5, patches 1 et 2), convertis vers les formats courants (`oc_core::formats::v0_8`). Les
@@ -217,11 +216,11 @@ compilé par aucune étape de CI, accepté : ses features par défaut sont celle
 
 ## `adr land` retire les révisions propres d'une fiche neuve
 
-Branche `panel-fixes`, 2026-12-21. Décision : D-001 ([R-new-fold](../../../journal/D-001-repository-conventions.md#r-new-fold)).
+Branche `panel-fixes`, 2026-12-21. Décision : D-001 ([R9](../../../journal/D-001-repository-conventions.md#r9)).
 À l'atterrissage, une fiche neuve perd ses révisions `R1`, `R2`… écrites sur la ligne, leurs citations (liens et
 mentions, dans la fiche, l'index et ailleurs) et son statut `revised` ; une phrase que l'outil ne sait pas réécrire
 seul arrête `adr land`, nommée. `adr check` refuse un lien vers une ancre de révision que sa fiche ne définit pas.
-Aperçu sur l'arbre (sans lancer `land`) : `D-new-version-page` deviendrait D-076, sans R1 ni R2, aucune infraction
+Aperçu sur l'arbre (sans lancer `land`) : `D-076` deviendrait D-076, sans R1 ni R2, aucune infraction
 restante. Firmware inchangé (outil hôte seul).
 
 Revue (contexte neuf, agent sans part au lot, `docs/agents/review.md`) : rien de bloquant ; corrigés : `#r` suivi
@@ -232,15 +231,15 @@ d'une lettre (`#revisions`) et `#r0` étaient tronqués, des mentions de plusieu
 ## Rationalisation des pages, du magasin et des formats
 
 Branche `panel-fixes`, 2026-12-21, à la suite de l'audit des inhomogénéités (code, ITCM, interface). Décisions :
-D-075 ([R-new-left-only](../../../journal/D-075-encoder-switches.md#r-new-left-only)), D-021
-([R-new-chord-opens](../../../journal/D-021-app-host-and-menu-chord.md#r-new-chord-opens)), D-026
-([R-new-left-leaves](../../../journal/D-026-system-settings-screen.md#r-new-left-leaves)), D-046
-([R-new-up-opens](../../../journal/D-046-simultaneous-applets-and-routing.md#r-new-up-opens)), D-048
-([R-new-no-chord](../../../journal/D-048-internal-routing.md#r-new-no-chord)), D-050
-([R-new-core-shaping](../../../journal/D-050-patch-file.md#r-new-core-shaping)), D-054
-([R-new-down-opens](../../../journal/D-054-global-settings-page.md#r-new-down-opens)), D-069
-([R-new-names](../../../journal/D-069-left-encoder-ends.md#r-new-names)), D-074
-([R-new-page-name](../../../journal/D-074-shared-sources.md#r-new-page-name)).
+D-075 ([R5](../../../journal/D-075-encoder-switches.md#r5)), D-021
+([R10](../../../journal/D-021-app-host-and-menu-chord.md#r10)), D-026
+([R11](../../../journal/D-026-system-settings-screen.md#r11)), D-046
+([R24](../../../journal/D-046-simultaneous-applets-and-routing.md#r24)), D-048
+([R12](../../../journal/D-048-internal-routing.md#r12)), D-050
+([R8](../../../journal/D-050-patch-file.md#r8)), D-054
+([R12](../../../journal/D-054-global-settings-page.md#r12)), D-069
+([R2](../../../journal/D-069-left-encoder-ends.md#r2)), D-074
+([R11](../../../journal/D-074-shared-sources.md#r11)).
 
 | Commit | Contenu | `.text` |
 |---|---|---|

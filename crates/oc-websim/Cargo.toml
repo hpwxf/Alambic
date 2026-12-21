@@ -16,7 +16,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 # Every release's formats: not short of room as the firmware is
-# (journal/D-new-format-support).
+# (journal/D-077).
 oc-core = { workspace = true, features = ["all-formats"] }
 # The simulator alone, without its terminal interface: ratatui does not build
 # for `wasm32-unknown-unknown`.

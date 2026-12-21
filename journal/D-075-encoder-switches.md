@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Identifier** | D-075 |
-| **Date** | 2026-12-21 (last revision, [R-new-left-only](#r-new-left-only)) |
+| **Date** | 2026-12-21 (last revision, [R5](#r5)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `shared-sources`, step 28: this entry, its revisions of the others, the tests and the code in one commit; [R1](#r1) to [R3](#r3) and the fixes of each review in commits of their own; [R-new-chord](#r-new-chord): branch `panel-fixes`, the entry, the tests and the code in one commit; [R-new-left-only](#r-new-left-only): branch `panel-fixes` |
-| **Relations** | reverses D-054's "the left switch acts where the left encoder picks" ([R8](D-054-global-settings-page.md#r8)); revises D-021 (the menu), D-026 (`SETUP`), D-027 (the calibration wizard), D-035 (the assignment submenu), D-046 (the routing page), D-048 (`REPLACE`), D-060 (`PATCHES` and its name editor) and D-074; completes D-069, which says where the left encoder stops; keeps the click on release of D-049; the encoders' chord ([R-new-chord](#r-new-chord)) opens D-070's screensaver among its pages, its setting kept by D-028 |
+| **Commits** | branch `shared-sources`, step 28: this entry, its revisions of the others, the tests and the code in one commit; [R1](#r1) to [R3](#r3) and the fixes of each review in commits of their own; [R4](#r4): branch `panel-fixes`, the entry, the tests and the code in one commit; [R5](#r5): branch `panel-fixes` |
+| **Relations** | reverses D-054's "the left switch acts where the left encoder picks" ([R8](D-054-global-settings-page.md#r8)); revises D-021 (the menu), D-026 (`SETUP`), D-027 (the calibration wizard), D-035 (the assignment submenu), D-046 (the routing page), D-048 (`REPLACE`), D-060 (`PATCHES` and its name editor) and D-074; completes D-069, which says where the left encoder stops; keeps the click on release of D-049; the encoders' chord ([R4](#r4)) opens D-070's screensaver among its pages, its setting kept by D-028 |
 
 ## 1. Context
 
@@ -29,7 +29,7 @@ The request (2026-12-19): one rule for every page and every applet.
 
 Once the left click left from any line, a line `EXIT` did nothing it did not ([R1](#r1)).
 
-The request (2026-12-20, [R-new-chord](#r-new-chord)): both switches pressed together, on an applet's screen, open a
+The request (2026-12-20, [R4](#r4)): both switches pressed together, on an applet's screen, open a
 page set in `SETUP`: the routing page, `GLOBAL`, the shared sources, the screensaver or `PATCHES`. The switch pressed
 first must then do nothing until the chord can no longer form.
 
@@ -59,7 +59,7 @@ removed.
 
 **Where `SETUP` and the wizard are left for:** the applet, as before; **the page they were opened from**.
 
-**The encoders' chord** ([R-new-chord](#r-new-chord)):
+**The encoders' chord** ([R4](#r4)):
 
 * where it works: everywhere but `SETUP` and the wizard; **on an applet's screen alone**;
 * what it opens: one page, fixed; **a page set in `SETUP`** (`ENC CHORD`);
@@ -96,10 +96,10 @@ removed.
 * the left click on the applet's screen opens its editor, if it has one (`MELODY`, `NOTES`, `WEAVE`, `RECORDER`),
   and closes it. An applet without one may give it a gesture of its own: `RATCHET`'s burst, `CONTOUR`'s gate,
   `DIAGNOSTIC`'s mode, the focus among `GFX DEMO`'s knobs. An applet acts on either click at its release, the tap,
-  never on its press ([R-new-chord](#r-new-chord)); `CONTOUR`'s gate, which follows the switch held, is the one
+  never on its press ([R4](#r4)); `CONTOUR`'s gate, which follows the switch held, is the one
   exception.
 
-**The encoders' chord** ([R-new-chord](#r-new-chord)). Both switches held together on an applet's screen open the page
+**The encoders' chord** ([R4](#r4)). Both switches held together on an applet's screen open the page
 `SETUP`'s `ENC CHORD` names (`oc_core::settings::ChordPage`): the routing page, `GLOBAL` (by default), the shared
 sources' list, the screensaver or `PATCHES`. The left click leaves that page for the applet. The chord fires on the
 press that completes it, whichever switch came first, and takes both switches: neither fires a tap or a long press
@@ -112,7 +112,7 @@ right click of `PATCHES` acts on its release, so that a chord begun with it load
 from `GLOBAL`, go back to it when left without keeping anything; `SAVE` still goes back to the applet, and so does
 either after a power-up gesture.
 
-**The left click alone closes a page** ([R-new-left-only](#r-new-left-only)): the menu, `REPLACE`, the routing page,
+**The left click alone closes a page** ([R5](#r5)): the menu, `REPLACE`, the routing page,
 `GLOBAL` and every page it opens, `SETUP`, the wizard, `VERSION` and its notice. A long `up` or `down` and the menu
 chord open their page from an applet's screen and do nothing on a page; the screensaver alone still wakes on any
 button. What stays is the long press that draws a step anew in an editor.
@@ -131,7 +131,7 @@ submenu, which is the applet's, is closed on the release.
 
 ## 4. Why
 
-* **The left click alone rather than the gestures that opened a page too** ([R-new-left-only](#r-new-left-only)). A
+* **The left click alone rather than the gestures that opened a page too** ([R5](#r5)). A
   long `down` closed four pages but not the two that hold a draft, a long `up` the routing page alone, and the chord
   every page but went straight to the applet: three ways out, each with its exceptions. One switch leaves every page,
   back to where it was opened from.
@@ -154,11 +154,11 @@ submenu, which is the applet's, is closed on the release.
   must not drop it. `SETUP` does not ask: its draft is a few detents, and D-026 chose to have no confirmation there.
 * **Back to the page it was opened from rather than to the applet.** Leaving goes up one level everywhere, so two
   clicks always undo two clicks; a long `down`, or the chord, goes straight to the applet.
-* **The chord on an applet's screen alone rather than on every page** ([R-new-chord](#r-new-chord)). On a page the left
+* **The chord on an applet's screen alone rather than on every page** ([R4](#r4)). On a page the left
   press leaves at once; making it wait for its release would change every page for a shortcut to another.
-* **A page set in `SETUP` rather than a fixed one** ([R-new-chord](#r-new-chord)). Which page is used most depends on
+* **A page set in `SETUP` rather than a fixed one** ([R4](#r4)). Which page is used most depends on
   the player; the setting costs one line and one byte of the settings.
-* **The applet on the release rather than a delay** ([R-new-chord](#r-new-chord)). The release is what `up` and `down`
+* **The applet on the release rather than a delay** ([R4](#r4)). The release is what `up` and `down`
   already wait for, with no time to tune; the right switch of every applet but `DIAGNOSTIC` already acted on it.
 
 ## 5. What would change our mind
@@ -205,9 +205,9 @@ Follows D-046's revision of the same day ([R19](D-046-simultaneous-applets-and-r
 on the routing page, a ratio was a second place on its row, the only one the left encoder found on a line already
 picked. It has a line of its own.
 
-<a id="r-new-chord"></a>
+<a id="r4"></a>
 
-### R-new-chord — 2026-12-20: the encoders' chord
+### R4 — 2026-12-20: the encoders' chord
 
 * Asked for: both switches together, on an applet's screen, open the page `SETUP`'s new line `ENC CHORD` names
   (`ROUTING`, `GLOBAL`, `PARAMS`, `SCR SAVER`, `PATCHES`). `ButtonEvents::encoder_chord`; the page left goes back to
@@ -218,9 +218,9 @@ picked. It has a line of its own.
 * At review: the chord made again on the page it opened leaked its second switch to the applet, and its right press
   loaded or saved on `PATCHES`. A page that takes one switch now takes both; `PATCHES` acts on the right release.
 
-<a id="r-new-left-only"></a>
+<a id="r5"></a>
 
-### R-new-left-only — 2026-12-21: the left click alone closes a page
+### R5 — 2026-12-21: the left click alone closes a page
 
 * A long `down` no longer closes `GLOBAL`, `SHARED PARAMETERS`, `PATCHES` and `VERSION`, nor a long `up` the routing
   page, nor the menu chord any page, the menu included; a long `down` on the routing page no longer opens `GLOBAL`.

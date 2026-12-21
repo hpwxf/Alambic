@@ -13,7 +13,7 @@
 //! calibration wizard, which left `SETUP` for it (revision of 2026-12-05),
 //! on `SCREENSAVER` starts the screensaver (journal/D-070), on `VERSION`
 //! opens the page of what runs and what is stored
-//! (journal/D-new-version-page). The left
+//! (journal/D-076). The left
 //! encoder's click closes the page from any line (journal/D-075).
 
 use crate::buttons::ButtonEvents;
@@ -50,7 +50,7 @@ pub enum GlobalLine {
     /// Starts the screensaver (journal/D-070).
     Screensaver,
     /// Opens the page that says what runs and what is stored
-    /// (journal/D-new-version-page).
+    /// (journal/D-076).
     Version,
 }
 

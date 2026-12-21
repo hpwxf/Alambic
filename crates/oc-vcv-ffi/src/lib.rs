@@ -889,7 +889,7 @@ mod tests {
 
     /// Settings of a format this build does not read (v0.7.0's, format 1)
     /// are not applied, but told, for the page `VERSION` to say they are
-    /// too old (journal/D-new-format-support).
+    /// too old (journal/D-077).
     #[test]
     fn settings_too_old_to_read_are_told_not_applied() {
         let engine = oc_engine_new();

@@ -1,7 +1,7 @@
 # oc-sim scenario v1
 # Hold down for over a second: the global settings page (journal/D-054),
 # CLOCK & PARAMETERS picked, PATCH SAVE/LOAD (journal/D-060), PATCH
-# RESET, SETUP, CALIBRATE, SCREENSAVER and VERSION (journal/D-new-version-page)
+# RESET, SETUP, CALIBRATE, SCREENSAVER and VERSION (journal/D-076)
 # under it; the applet runs on behind it.
 ticks 1200
 20   button down down

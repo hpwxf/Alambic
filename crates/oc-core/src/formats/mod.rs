@@ -1,6 +1,6 @@
 //! The stored formats of the releases before, read behind a feature per
 //! release and converted to the current ones before anything else sees
-//! them (journal/D-new-format-support).
+//! them (journal/D-077).
 //!
 //! `formats-X.Y` reads what firmware vX.Y wrote and what was written in
 //! development after it, up to the next release. The features add up: each

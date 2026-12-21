@@ -1715,7 +1715,7 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `TRG1`), accents on `TR2`.
    `cargo probe stats` again. The longest tick stays under 1 ms, no tick late,
    no audio dropout; note the difference.
 
-### 9.3w — Version and older formats (journal/D-new-version-page)
+### 9.3w — Version and older formats (journal/D-076)
 
 1. On a module whose settings were saved by a firmware of format 5, flash
    this one: after the splash, a notice `OLDER FORMAT` shows the table
@@ -1745,7 +1745,7 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `TRG1`), accents on `TR2`.
    the action is now `LOAD`, and `VERSION` reads `PATCHES` `3` / `3` once no
    other slot is older. `LOAD` plays it as the firmware that wrote it did,
    but for the names `README.md` ("Patches") lists.
-7. Formats too old (journal/D-new-format-support), on a module whose settings
+7. Formats too old (journal/D-077), on a module whose settings
    are of format 5 and a slot of format 1 again (flash v0.8.0, save the
    settings in `SETUP` and a patch, as before step 1): flash the firmware
    built with `cargo xtask flash --no-default-features`: the notice, then `VERSION` with
@@ -1842,7 +1842,7 @@ its sleeve, so the sign reads directly.
 
 5. A module never set up starts with `TRIG DELAY` at `1.0ms` (journal/D-055).
    Settings in format 6 are read, and those of format 5, `ENC CHORD` at
-   `GLOBAL`, by default (journal/D-028, D-new-format-support): a module
+   `GLOBAL`, by default (journal/D-028, D-077): a module
    updated from v0.8.0 keeps its calibration, and the boot log reads
    `settings: Loaded`; one last saved by an older firmware starts on the
    defaults, calibration included, until calibrated and saved again.

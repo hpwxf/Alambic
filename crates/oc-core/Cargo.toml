@@ -18,7 +18,7 @@ serde.workspace = true
 
 [features]
 # The formats of the releases before this one that the core reads
-# (journal/D-new-format-support), each converted to the current ones; they
+# (journal/D-077), each converted to the current ones; they
 # add up. By default the release before, as the firmware, which is short of
 # room; `all-formats` for a backend that is not.
 default = ["formats-0.8"]

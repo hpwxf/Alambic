@@ -26,7 +26,7 @@ octant = ["tui"]
 anyhow.workspace = true
 clap = { workspace = true, features = ["derive"], optional = true }
 # Every release's formats: not short of room as the firmware is
-# (journal/D-new-format-support).
+# (journal/D-077).
 oc-core = { workspace = true, features = ["all-formats"] }
 ratatui = { workspace = true, optional = true }
 
