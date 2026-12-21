@@ -11,12 +11,12 @@ behaviour runs on the module, in a browser and inside VCV Rack 2.
   <tr>
     <td align="center" width="33%"><img src="docs/images/backends/module.png" alt="The module's screen in the demo Electro: ACIDITY, its NOTE read from NOTES (=2:NOTE), its LEVEL from the shared envelope G1 (*G1)"></td>
     <td align="center" width="33%"><img src="docs/images/backends/browser.png" alt="The simulator in a browser on the same screen of the demo Electro, the module's panel beside the scopes of its outputs and the guide of ACIDITY"></td>
-    <td align="center" width="33%"><img src="docs/images/backends/vcv-rack.png" alt="The Alambic module in VCV Rack 2"></td>
+    <td align="center" width="33%"><img src="docs/images/backends/vcv-rack.png" alt="The Alambic module in VCV Rack 2 on the same screen of the demo Electro, beside Rack's audio output and a clock"></td>
   </tr>
   <tr>
     <td align="center"><b>On the module</b><br><sub><code>ACIDITY</code> in the demo <i>Electro</i>, its <code>NOTE</code> and <code>LEVEL</code> read from other apps</sub></td>
     <td align="center"><b><a href="https://hpwxf.github.io/Alambic/sim/">In a browser</a></b>, with sound<br><sub>the same screen, the outputs' scopes and the guide of the app shown</sub></td>
-    <td align="center"><b><a href="#vcv-rack-2-module">In VCV Rack 2</a></b></td>
+    <td align="center"><b><a href="#vcv-rack-2-module">In VCV Rack 2</a></b><br><sub>the same screen, patched among Rack's modules</sub></td>
   </tr>
 </table>
 
