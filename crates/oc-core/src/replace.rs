@@ -18,7 +18,9 @@ use crate::apps::{AppHost, AppId, Other, Wire};
 use crate::buttons::ButtonEvents;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, scroll_track, scroll_window};
+use crate::gfx::controls::{
+    LIST_LEFT, SCROLL_WIDTH, choice_row, draw_title, scroll_track, scroll_window,
+};
 use crate::gfx::{Ink, Point, fill_rect};
 use crate::platform::Button;
 use crate::text::fonts::FONT_5X8;
@@ -52,9 +54,6 @@ const COLUMN_GAP: i32 = 4;
 /// The arrow between a link's ends.
 const ARROW_WIDTH: i32 = 10;
 
-/// The width of a choice's cell: a third of the screen.
-const CELL: i32 = WIDTH_I32 / 3;
-
 /// What the page may do, left to right on its last row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Choice {
@@ -70,6 +69,14 @@ pub enum Choice {
 impl Choice {
     /// Every choice, in screen order.
     pub const ALL: [Self; 3] = [Self::Keep, Self::Unplug, Self::Cancel];
+
+    /// Every label, in the order of [`Self::ALL`]: a constant, so that the
+    /// row is drawn from it as it is.
+    const LABELS: [&'static str; 3] = [
+        Self::ALL[0].label(),
+        Self::ALL[1].label(),
+        Self::ALL[2].label(),
+    ];
 
     /// Its name on the page.
     const fn label(self) -> &'static str {
@@ -219,22 +226,12 @@ impl ReplacePage {
                 .proportional()
                 .aligned(Alignment::Center),
         );
-        for (cell, choice) in (0..).zip(Choice::ALL) {
-            let left = cell * CELL;
-            let top = CHOICE_ROW * ROW_HEIGHT;
-            let style = if choice == self.choice {
-                fill_rect(frame, left + 1, top, CELL - 2, ROW_HEIGHT, Ink::Lit);
-                TextStyle::dark(&FONT_5X8)
-            } else {
-                TextStyle::lit(&FONT_5X8)
-            };
-            text::draw(
-                frame,
-                choice.label(),
-                Point::new(left + CELL / 2, top),
-                style.proportional().aligned(Alignment::Center),
-            );
-        }
+        choice_row(
+            frame,
+            CHOICE_ROW * ROW_HEIGHT,
+            &Choice::LABELS,
+            Some(self.choice.index()),
+        );
     }
 
     /// Draws the list's scroll bar and the rows in view.

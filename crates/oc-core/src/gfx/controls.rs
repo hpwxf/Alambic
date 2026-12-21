@@ -10,7 +10,7 @@ use super::trig::{TURN, polar};
 use super::{Ink, Ratio, circle, dotted_vline, fill_rect, hline, line, pixel, rect, vline};
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
 use crate::text::fonts::FONT_5X8;
-use crate::text::{self, Baseline, TextStyle};
+use crate::text::{self, Alignment, Baseline, TextStyle};
 
 /// Where a knob's pointer starts, at the bottom left (seven-thirty).
 const KNOB_START: i32 = TURN * 5 / 8;
@@ -143,6 +143,29 @@ pub fn bipolar_hbar(
         fill_rect(frame, centre + 1, y + 1, length, height - 2, Ink::Lit);
     } else {
         fill_rect(frame, centre - length, y + 1, length, height - 2, Ink::Lit);
+    }
+}
+
+/// A row of answers or actions across the screen (`REPLACE`'s, the name
+/// editor's): a cell of equal width each, its label centred and
+/// proportional, the one `picked` in inverse video over its cell less a
+/// pixel either side, so that two next to each other never touch.
+pub fn choice_row(frame: &mut FrameBuffer, top: i32, labels: &[&str], picked: Option<usize>) {
+    let cells = i32::try_from(labels.len()).unwrap_or(1).max(1);
+    let cell = WIDTH_I32 / cells;
+    for (index, (left, label)) in (0..).map(|at| at * cell).zip(labels).enumerate() {
+        let style = if picked == Some(index) {
+            fill_rect(frame, left + 1, top, cell - 2, ROW_HEIGHT, Ink::Lit);
+            TextStyle::dark(&FONT_5X8)
+        } else {
+            TextStyle::lit(&FONT_5X8)
+        };
+        text::draw(
+            frame,
+            label,
+            Point::new(left + cell / 2, top),
+            style.proportional().aligned(Alignment::Center),
+        );
     }
 }
 
@@ -315,4 +338,31 @@ pub fn scroll_window(
 /// The ink a text style draws with, for the shapes beside its text.
 const fn ink_of(style: TextStyle) -> Ink {
     style.color
+}
+
+#[cfg(test)]
+mod tests {
+    use super::choice_row;
+    use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
+
+    #[test]
+    fn a_choice_row_inverts_the_cell_picked_alone() {
+        let mut frame = FrameBuffer::new();
+        let top = 2 * ROW_HEIGHT;
+        choice_row(&mut frame, top, &["KEEP", "UNPLUG", "CANCEL"], Some(1));
+        let cell = WIDTH_I32 / 3;
+        // The picked cell's edges are lit, a pixel in; the others' dark.
+        assert!(frame.pixel(cell + 1, top) && frame.pixel(2 * cell - 2, top));
+        assert!(!frame.pixel(cell, top) && !frame.pixel(2 * cell - 1, top));
+        assert!(!frame.pixel(1, top) && !frame.pixel(2 * cell + 1, top));
+        // Each label centred in its cell: lit around the cell's middle.
+        for at in 0..3 {
+            let middle = at * cell + cell / 2;
+            let lit = (middle - 6..middle + 6)
+                .flat_map(|x| (top..top + ROW_HEIGHT).map(move |y| (x, y)))
+                .filter(|&(x, y)| frame.pixel(x, y) != (at == 1))
+                .count();
+            assert!(lit > 0, "label {at}");
+        }
+    }
 }

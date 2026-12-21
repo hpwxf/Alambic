@@ -25,7 +25,9 @@
 use crate::buttons::ButtonEvents;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, ROWS, WIDTH_I32};
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, row_highlight, scroll_window};
+use crate::gfx::controls::{
+    LIST_LEFT, SCROLL_WIDTH, choice_row, draw_title, row_highlight, scroll_window,
+};
 use crate::gfx::{self, Ink, Point, dotted_hline};
 use crate::patch::{
     NAME_LEN, NAME_SYMBOLS, PATCH_SLOTS, PatchDirectory, PatchName, PatchRequest, PatchSlot,
@@ -120,6 +122,14 @@ pub enum NameAction {
 impl NameAction {
     /// Every action, in the left encoder's order.
     const ALL: [Self; 3] = [Self::Rename, Self::Cancel, Self::Delete];
+
+    /// Every label, in the order of [`Self::ALL`]: a constant, so that the
+    /// row is drawn from it as it is.
+    const LABELS: [&'static str; 3] = [
+        Self::ALL[0].label(),
+        Self::ALL[1].label(),
+        Self::ALL[2].label(),
+    ];
 
     /// How the editor names it.
     const fn label(self) -> &'static str {
@@ -307,28 +317,10 @@ impl NameEditor {
             let dots = if place < self.name.len() { 1 } else { 2 };
             dotted_hline(frame, x, top + ROW_HEIGHT + 1, advance - 1, dots, Ink::Lit);
         }
-        let actions_top = 6 * ROW_HEIGHT;
-        for (index, action) in NameAction::ALL.into_iter().enumerate() {
-            let x = ACTION_LEFTS[index];
-            let picked = focus == NameFocus::Action(action);
-            let width = FONT_5X8.width_of(action.label());
-            if picked {
-                gfx::fill_rect(frame, x - 2, actions_top, width + 3, ROW_HEIGHT, Ink::Lit);
-                text::draw(
-                    frame,
-                    action.label(),
-                    Point::new(x, actions_top),
-                    TextStyle::dark(&FONT_5X8),
-                );
-            } else {
-                text::draw(
-                    frame,
-                    action.label(),
-                    Point::new(x, actions_top),
-                    TextStyle::lit(&FONT_5X8),
-                );
-            }
-        }
+        let picked = NameAction::ALL
+            .iter()
+            .position(|&action| focus == NameFocus::Action(action));
+        choice_row(frame, 6 * ROW_HEIGHT, &NameAction::LABELS, picked);
     }
 }
 
@@ -339,9 +331,6 @@ impl NameEditor {
     reason = "NAME_LEN is 10"
 )]
 const NAME_LEFT: i32 = (WIDTH_I32 - NAME_LEN as i32 * FONT_5X8.advance()) / 2;
-
-/// Where each of the editor's actions starts, spread over the bottom row.
-const ACTION_LEFTS: [i32; 3] = [6, 52, 100];
 
 /// The patch page.
 #[derive(Debug, Clone, Copy)]
