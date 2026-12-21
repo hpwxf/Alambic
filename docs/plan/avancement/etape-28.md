@@ -1,6 +1,24 @@
-# Avancement — étape 28 : sources partagées (D-074, en cours)
+# Avancement — étape 28 : sources partagées (D-074, terminée le 2026-12-21)
 
-Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sources-partagees.md).
+Branche `shared-sources`. Plan, retiré à la clôture : `git show 584739ea:docs/plan/etape-28-sources-partagees.md`.
+
+## Bilan
+
+**28** — sources partagées (2026-12-19 → 12-21) : ✅ un seul concept nouveau, la source partagée (D-074), lue partout
+où l'on lit déjà une source. L'horloge globale `CLK`, interne (30 à 300 BPM) ou sur un trigger (`PPB`), lue par toute
+entrée trigger de `/64` à `x24`, sans dérive et tous rapports en phase, avec son `RST` ; les cases `G1` à `G8`
+(`NUM`, `VOLT`, `LFO`, `ENV`, `S&H`, `VCA`), lues par toute assignation et toute entrée, réglées sur la page
+`SHARED PARAMETERS` (ligne `CLOCK & PARAMETERS` en tête de `GLOBAL`) ou ouvertes d'un clic droit depuis ce qui les
+lit, et créées sur place. Une app lit ses propres ports, au tick précédent ; un port est mis en forme comme un jack ;
+toute source choisie commence en `SET`, aucune entrée n'est assignée d'office. La page de modulation prend l'écran,
+dessinée par l'hôte : source, `MODE`, jusqu'à quatre opérations dans l'ordre voulu, le signal des quatre dernières
+secondes avant et après, chacun à son échelle. Chemin faisant, à l'usage : un rôle par encodeur partout (D-075), plus
+de ligne `EXIT`, `CENTER` retiré, le freeze retiré (D-049 abandonnée) ; jusqu'à douze sorties par app, `WEAVE` et
+`CATALYST` donnant chaque signal sous son nom. Patch au format 3, le seul que le module lise (les formats 1 et 2
+gardés en flash, leurs fichiers lus par la sonde), horloge et cases dans le patch, le fichier TOML, la sonde
+(`cargo probe clock`, `global`, protocole 23) et la page web ; démos `ambient`, `electro` et `groove`. Une revue en
+contexte neuf par lot ; essai sur le module par la sonde (2026-12-20), puis au panneau (`TESTING.md` 9.3v, 9.3c,
+9.3k, 9.3o, 9.5 étape 6, 9.5b, 9.3n, 9.3s), bon.
 
 ## Fait
 
@@ -12,7 +30,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28d | cases `G1` à `G8` (`oc_core::shared::cell`) : `NUM`, `VOLT`, `LFO`, `ENV`, lues par toute assignation et toute entrée ; page d'une case, ouverte d'un clic gauche depuis le sous-menu d'assignation, le routage, une autre source ou `SHARED`, et retour au même endroit ; case créée sur place (`G3:NEW`) ; un nombre appliqué dans l'unité du réglage (`NumberRate`, `App::number_bounds`) ; `g1` à `g8` dans la sonde et la page web ; révisions de D-074, D-035, D-046, D-048, D-054 et D-056 | ✅ |
 | 28e | cases `S&H` (`SAMPLE`, `TRACK`) et `VCA` ; `SOURCE`, lue comme une entrée CV, et `IN` sur la page d'une case ; le `TRIG DELAY` appliqué à l'`IN` de `S&H` ; révisions de D-074 et D-053 | ✅ |
 | 28f | horloge et cases dans le patch, après les slots, chacune avec sa longueur, et dans le fichier (`[clock]`, `[[global]]`) ; requêtes `ListShared`, `SetClock`, `SetCell` (protocole 18) ; `cargo probe clock` et `global` ; panneau *Clock and cells* de la page web ; un réglage dit à l'hôte s'il accepte un nombre ; révisions de D-060, D-050 et D-074 | ✅ |
-| 28g | guides d'`ACIDITY`, `MELODY`, `NOTES`, `WEAVE` et `CATALYST`, règle d'`AGENTS.md`, étape 11 de `TESTING.md` 9.3v ; les essais du plan au simulateur faits en tests (`oc-core/tests/shared_patches.rs`) ; banc `engine/four_apps` ; réserves dans la feuille de route | ⏳ reste l'essai sur le module |
+| 28g | guides d'`ACIDITY`, `MELODY`, `NOTES`, `WEAVE` et `CATALYST`, règle d'`AGENTS.md`, étape 11 de `TESTING.md` 9.3v ; les essais du plan au simulateur faits en tests (`oc-core/tests/shared_patches.rs`) ; banc `engine/four_apps` ; réserves dans la feuille de route ; essai sur le module par la sonde (2026-12-20), puis au panneau (`TESTING.md` 9.3v, la page de modulation : 9.3c, l'appui long de l'encodeur droit : 9.3k, les gestes : 9.3o, 9.5 étape 6, 9.5b, et les sorties de `WEAVE` et `CATALYST` : 9.3n, 9.3s), bon (2026-12-21, par l'utilisateur) ; clôture | ✅ |
 | 28h | retouche demandée à l'usage : la ligne des sources partagées passe en tête de `GLOBAL` et s'appelle `CLOCK & SHARED PARAMETERS`, sa page `SHARED PARAMETERS` (`SHARED` jusque-là) ; un pixel gagné à gauche de la page, sans quoi le dernier `S` était coupé (`every_name_fits_the_screen`) ; révision de D-054 | ✅ |
 | 28i | retouche demandée à l'usage : un rôle par encodeur, partout ; clic droit pour entrer (sous-menu d'assignation, page, case lue) ou faire l'action, clic gauche pour sortir, jusqu'à la page d'où l'on vient ; `D-075` et neuf révisions | ✅ |
 | 28j | retouche demandée à l'usage : les lignes `EXIT` disparaissent de `GLOBAL`, `SHARED PARAMETERS`, `PATCHES` et `SETUP`, le clic gauche en sortant ; révision de `D-075` | ✅ |
@@ -367,7 +385,7 @@ l'autre.
 Soit 2 % de plus, 4 % lors de la revue ; sur une machine chargée l'écart se perd dans le bruit. Cela ne dit rien du module, dont la mesure reste
 à faire (étape 11).
 
-Reste l'essai 7, sur le module : `TESTING.md` 9.3v, onze étapes.
+L'essai 7, sur le module (`TESTING.md` 9.3v, onze étapes) : en fin de fichier.
 
 ### Revue
 
@@ -1203,7 +1221,31 @@ Autres mesures, même séance : tick max 114 µs avec les réglages de départ ;
 de 42 ms ; quatre `WEAVE` à `x8` 538 µs, 689 µs sous l'économiseur d'écran ; quatre `CATALYST` 419 µs ; démos `electro`
 459 µs (594 µs sur 300 s sous l'économiseur, période de 990 à 1 010 µs), `ambient` 500 µs, `groove` 816 µs (lot 28af).
 
-Reste à faire, avec le panneau : les pages et les gestes (étapes 1, 2, 6 et 8 au panneau, 9.3c, 9.3k, 9.3o, 9.5 étape 6,
+Restaient, avec le panneau : les pages et les gestes (étapes 1, 2, 6 et 8 au panneau, 9.3c, 9.3k, 9.3o, 9.5 étape 6,
 9.5b), la remise à zéro de l'étape 4, le débranchement et la vitesse variable de l'étape 3, le CV d'un séquenceur externe
 figé après son front (étape 9), le panneau *Clock and cells* de la page web relié au module (étape 10), Rack.
 
+## Essai sur le module au panneau (28g, fin)
+
+2026-12-21, par l'utilisateur : bon. Ce qui restait après la séance à la sonde, `TESTING.md` 9.3v en entier (pages et
+gestes au panneau, remise à zéro, débranchement et vitesse variable de l'horloge externe, CV d'un séquenceur externe
+figé après son front, panneau *Clock and cells* de la page web relié au module), la page de modulation (9.3c),
+l'appui long de l'encodeur droit sans le freeze (9.3k), les gestes de 28i et 28j (9.3o, 9.5 étape 6, 9.5b) et les
+sorties de `WEAVE` et `CATALYST` (9.3n, 9.3s). Lèvent du même coup les réserves de lot qui attendaient le module :
+l'échelle des traces de la page de modulation (28s), la page web reliée au module (28f, étape 10), les douze sorties
+(28ab, étape 11).
+
+## Réserves
+
+* Fronts perdus entre deux gates qui se touchent dans `CONTOUR` (`MOD`, `IN` sur `OFF`) et `RATCHET` (revue de 28y) ;
+  dans la feuille de route.
+* ITCM : 27,8 Kio libres (lot 28v), au-dessus du seuil d'alerte ; à donner des bancs avant la prochaine applet ; dans
+  la feuille de route.
+* Page de routage : une longue liste peut mettre `RATIO` en première ligne, son coude partant alors du titre (28aa) ;
+  si la sonde remplace l'app, page ouverte, par une app à moins de ports, aucune ligne n'est allumée jusqu'au prochain
+  cran de l'encodeur gauche (28x).
+* Démos : leur équilibre est jugé à l'oreille, dans la page ; aucune n'a été écoutée sur le module (28af), et les
+  corrections de la revue de 28af n'ont pas été revues à nouveau.
+* À dire dans le `CHANGELOG.md` de la prochaine version : les patches de la 0.8.0 s'affichent `????`, et comment les
+  reprendre (28r).
+* Rack : non essayé (réserve générale de la feuille de route).

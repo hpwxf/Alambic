@@ -17,7 +17,7 @@ côté, pour qu'une session ne recharge que ce dont elle a besoin (journal/D-001
 | `docs/plan/roadmap.md` | étapes à venir, questions ouvertes |
 | `docs/plan/avancement/etape-N.md` | une étape : bilan, lots faits (versés dès qu'ils sont faits), mesures, réserves ; `rapport-etape-7-chemin-audio.md`, le récit détaillé de l'étape 7 |
 | `docs/plan/avancement/` (autres fichiers) | hors étape : `nettoyage-audio`, `pile-38`, `budget-memoire`, `entrees-issue-42`, `sonde-patchs`, `caches`, `economiseur`, `geste-encodeurs` |
-| `docs/plan/etape-N-*.md` | plan d'une étape en cours, retiré à sa clôture (en cours : 24, `etape-24-simulateur-web.md` ; 26, `etape-26-catalyst.md` ; 27, `etape-27-mortar.md` ; 28, `etape-28-sources-partagees.md` ; le dernier retiré : 25) |
+| `docs/plan/etape-N-*.md` | plan d'une étape en cours, retiré à sa clôture (aucune en cours ; le dernier retiré : 28) |
 | `.junie/plans/oc-rust-firmware-foundation.md` | plan de l'étape 0 |
 | `docs/hardware.md`, `docs/audio/` | le matériel du module et ses mesures ; étude audio (base de D-023) |
 | `docs/screensaver/` | les calculs de l'économiseur expliqués, avec schémas, démo et prototype Python (D-070) |
@@ -60,48 +60,9 @@ Le bilan complet de chaque étape est en tête de son fichier d'avancement.
 | **21** — `RECORDER` (2026-12-06) | ✅ enregistreur de CV, arena de 256 Kio en OCRAM | [etape-21](docs/plan/avancement/etape-21.md) |
 | **22** — journal en anglais, guides des applets (2026-12-06) | ✅ ADR au nouveau format, un guide par applet | [etape-22](docs/plan/avancement/etape-22.md) |
 | **23** — `NOTES` et `RHYTHM` (2026-12-05 → 12-06) | ✅ `MELODY` en deux applets liées, les trois gardées | [etape-23](docs/plan/avancement/etape-23.md) |
-| **24** — simulateur dans le navigateur, avec le son (2026-12-06 →) | ⏳ `oc-sim` dans un `AudioWorklet`, sorties jouées par Web Audio, page `/sim/`, démos ; **0.8.0** (avec les étapes 14 à 23) | [etape-24](docs/plan/avancement/etape-24.md) |
+| **24** — simulateur dans le navigateur, avec le son (2026-12-06 → 12-21) | ✅ `oc-sim` dans un `AudioWorklet`, sorties jouées par Web Audio, page `/sim/`, démos ; **0.8.0** (avec les étapes 14 à 23) | [etape-24](docs/plan/avancement/etape-24.md) |
 | **25** — `CONTOUR` (2026-12-12 → 12-13) | ✅ générateur d'enveloppes multi-modèles (9 modèles) et modulateur CV, catégorie `MODULATION`, FlexRAM 10 / 6 | [etape-25](docs/plan/avancement/etape-25.md) |
-| **26** — `CATALYST` (2026-12-15 →) | ⏳ quatre voies de triggers tirées d'un motif, accents, dans le style du Multi Repetitor | [etape-26](docs/plan/avancement/etape-26.md) |
-| **27** — `MORTAR` (2026-12-16 →) | ⏳ applet de percussion, une voix par instance, la grosse caisse en neuf modèles | [etape-27](docs/plan/avancement/etape-27.md) |
-| **28** — sources partagées (2026-12-19 →) | ⏳ horloge globale `CLK`, cases `G1`–`G8` (nombre, LFO, enveloppe, S&H, VCA) lues par toute entrée, ports mis en forme, une app qui se lit elle-même | [etape-28](docs/plan/avancement/etape-28.md) |
+| **26** — `CATALYST` (2026-12-15 → 12-21) | ✅ quatre voies de triggers tirées d'un motif, accents, dans le style du Multi Repetitor | [etape-26](docs/plan/avancement/etape-26.md) |
+| **27** — `MORTAR` (2026-12-16 → 12-21) | ✅ applet de percussion, une voix par instance, la grosse caisse en neuf modèles | [etape-27](docs/plan/avancement/etape-27.md) |
+| **28** — sources partagées (2026-12-19 → 12-21) | ✅ horloge globale `CLK`, cases `G1`–`G8` (nombre, LFO, enveloppe, S&H, VCA) lues par toute entrée, ports mis en forme, une app qui se lit elle-même | [etape-28](docs/plan/avancement/etape-28.md) |
 
-## Lots en attente
-
-Seuls les lots pas encore faits ; les autres sont dans le fichier d'avancement de leur étape.
-
-### Étape 24 — simulateur dans le navigateur, avec le son (D-064)
-
-Fusionnée (PR #69), publiée en 0.8.0. Plan : [etape-24-simulateur-web.md](docs/plan/etape-24-simulateur-web.md).
-
-Lots 24a–24e faits, essayés par l'utilisateur dans Chrome et Safari, tout bon
-([etape-24.md](docs/plan/avancement/etape-24.md)). Reste :
-
-* essai dans Firefox ;
-* fichiers exportés relus par `cargo sim run --settings … --patches …`.
-
-### Étape 26 — `CATALYST` (D-068)
-
-Plan : [etape-26-catalyst.md](docs/plan/etape-26-catalyst.md).
-
-Lots 26a–26k faits, revue en contexte neuf comprise, puis `PRODUCT`, `MOTHER` à 30 motifs, leurs noms à l'écran, leur catalogue et le *Back* du panneau des guides ([etape-26.md](docs/plan/avancement/etape-26.md)). Reste :
-
-* 26l — essai sur le module (`TESTING.md` 9.3s), clôture.
-
-### Étape 27 — `MORTAR` (D-072)
-
-Plan : [etape-27-mortar.md](docs/plan/etape-27-mortar.md).
-
-* 27e — essai sur le module, clôture.
-
-Faits (27a–27d, 27f) : [avancement](docs/plan/avancement/etape-27.md).
-
-Les décisions actées sont listées par [l'index du journal](journal/README.md#index).
-
-### Étape 28 — sources partagées (D-074)
-
-Plan : [etape-28-sources-partagees.md](docs/plan/etape-28-sources-partagees.md).
-
-* 28g — essai sur le module (`TESTING.md` 9.3v, la page de modulation : 9.3c, l'appui long de l'encodeur droit : 9.3k, les gestes : 9.3o, 9.5 étape 6, 9.5b, et les sorties de `WEAVE` et `CATALYST` : 9.3n, 9.3s), clôture.
-
-Faits (28a à 28f, 28h à 28z, 28aa à 28af, 28g pour ce qui se fait sans le module) : [avancement](docs/plan/avancement/etape-28.md).

@@ -2023,18 +2023,26 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
   (no export grows the memory today). The repository has no JavaScript
   test harness; they were checked by reading, and the exports they rely on
   by `oc-websim`'s tests.
+* **The browser simulator's files read back by the terminal simulator**
+  (journal/D-064). A patches image the page loads (a demo's, which
+  `cargo xtask web` writes) starts `cargo sim run --patches` on its patch
+  (2026-12-21, `groove`: `WEAVE` and its settings on screen, the status
+  `Loaded(PatchSlot(0), Loaded)`). A file downloaded from the page
+  (*Download patches*, *Download settings*) has not been given to
+  `cargo sim run`, and no settings image at all: both keep the simulator's
+  own flash images, so they should read, but nobody has tried.
 * **Parts of Level 9.** The DAC8565's simultaneous update has no step yet;
   point 9 of 9.3 and point 8 by ear (issue #42; point 8 was measured)
-  have not been run on the module;
-  the input assignment submenu of 9.3c (lot 6e) and 9.3h (journal/D-041)
-  have not been run on the module, nor have 9.3r (journal/D-066), 9.3s (journal/D-068), 9.3k as it is now and 9.5d; 9.3i, 9.3j, 9.3l, 9.3n, 9.3q and
+  have not been run on the module, nor have 9.3h (journal/D-041), 9.3r
+  (journal/D-066) and 9.5d; 9.3i, 9.3j, 9.3l, 9.3n, 9.3q and
   9.5b point 6 have (2026-12-06), as have 9.3m (journal/D-051), 9.3o
   (journal/D-060) with point 7 and the empty start, and the probe's flow
   control (journal/D-029), all without a record of each point, 9.3m's cost
   measured and the voice heard; `ENV` shown as a CV and read by another app
-  (9.3m point 4) came later and has not been seen there. Nor have the gestures
-  of journal/D-075: 9.3o points 1, 5 and 7, 9.5 point 6 and
-  9.5b points 1, 3 and 4 were rewritten for them since. The browser page's
+  (9.3m point 4) came later and has not been seen there. 9.3c, 9.3k, 9.3n,
+  9.3s, 9.3u and 9.3v as they are now, and the gestures of journal/D-075
+  (9.3o points 1, 5 and 7, 9.5 point 6, 9.5b points 1, 3 and 4), have been
+  run on 2026-12-21 (steps 26 to 28). The browser page's
   routing pictograms are unchecked. The other sections have been, on the TLM
   module; their results are in the progress files of their steps.
 * **What the module does with records it did not write** (issue #77): a

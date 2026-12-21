@@ -1,6 +1,17 @@
-# Avancement — étape 27 : applet `MORTAR` (D-072, en cours)
+# Avancement — étape 27 : applet `MORTAR` (D-072, terminée le 2026-12-21)
 
-Branche `mortar`. Plan : [etape-27-mortar.md](../etape-27-mortar.md).
+Branche `mortar`. Plan, retiré à la clôture : `git show 584739ea:docs/plan/etape-27-mortar.md`.
+
+## Bilan
+
+**27** — `MORTAR` (2026-12-16 → 12-21) : ✅ applet de percussion dans `SOUND`, une voix par instance, l'instrument
+choisi par `INSTR` : la grosse caisse (`KICK`) en neuf modèles, `808`, `909`, `FM`, puis `ACOUSTIC`, `HARD`, `BASS`,
+`LAYER`, `SIMMONS` et `RESONANT` (D-072 R1). `TRIG` frappe, `ACC` accentue (haut à la frappe ou dans les 2 ms qui
+suivent) ; onze réglages sur trois pages, tous assignables sauf `INSTR` et `MODEL`. Voix dans `oc_dsp::mortar`, ses
+coefficients préparés à chaque changement : une frappe repart à zéro, l'ancienne sortie s'éteint en une
+milliseconde, gain et niveau glissent au lieu de sauter ; la frappe 0 ne frappe rien, si bien qu'un patch chargé ne
+fait pas frapper. Le coup dessiné sous les réglages par une copie de la voix, une tête de lecture dessus, chaque
+dessin terminé avant le suivant. Trois revues en contexte neuf ; essai sur le module (`TESTING.md` 9.3u) bon.
 
 ## Fait
 
@@ -11,6 +22,7 @@ Branche `mortar`. Plan : [etape-27-mortar.md](../etape-27-mortar.md).
 | 27c | `MortarApp` (onze réglages sur trois pages, `TRIG`, `ACC`, dessin du coup et tête de lecture), `MortarGenerator` cinquième variante de `Sound`, `AppId::Mortar` dans `SOUND` ; 12 tests `Standalone`, test `mortar_plays_its_hit` (`sound.rs`), scénario `mortar` ; 11 scénarios recalés d'un appui de `down` (écrans inchangés), tests du menu et de `tui.rs` ; banc `voice/mortar_*` ; `README.md`, `docs/agents/code-map.md`, `TESTING.md` 9.3u, guide | ✅ |
 | 27d | Revue en contexte neuf, ci-dessous, et corrections | ✅ |
 | 27f | À la demande de l'utilisateur (D-072 R1) : six modèles de plus, `ACOUSTIC` (trois modes de membrane), `HARD` (sinus replié puis saturé hors de son centre), `BASS` (glisse depuis la hauteur qui sonne encore), `LAYER` (attaque au-dessus d'une sub), `SIMMONS` (sinus et bruit sous un passe-bas qui retombe), `RESONANT` (résonateur en cercle magique, une frappe s'ajoute à ce qui sonne) ; 9 tests propres (dont 3 ajoutés par la revue 27f, vus échouer avant leur correction), les 6 premiers vus échouer sur des modèles bouchons qui jouaient comme `808`, les tests communs étendus aux neuf (refrappe à neuf hors `BASS` et `RESONANT`, saut jugé contre la pente du coup et l'extinction de la queue) ; test de place des valeurs mesuré en pixels sur les neuf noms (vu échouer sur un nom trop long) ; banc, guide, `README.md`, `TESTING.md` 9.3u | ✅ |
+| 27e | Essai sur le module (`TESTING.md` 9.3u), bon (2026-12-21, par l'utilisateur) ; clôture | ✅ |
 
 Les tests de 27b et 27c ont été écrits avec le code, pas avant : ils n'ont pas été vus échouer d'abord. Ceux ajoutés
 par la revue (`the_same_strike_does_not_start_again` réécrit, `a_restrike_starts_the_hit_afresh`,
@@ -133,6 +145,6 @@ ADR : R2.
 
 ## Réserves
 
-* Non essayé sur le module (`TESTING.md` 9.3u).
-* Une frappe atteint la voix au tick suivant (jusqu'à 1 ms, D-040).
+* Une frappe atteint la voix au tick suivant (jusqu'à 1 ms, D-040) : réserve levée par l'essai 27e, dont l'étape 5 de
+  `TESTING.md` 9.3u fait frapper trois `MORTAR` par `CATALYST`, en mesure avec l'horloge.
 * Un changement de `MODEL` en plein coup, sans frappe, fait sauter la sortie (revue 27f, point 3).
