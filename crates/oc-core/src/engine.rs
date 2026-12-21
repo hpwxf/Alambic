@@ -550,23 +550,13 @@ where
     /// then the levels a probe holds: written into the engine's patch,
     /// which counts what changed (journal/D-040).
     fn update_params(&mut self, snapshot: &InputSnapshot, memory: &mut [i16]) {
-        let parts = match self.screen {
-            Screen::Calibration => alone(Params::levels([self.wizard.output_level(); CV_CHANNELS])),
-            // The applets play on behind the settings screen too: none of its
-            // lines touches the outputs (journal/D-026, revision of
-            // 2026-12-04).
-            Screen::App
-            | Screen::Menu
-            | Screen::Replace
-            | Screen::Routing
-            | Screen::Global
-            | Screen::Version
-            | Screen::Notice
-            | Screen::Shared
-            | Screen::Patches
-            | Screen::System
-            | Screen::Screensaver(_)
-            | Screen::Splash => self.apps.update_with_memory(snapshot, memory),
+        // The applets play on behind every page but the wizard, the settings
+        // screen included: none of its lines touches the outputs
+        // (journal/D-026, revision of 2026-12-04).
+        let parts = if self.screen == Screen::Calibration {
+            alone(Params::levels([self.wizard.output_level(); CV_CHANNELS]))
+        } else {
+            self.apps.update_with_memory(snapshot, memory)
         };
         self.patch.set_parts(&parts);
         // The wizard measures the outputs it drives: a forced level would
@@ -971,26 +961,12 @@ where
         true
     }
 
-    /// Whether a page of the engine has the panel: the menu, the routing
-    /// page, the global page, the page `VERSION`, the notice of older
-    /// formats, the patch page or the settings screen, with
-    /// the applets playing on behind them, or the calibration wizard, which
-    /// pauses them. Leaving one for the applet swallows the click that left.
+    /// Whether a page of the engine has the panel: any screen but the
+    /// applet's and the splash, a page added later included, the applets
+    /// playing on behind it but for the calibration wizard. Leaving one for
+    /// the applet swallows the click that left.
     const fn panel_taken(&self) -> bool {
-        matches!(
-            self.screen,
-            Screen::Menu
-                | Screen::Replace
-                | Screen::Routing
-                | Screen::Global
-                | Screen::Version
-                | Screen::Notice
-                | Screen::Shared
-                | Screen::Patches
-                | Screen::System
-                | Screen::Calibration
-                | Screen::Screensaver(_)
-        )
+        !matches!(self.screen, Screen::App | Screen::Splash)
     }
 
     /// Drives the page `REPLACE`: its choice confirmed, the applet the menu
