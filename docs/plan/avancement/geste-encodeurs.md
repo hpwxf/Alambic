@@ -48,3 +48,43 @@ Revue en contexte neuf (un agent Claude, `docs/agents/review.md`, partie matéri
   clé en récupérant un secteur. Sans effet aujourd'hui ; après un retour à un firmware du format 5, il relirait cette
   calibration-là. À traiter avec le retrait du format 5 (`remove_item`) ;
 * **réserve** — `CONTOUR`, la gauche d'abord : la porte manuelle s'ouvre entre les deux appuis (documenté), sans test.
+
+## Page `VERSION`
+
+Branche `panel-fixes`, 2026-12-21, sous le retrait des anciens formats. Décision : D-new-version-page, D-054
+([R-new-version-line](../../../journal/D-054-global-settings-page.md#r-new-version-line)).
+
+`GLOBAL` gagne une ligne `VERSION` : une page encadrée (nom, `vx.y.z`, commit et `-dirty`, protocole USB, format des
+réglages stockés et plus vieux format des patchs, chacun face au dernier du firmware ; un format dépassé en vidéo
+inverse ; clic droit : réenregistrer des réglages dépassés). Après le splash, si un format stocké est dépassé, une modale
+le dit et ouvre `VERSION` au clic droit.
+
+Mesures, `cargo xtask size` et `flash --dry-run`, avant (`1c84f2ed`) et après :
+
+| | avant | après | écart |
+|---|---|---|---|
+| `.text` (ITCM) | 301 652 o | 303 740 o | +2 088 o (23 940 o libres) |
+| `.rodata` (OCRAM) | 57 772 o | 57 872 o | +100 o |
+| `.bss` (DTCM) | 28 704 o | 28 732 o | +28 o (`ENGINE` 10 096 → 10 120 o : formats des emplacements, protocole, format des réglages) |
+| `.data` | 11 328 o | 11 328 o | 0 |
+| pile estimée | 12 208 o | 12 208 o | 0 |
+| image chargée en flash | 379 640 o | 381 828 o | +2 188 o |
+
+Les lignes écrites sans fermetures ni `&dyn Fn` (la première version) gagnent 144 o ; écrire les nombres à la main au
+lieu de `write!` n'en gagnait que 52 de plus, pas retenu. Le reste est le dessin des deux écrans et leur routage ;
+les corrections de la revue (commit court, panneau pris) en coûtent 128.
+
+Revue en contexte neuf (un agent Claude, `docs/agents/review.md`, partie matérielle comprise), 2026-12-21 :
+
+* **corrigé (bloquant)** — `VERSION` et la modale ne prenaient pas le panneau : l'applet derrière recevait tours et
+  clics, et le clic qui les quittait (la modale quittée ouvrait l'éditeur de pas de `MELODY`). Les deux écrans sont dans
+  `panel_taken` ; test `the_notice_and_the_page_keep_the_panel_from_the_applet`, qui échouait avant ;
+* **corrigé** — tests : la modale absente après un geste de démarrage ; un commit long (identifiant imposé par
+  l'environnement) coupé à sept chiffres ; un enregistrement commençant par 0 ne compte pas comme un format ;
+* **corrigé** — textes : la modale revient tant qu'un emplacement d'ancien format n'est pas réécrit ou vidé (README,
+  `TESTING.md` 9.3w) ; « format 1 » au lieu de « version 0.8.0 », numéro que porte encore ce firmware ; dans VCV Rack,
+  `MIGRATE` n'apporte rien, le document étant réécrit à chaque sauvegarde ;
+* **réserve** — les formats circulent en `Option<u8>` (`StoredFormats`, `PatchDirectory`), comme `settings::FORMAT` et
+  `patch::FORMAT` : un type `Format` serait plus conforme à `AGENTS.md`, laissé pour un lot qui les reprendrait tous ;
+* **réserve** — pas d'écran de référence (`.screen`) pour la page ni la modale : leur contenu dépend de la version et du
+  commit, que les écrans de référence évitent (D-025) ; testés par leurs lignes.

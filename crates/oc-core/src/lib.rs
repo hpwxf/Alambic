@@ -68,6 +68,7 @@ pub mod tempo;
 pub mod testing;
 pub mod text;
 pub mod toast;
+pub mod version;
 pub mod walk;
 pub mod wizard;
 

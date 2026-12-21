@@ -305,13 +305,34 @@ impl SlotContent {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PatchDirectory {
     slots: [SlotContent; PATCH_SLOTS],
+    /// The format each slot's record starts with, `None` for an empty one:
+    /// what the page `VERSION` compares with [`FORMAT`]
+    /// (journal/D-new-version-page).
+    formats: [Option<u8>; PATCH_SLOTS],
 }
 
 impl PatchDirectory {
     /// Every slot empty.
     pub const EMPTY: Self = Self {
         slots: [SlotContent::Empty; PATCH_SLOTS],
+        formats: [None; PATCH_SLOTS],
     };
+
+    /// Records what `record`, the bytes of `slot` as the store hands them,
+    /// holds, and its format: none for a first byte of 0, which no format
+    /// has ever been, a damaged record rather than an older one.
+    pub fn read(&mut self, slot: PatchSlot, record: Option<&[u8]>) {
+        self.slots[slot.index()] = SlotContent::of(record);
+        self.formats[slot.index()] = record
+            .and_then(|bytes| bytes.first().copied())
+            .filter(|&format| format != 0);
+    }
+
+    /// The oldest format among the slots, `None` when they are all empty.
+    #[must_use]
+    pub fn oldest_format(&self) -> Option<u8> {
+        self.formats.iter().flatten().copied().min()
+    }
 
     /// What `slot` holds.
     #[must_use]
@@ -325,9 +346,16 @@ impl PatchDirectory {
         self.content(slot).name()
     }
 
-    /// Records what `slot` now holds.
+    /// Records what `slot` now holds: a patch written by this firmware, in
+    /// [`FORMAT`], or nothing. A record it cannot read keeps the format it
+    /// was read with ([`Self::read`]).
     pub const fn set(&mut self, slot: PatchSlot, content: SlotContent) {
         self.slots[slot.index()] = content;
+        match content {
+            SlotContent::Patch(_) => self.formats[slot.index()] = Some(FORMAT),
+            SlotContent::Empty => self.formats[slot.index()] = None,
+            SlotContent::Unreadable => {}
+        }
     }
 }
 

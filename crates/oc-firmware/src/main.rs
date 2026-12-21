@@ -350,6 +350,7 @@ fn boot() -> Running {
         .profile_mut()
         .set_expected_period_micros(board::TICK_PERIOD_MICROS);
     engine.set_build_id(env!("OC_BUILD_ID"));
+    engine.set_protocol_version(oc_protocol::VERSION);
 
     // ---- settings: calibration and preferences, from the flash -------------
     // Loaded before the first tick, so the splash already uses the stored
@@ -765,6 +766,7 @@ fn settings_in_static(
             let store = SETTINGS.init_with(|| SettingsStore::new(flash));
             let (settings, outcome) = store.load_or_default();
             log::info!("settings: {outcome:?}");
+            engine.set_stored_settings_format(store.stored_format());
             engine.apply_settings(match outcome {
                 LoadOutcome::Loaded | LoadOutcome::FactoryCalibration => settings,
                 LoadOutcome::Empty | LoadOutcome::Failed(_) => module_defaults(),

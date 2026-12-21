@@ -581,6 +581,9 @@ pub unsafe extern "C" fn oc_engine_settings_load(
                 return false;
             };
             host.engine.apply_settings(settings);
+            // The document's format, for the page `VERSION`.
+            host.engine
+                .set_stored_settings_format(bytes.first().copied());
             true
         })
     }

@@ -44,6 +44,7 @@ use crate::shared::page::{Origin, SharedPage};
 use crate::splash::SplashScreen;
 use crate::system::{Line, SystemOutcome, SystemScreen};
 use crate::toast::{Notice, SaveOutcome, Toast};
+use crate::version::{self, About, NoticeOutcome, StoredFormats, VersionOutcome};
 use crate::wizard::{CalibrationWizard, WizardOutcome};
 
 /// Upper bound reported for a tick duration, in microseconds.
@@ -159,6 +160,12 @@ enum Screen {
     /// The calibration wizard; the applet is paused and the wizard drives
     /// the outputs.
     Calibration,
+    /// What runs and what is stored, from the global page or the notice
+    /// (journal/D-new-version-page).
+    Version,
+    /// After the splash, what is stored in an older format than this
+    /// firmware's, until a click (journal/D-new-version-page).
+    Notice,
     /// The screensaver, from the global page, until a button is pressed or
     /// an encoder turned; the applets play on behind it. Its state lives
     /// here, so that nothing of it is kept while it is off (journal/D-070).
@@ -180,6 +187,12 @@ pub struct Engine<A, O, D, C, K, S> {
     /// Short commit hash, `-dirty` if the tree differed, empty until a
     /// backend sets it: drawn by the splash and the settings screens.
     build_id: &'static str,
+    /// The probe's protocol, set by a backend that speaks it: drawn by the
+    /// page `VERSION`.
+    protocol: Option<u16>,
+    /// The format of the settings the backend found in its store, `None`
+    /// for none; this firmware's once saved (journal/D-new-version-page).
+    stored_settings: Option<u8>,
     menu: Menu,
     replace: ReplacePage,
     routing: RoutingPage,
@@ -319,6 +332,8 @@ where
             apps: AppHost::EMPTY,
             splash: SplashScreen::new(),
             build_id: "",
+            protocol: None,
+            stored_settings: None,
             menu: Menu::new(),
             replace: ReplacePage::new(),
             routing: RoutingPage::new(),
@@ -545,6 +560,8 @@ where
             | Screen::Replace
             | Screen::Routing
             | Screen::Global
+            | Screen::Version
+            | Screen::Notice
             | Screen::Shared
             | Screen::Patches
             | Screen::System
@@ -718,6 +735,40 @@ where
         self.build_id
     }
 
+    /// Sets the probe's protocol version, for the page `VERSION`: only the
+    /// module speaks it (journal/D-new-version-page). It survives
+    /// [`Self::reset`].
+    pub const fn set_protocol_version(&mut self, version: u16) {
+        self.protocol = Some(version);
+    }
+
+    /// Sets the format of the settings the backend found in its store,
+    /// `None` for none: older than [`crate::settings::FORMAT`], the notice
+    /// shows after the splash. It survives [`Self::reset`].
+    pub const fn set_stored_settings_format(&mut self, format: Option<u8>) {
+        self.stored_settings = format;
+    }
+
+    /// The formats of what the store holds: the settings', as the backend
+    /// last told, and the oldest of the patches'.
+    #[must_use]
+    pub fn stored_formats(&self) -> StoredFormats {
+        StoredFormats {
+            settings: self.stored_settings,
+            patches: self.patches.directory().oldest_format(),
+        }
+    }
+
+    /// What the page `VERSION` shows.
+    #[must_use]
+    pub fn about(&self) -> About {
+        About {
+            build_id: self.build_id,
+            protocol: self.protocol,
+            stored: self.stored_formats(),
+        }
+    }
+
     /// Skips straight past the boot splash screen, as if it had already run
     /// its course.
     ///
@@ -743,6 +794,8 @@ where
                 | Screen::Replace
                 | Screen::Routing
                 | Screen::Global
+                | Screen::Version
+                | Screen::Notice
                 | Screen::Shared
                 | Screen::Patches
                 | Screen::Screensaver(_) => {
@@ -811,6 +864,8 @@ where
                 }
             }
             Screen::Global => self.route_global(snapshot),
+            Screen::Version => self.route_version(snapshot),
+            Screen::Notice => self.route_notice(snapshot),
             Screen::Shared => self.route_shared(snapshot),
             Screen::Patches => self.route_patches(snapshot),
             // Any button or a turn of either encoder wakes the screen, and
@@ -924,6 +979,14 @@ where
                 instance_marks(frame, self.apps.occupied(), self.apps.focus());
             }
             Screen::Global => self.global.render(self.display.frame_mut()),
+            Screen::Version => {
+                let about = self.about();
+                version::render_page(self.display.frame_mut(), &about);
+            }
+            Screen::Notice => {
+                let stored = self.stored_formats();
+                version::render_notice(self.display.frame_mut(), stored);
+            }
             Screen::Shared => self.shared.render(self.display.frame_mut(), &self.apps),
             Screen::Patches => self.patches.render(self.display.frame_mut()),
             Screen::System => self.system.render(self.display.frame_mut(), self.build_id),
@@ -942,7 +1005,8 @@ where
     }
 
     /// Whether a page of the engine has the panel: the menu, the routing
-    /// page, the global page, the patch page or the settings screen, with
+    /// page, the global page, the page `VERSION`, the notice of older
+    /// formats, the patch page or the settings screen, with
     /// the applets playing on behind them, or the calibration wizard, which
     /// pauses them. Leaving one for the applet swallows the click that left.
     const fn panel_taken(&self) -> bool {
@@ -952,6 +1016,8 @@ where
                 | Screen::Replace
                 | Screen::Routing
                 | Screen::Global
+                | Screen::Version
+                | Screen::Notice
                 | Screen::Shared
                 | Screen::Patches
                 | Screen::System
@@ -1041,7 +1107,41 @@ where
             Some(GlobalOutcome::StartScreensaver) => {
                 self.screen = Screen::Screensaver(Screensaver::new());
             }
+            Some(GlobalOutcome::OpenVersion) => {
+                self.opened_from = Screen::Global;
+                self.screen = Screen::Version;
+            }
             Some(GlobalOutcome::Close) => self.screen = Screen::App,
+            None => {}
+        }
+    }
+
+    /// Drives the notice of older formats: its right click opens the page
+    /// `VERSION`, whose left click then goes on to the applet; its left one
+    /// goes to the applet (journal/D-new-version-page).
+    fn route_notice(&mut self, snapshot: &InputSnapshot) {
+        match version::update_notice(&snapshot.buttons) {
+            Some(NoticeOutcome::OpenVersion) => {
+                self.opened_from = Screen::App;
+                self.screen = Screen::Version;
+            }
+            Some(NoticeOutcome::Close) => self.screen = Screen::App,
+            None => {}
+        }
+    }
+
+    /// Drives the page `VERSION`: a long `down` closes it as it does the
+    /// global page, the left switch goes back to where it was opened from,
+    /// the right one saves settings stored in an older format
+    /// (journal/D-new-version-page).
+    fn route_version(&mut self, snapshot: &InputSnapshot) {
+        if snapshot.buttons.long_pressed(Button::Down) {
+            self.screen = Screen::App;
+            return;
+        }
+        match version::update_page(&snapshot.buttons, self.stored_formats()) {
+            Some(VersionOutcome::MigrateSettings) => self.save_requested = true,
+            Some(VersionOutcome::Close) => self.screen = self.opened_from,
             None => {}
         }
     }
@@ -1183,6 +1283,8 @@ where
         } else if held.held(Button::LeftEncoder) {
             self.wizard.open(self.settings, self.settings);
             Screen::Calibration
+        } else if self.stored_formats().any_older() {
+            Screen::Notice
         } else {
             Screen::App
         }
@@ -1449,6 +1551,19 @@ where
         &self.global
     }
 
+    /// Whether the page `VERSION` owns the screen
+    /// (journal/D-new-version-page).
+    #[must_use]
+    pub const fn version_is_open(&self) -> bool {
+        matches!(self.screen, Screen::Version)
+    }
+
+    /// Whether the notice of an older format is shown, after the splash.
+    #[must_use]
+    pub const fn notice_is_open(&self) -> bool {
+        matches!(self.screen, Screen::Notice)
+    }
+
     /// Whether the global settings page owns the screen (journal/D-054).
     #[must_use]
     pub const fn global_is_open(&self) -> bool {
@@ -1527,6 +1642,9 @@ where
     /// whatever is on screen, for [`crate::toast::DURATION_MICROS`]: the
     /// backend saved, so only it can tell.
     pub const fn report_save(&mut self, outcome: SaveOutcome) {
+        if matches!(outcome, SaveOutcome::Stored | SaveOutcome::WithDocument) {
+            self.stored_settings = Some(crate::settings::FORMAT);
+        }
         self.toast = Some(Toast::new(Notice::Settings(outcome)));
         if core::mem::replace(&mut self.host_save, false) {
             self.host_outcome = Some(Stored::Settings(outcome));

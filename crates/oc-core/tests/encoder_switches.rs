@@ -112,6 +112,8 @@ fn on_the_applet(engine: &MockEngine) -> bool {
         || engine.replace_is_open()
         || engine.routing_is_open()
         || engine.global_is_open()
+        || engine.version_is_open()
+        || engine.notice_is_open()
         || engine.shared_is_open()
         || engine.patches_is_open()
         || engine.system_is_open()
@@ -138,11 +140,12 @@ fn the_left_switch_leaves_the_menu_the_routing_page_and_the_global_page() {
 #[test]
 fn the_right_switch_opens_each_page_of_the_global_page_and_the_left_one_comes_back() {
     type IsOpen = fn(&MockEngine) -> bool;
-    let pages: [(GlobalLine, IsOpen); 4] = [
+    let pages: [(GlobalLine, IsOpen); 5] = [
         (GlobalLine::Shared, |engine| engine.shared_is_open()),
         (GlobalLine::Patches, |engine| engine.patches_is_open()),
         (GlobalLine::Setup, |engine| engine.system_is_open()),
         (GlobalLine::Calibrate, |engine| engine.calibration_is_open()),
+        (GlobalLine::Version, |engine| engine.version_is_open()),
     ];
     for (line, is_open) in pages {
         let mut engine = running(AppId::Ratchet);
@@ -173,7 +176,7 @@ fn no_page_ends_on_a_line_that_only_leaves() {
     open_global(&mut engine, GlobalLine::Shared);
     turn(&mut engine, 0, -1);
     right(&mut engine);
-    assert!(engine.screensaver_is_on(), "GLOBAL: SCREENSAVER");
+    assert!(engine.version_is_open(), "GLOBAL: VERSION");
 
     let engine = open(GlobalLine::Shared);
     let last = SharedId::Cell(CellId::ALL[CellId::ALL.len() - 1]);
@@ -561,10 +564,14 @@ fn the_click_that_leaves_reaches_no_applet() {
     // Held a while, as a hand does, short of a long press.
     const HELD: u32 = 300;
     type Open = fn(&mut MockEngine);
-    let pages: [(&str, Open); 4] = [
+    let pages: [(&str, Open); 5] = [
         ("menu", open_menu),
         ("routing", open_routing),
         ("global", |engine| open_global(engine, GlobalLine::Setup)),
+        ("version", |engine| {
+            open_global(engine, GlobalLine::Version);
+            right(engine);
+        }),
         ("submenu", right),
     ];
     for (name, open) in pages {

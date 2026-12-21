@@ -11,7 +11,9 @@
 //! (revision of 2026-12-06), on `SETUP` opens the system
 //! settings, which left the app menu for this page, on `CALIBRATE` the
 //! calibration wizard, which left `SETUP` for it (revision of 2026-12-05),
-//! on `SCREENSAVER` starts the screensaver (journal/D-070). The left
+//! on `SCREENSAVER` starts the screensaver (journal/D-070), on `VERSION`
+//! opens the page of what runs and what is stored
+//! (journal/D-new-version-page). The left
 //! encoder's click closes the page from any line, quicker than a long `down`
 //! (journal/D-075).
 
@@ -49,17 +51,21 @@ pub enum GlobalLine {
     Calibrate,
     /// Starts the screensaver (journal/D-070).
     Screensaver,
+    /// Opens the page that says what runs and what is stored
+    /// (journal/D-new-version-page).
+    Version,
 }
 
 impl GlobalLine {
     /// Every line, in screen order.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Shared,
         Self::Patches,
         Self::Reset,
         Self::Setup,
         Self::Calibrate,
         Self::Screensaver,
+        Self::Version,
     ];
 
     /// Its name on the page.
@@ -71,6 +77,7 @@ impl GlobalLine {
             Self::Setup => "SETUP",
             Self::Calibrate => "CALIBRATE",
             Self::Screensaver => "SCREENSAVER",
+            Self::Version => "VERSION",
         }
     }
 }
@@ -91,6 +98,8 @@ pub enum GlobalOutcome {
     OpenCalibration,
     /// `SCREENSAVER` was clicked: start the screensaver.
     StartScreensaver,
+    /// `VERSION` was clicked: open its page.
+    OpenVersion,
     /// The page was left: back to the applet.
     Close,
 }
@@ -160,6 +169,7 @@ impl GlobalPage {
             GlobalLine::Setup => Some(GlobalOutcome::OpenSetup),
             GlobalLine::Calibrate => Some(GlobalOutcome::OpenCalibration),
             GlobalLine::Screensaver => Some(GlobalOutcome::StartScreensaver),
+            GlobalLine::Version => Some(GlobalOutcome::OpenVersion),
         }
     }
 
@@ -212,12 +222,12 @@ mod tests {
         assert_eq!(page.update(&ButtonEvents::default(), [-1, 2]), None);
         assert_eq!(
             page.line(),
-            GlobalLine::Screensaver,
+            GlobalLine::Version,
             "back from the first, the last"
         );
         page.update(&ButtonEvents::default(), [1, 0]);
         assert_eq!(page.line(), GlobalLine::Shared, "past the last, the first");
-        page.update(&ButtonEvents::default(), [7, 0]);
+        page.update(&ButtonEvents::default(), [8, 0]);
         assert_eq!(page.line(), GlobalLine::Patches, "round once more");
     }
 
@@ -257,14 +267,23 @@ mod tests {
     #[test]
     fn screensaver_starts_on_a_click() {
         let mut page = GlobalPage::new();
-        page.update(&ButtonEvents::default(), [-1, 0]);
-        assert_eq!(page.line(), GlobalLine::Screensaver, "the last");
+        page.update(&ButtonEvents::default(), [-2, 0]);
+        assert_eq!(page.line(), GlobalLine::Screensaver, "before the last");
         assert_eq!(
             page.update(
                 &crate::testing::press(crate::platform::Button::RightEncoder),
                 [0, 0]
             ),
             Some(GlobalOutcome::StartScreensaver)
+        );
+        page.update(&ButtonEvents::default(), [1, 0]);
+        assert_eq!(page.line(), GlobalLine::Version, "the last");
+        assert_eq!(
+            page.update(
+                &crate::testing::press(crate::platform::Button::RightEncoder),
+                [0, 0]
+            ),
+            Some(GlobalOutcome::OpenVersion)
         );
     }
 

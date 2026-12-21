@@ -325,6 +325,9 @@ type NoCache = Cache<Uncached, Uncached, Uncached, u8>;
 pub struct SettingsStore<F: NorFlash> {
     map: MapStorage<u8, F, NoCache>,
     buffer: [u8; ENCODED_MAX],
+    /// The format of the settings last loaded or saved, `None` before or
+    /// for none: what the page `VERSION` shows (journal/D-new-version-page).
+    found: Option<u8>,
 }
 
 impl<F: NorFlash> core::fmt::Debug for SettingsStore<F> {
@@ -342,7 +345,15 @@ impl<F: NorFlash> SettingsStore<F> {
         Self {
             map: MapStorage::new(flash, MapConfig::new(Self::RANGE), Cache::new_uncached()),
             buffer: [0; ENCODED_MAX],
+            found: None,
         }
+    }
+
+    /// The format of the settings [`Self::load`] found, or [`FORMAT`] once
+    /// [`Self::save`] wrote them; `None` before either, or for none stored.
+    #[must_use]
+    pub const fn stored_format(&self) -> Option<u8> {
+        self.found
     }
 
     /// The most recently saved settings, `None` if there are none in the
@@ -363,11 +374,13 @@ impl<F: NorFlash> SettingsStore<F> {
             let fetched =
                 embassy_futures::block_on(self.map.fetch_item::<&[u8]>(&mut self.buffer, &format))?;
             if let Some(body) = fetched {
+                self.found = Some(format);
                 return decode_body(format, body)
                     .map(Some)
                     .ok_or(StoreError::Format);
             }
         }
+        self.found = None;
         Ok(None)
     }
 
@@ -394,6 +407,7 @@ impl<F: NorFlash> SettingsStore<F> {
     /// Returns an error if the flash fails or the store is inconsistent.
     pub fn save(&mut self, settings: &Settings) -> Result<(), StoreError> {
         embassy_futures::block_on(self.map.store_item(&mut self.buffer, &FORMAT, settings))?;
+        self.found = Some(FORMAT);
         Ok(())
     }
 
@@ -468,6 +482,22 @@ mod tests {
             encoder_chord: Settings::DEFAULT.encoder_chord,
             ..unusual()
         }
+    }
+
+    #[test]
+    fn the_store_tells_the_format_it_found() {
+        let mut store = SettingsStore::new(MemoryFlash::erased());
+        assert_eq!(store.stored_format(), None);
+        assert_eq!(store.load(), Ok(None));
+        assert_eq!(store.stored_format(), None, "nothing stored");
+        store_v5(&mut store, FORMAT_V5);
+        assert!(store.load().unwrap().is_some());
+        assert_eq!(store.stored_format(), Some(FORMAT_V5));
+        store.save(&unusual()).unwrap();
+        assert_eq!(store.stored_format(), Some(FORMAT), "saved");
+        let mut again = SettingsStore::new(store.map.flash().clone());
+        assert!(again.load().unwrap().is_some());
+        assert_eq!(again.stored_format(), Some(FORMAT));
     }
 
     #[test]

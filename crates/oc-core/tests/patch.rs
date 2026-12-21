@@ -1020,6 +1020,41 @@ const OLDER: [&[u8]; 2] = [
 ];
 
 #[test]
+fn the_directory_knows_the_oldest_format_it_holds() {
+    let slot = PatchSlot::ALL[0];
+    for (older, format) in OLDER.into_iter().zip(1..) {
+        let mut store = store();
+        assert_eq!(store.directory().unwrap().oldest_format(), None, "empty");
+        assert_eq!(store.import(&bank_of(older)), Ok(true));
+        let mut engine = rich_engine();
+        engine.set_patch_directory(store.directory().unwrap());
+        assert_eq!(engine.patch_directory().oldest_format(), Some(format));
+
+        // A patch of this firmware's beside it leaves it the oldest.
+        engine.request_patch(PatchRequest::Save(
+            PatchSlot::ALL[1],
+            PatchName::from_text("NOW"),
+        ));
+        assert_eq!(
+            serve(&mut engine, Some(&mut store)),
+            Some(PatchOutcome::Saved)
+        );
+        assert_eq!(engine.patch_directory().oldest_format(), Some(format));
+        // Written over, the oldest is this firmware's.
+        engine.request_patch(PatchRequest::Delete(slot));
+        assert_eq!(
+            serve(&mut engine, Some(&mut store)),
+            Some(PatchOutcome::Deleted)
+        );
+        assert_eq!(
+            engine.patch_directory().oldest_format(),
+            Some(oc_core::patch::FORMAT)
+        );
+        assert_eq!(store.directory().unwrap(), engine.patch_directory());
+    }
+}
+
+#[test]
 fn a_patch_of_an_older_format_is_kept_but_not_read() {
     let slot = PatchSlot::ALL[0];
     for (older, format) in OLDER.into_iter().zip(1..) {

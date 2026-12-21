@@ -1361,7 +1361,7 @@ Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
 
 1. Hold `down` one second: the global page lists
    `CLOCK & PARAMETERS`, `PATCH SAVE/LOAD`,
-   `PATCH RESET`, `SETUP`, `CALIBRATE` and `SCREENSAVER`, no `EXIT`,
+   `PATCH RESET`, `SETUP`, `CALIBRATE`, `SCREENSAVER` and `VERSION`, no `EXIT`,
    and `SETUP` no longer has a `CALIBRATE` line. The left encoder's click
    goes back to the applet from any line. Click
    `PATCH SAVE/LOAD` with the right encoder: eight lines `1 ----` to `8 ----`;
@@ -1714,6 +1714,26 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `TRG1`), accents on `TR2`.
    `LFO` on `CLK`, an `ENV`, an `S&H` and a `VCA` among them;
    `cargo probe stats` again. The longest tick stays under 1 ms, no tick late,
    no audio dropout; note the difference.
+
+### 9.3w — Version and older formats (journal/D-new-version-page)
+
+1. On a module whose settings were saved by a firmware of format 5, flash
+   this one: after the splash, a notice `OLDER FORMAT` reads `SETTINGS 5/6`,
+   `LATER` at the left, `VERSION` at the right. The applet plays behind it.
+2. Click the left encoder: the applet's screen, nothing saved. Power off and
+   on: the notice again.
+3. Click the right encoder: the page `VERSION` in a frame, `MIGRATE` in its
+   top edge; `O&C Alambic` and `v` with the version `cargo probe` reports,
+   `COMMIT` as the splash shows it, `USB PROTOCOL` as `cargo probe` reports,
+   `SETTINGS` `5/6` in inverse video, `PATCHES` `-/3`, or `1/3` in inverse
+   video with a patch of format 1 (journal/D-060) in a slot.
+4. Click the right encoder: `SETTINGS SAVED`, the row `6/6`, `MIGRATE` gone;
+   the boot log at the next start reads `settings: Loaded`, and no notice
+   shows unless a patch is older; it shows until that slot is saved over or
+   deleted. The left encoder's click goes to the applet, which does nothing
+   with it; nor with the turns and clicks made on the page or the notice.
+5. Hold `down`, pick `VERSION`, the last line: the same page; its left click
+   goes back to the global page, on `VERSION`.
 
 ### 9.4 — Calibration
 

@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-054 |
-| **Date** | 2026-12-20 (last revision, [R10](#r10)) |
+| **Date** | 2026-12-21 (last revision, [R-new-version-line](#r-new-version-line)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | entry and implementation `5dd01b9` (branch `trigger-delay`); revisions: `1c7e63b` ([R1](#r1)), `4d52b0a` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): branch `left-ends`, with D-069; [R6](#r6): branch `screensaver`, with D-070; [R7](#r7): branch `shared-sources`, step 28; [R8](#r8): branch `shared-sources`, with D-075; [R9](#r9): branch `shared-sources`, with the end of the freeze (D-049); [R10](#r10): same branch, step 28 |
+| **Commits** | entry and implementation `5dd01b9` (branch `trigger-delay`); revisions: `1c7e63b` ([R1](#r1)), `4d52b0a` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): branch `left-ends`, with D-069; [R6](#r6): branch `screensaver`, with D-070; [R7](#r7): branch `shared-sources`, step 28; [R8](#r8): branch `shared-sources`, with D-075; [R9](#r9): branch `shared-sources`, with the end of the freeze (D-049); [R10](#r10): same branch, step 28; [R-new-version-line](#r-new-version-line): branch `panel-fixes`, with D-new-version-page |
 | **Relations** | revises D-046 (the long press of `down`, reserved since its revision of 2026-11-26 for an applet's options page), D-026 (`SETUP` an entry of the menu) and D-021 (the two-column menu, category `SYSTEM`); the global trigger delay of D-053 (revision of 2026-12-04) is a line of `SETUP`; the page opens the patches of D-060 and the calibration wizard of D-027; and the module's shared sources (D-074) |
 
 ## 1. Context
@@ -83,7 +83,8 @@ as from its routing page. The menu chord closes it too. It opens at any time
 
 * one line per entry, top to bottom: `CLOCK & PARAMETERS` ([R10](#r10)),
   `PATCH SAVE/LOAD` ([R1](#r1)), `PATCH RESET` (D-060, revision of 2026-12-05), `SETUP`, `CALIBRATE`
-  ([R2](#r2), [R3](#r3)), `SCREENSAVER` ([R6](#r6)); six lines, without scrolling;
+  ([R2](#r2), [R3](#r3)), `SCREENSAVER` ([R6](#r6)), `VERSION` ([R-new-version-line](#r-new-version-line),
+  D-new-version-page); seven lines, without scrolling;
 * the left encoder picks a line, going round, as on every list on one screen (D-069,
   [R5](#r5)); a click of the right encoder acts on it, the left one's leaves the page
   ([R8](#r8));
@@ -246,3 +247,10 @@ no title.
   width beside names of five to fifteen letters, and everything on this page is shared already. The page it opens keeps
   its title, `SHARED PARAMETERS`.
 * The names start where the engine's other pages start theirs again: the pixel was lent to the longest name.
+
+<a id="r-new-version-line"></a>
+
+### R-new-version-line — 2026-12-21: `VERSION`
+
+* A seventh line, last, opens the page of what runs and what is stored (D-new-version-page); its left click comes back
+  here.

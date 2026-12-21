@@ -290,6 +290,8 @@ impl Simulator {
         let mut store = SettingsStore::new(flash);
         let (settings, outcome) = store.load_or_default();
         self.engine.apply_settings(settings);
+        self.engine
+            .set_stored_settings_format(store.stored_format());
         self.settings = Some(KeptSettings { keeper, store });
         Ok(outcome)
     }

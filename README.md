@@ -210,7 +210,8 @@ click goes back to the app:
 * `PATCH RESET`: empties the patch playing;
 * `SETUP`: the [system settings](#system-settings);
 * `CALIBRATE`: the [calibration wizard](#calibration-wizard);
-* `SCREENSAVER`: the [screensaver](#screensaver).
+* `SCREENSAVER`: the [screensaver](#screensaver);
+* `VERSION`: [what runs and what is stored](#version).
 
 ### The module's clock
 
@@ -306,6 +307,28 @@ the glass, in a loop of 24 seconds, until a button is pressed or an encoder
 turned. The apps play on behind it, their inputs and outputs live. The press
 or the turn that stops it does nothing else: the app's screen comes back as
 it was. No pixel stays lit over the loop, which spares the OLED.
+
+### Version
+
+`VERSION` on the global page (journal/D-new-version-page) shows, in a frame:
+
+* the firmware's name and version, `O&C Alambic` and `v` then `x.y.z`;
+* `COMMIT`: the commit it was built from, `-dirty` if the tree differed;
+* `USB PROTOCOL`: the version the probe must speak (`-` in the simulators
+  and VCV Rack, which have none);
+* `SETTINGS` and `PATCHES`: the format stored, then this firmware's, as
+  `5/6`; for the patches, the oldest among the slots; `-` for nothing stored.
+
+A format older than this firmware's is shown in inverse video. While the
+settings are, `MIGRATE` shows at the top right and the right click saves
+them again in this firmware's format. The left click goes back.
+
+After the splash, while anything stored is older, a notice says what: its
+right click opens `VERSION`, its left one (`LATER`) goes on to the app. It
+comes back at each start until nothing is older: for a patch, until its
+slot is saved over or deleted (`PATCHES`), this firmware not reading it.
+VCV Rack writes its document in this firmware's format whenever it saves
+its patch: `MIGRATE` matters on the module and in the simulators.
 
 ### An app's CV inputs
 

@@ -128,7 +128,7 @@ impl<F: NorFlash, B: DerefMut<Target = PatchBuffers>> PatchStore<F, B> {
     pub fn directory(&mut self) -> Result<PatchDirectory, StoreError> {
         let mut directory = PatchDirectory::EMPTY;
         for slot in PatchSlot::ALL {
-            directory.set(slot, SlotContent::of(self.load(slot)?));
+            directory.read(slot, self.load(slot)?);
         }
         Ok(directory)
     }
