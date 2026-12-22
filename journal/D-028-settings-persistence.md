@@ -88,7 +88,7 @@ There is no single standard, but there are **de facto building blocks** in the e
   falls back to the defaults) and passes the result to `Engine::apply_settings` ([R1](#r1)).
 * A change to `Settings` that `postcard` cannot read back bumps `FORMAT`; the older format may be read and converted
   for a while, so that a module keeps its calibration ([R3](#r3) to [R7](#r7)): behind a feature of the release that
-  wrote it, on by default for the release before but at v0.9.0 (D-077). Format 5, v0.8.0's, and format 6,
+  wrote it, on by default for the release before except at v0.9.0 (D-077). Format 5, v0.8.0's, and format 6,
   written in development after it, are read so (`formats::v0_8`, feature `formats-0.8`, off by default since v0.9.0,
   [R-new-settings-off](#r-new-settings-off)), by the store and by
   `decode`, what each lacks at its default: the chord at `GLOBAL` ([R9](#r9)), the screensaver's delay at `OFF`

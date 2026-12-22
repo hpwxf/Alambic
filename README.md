@@ -346,7 +346,9 @@ bottom line says what to do, the settings first:
   click saving them again in its format;
 * `TOO OLD: SAVE IN SETUP`: settings in a format it no longer reads
   ([below](#formats-by-version)); the module runs on the defaults until
-  calibrated and saved again;
+  calibrated and saved again. Coming from v0.8.0, save nothing yet: a firmware
+  that reads them can still migrate them ([Updating from
+  v0.8.0](#formats-by-version));
 * `MIGRATE IN PATCH SAVE/LOAD`: a patch it reads, which `MIGRATE` writes
   again ([below](#patches));
 * `TOO OLD: SEE PATCH SAVE/LOAD`: a patch it no longer reads, shown `????`.
@@ -386,11 +388,17 @@ v0.7.0 and before have no feature: no build reads them.
 
 **Updating from v0.8.0.** The release's default image does not read what
 v0.8.0 left in the flash: flashed straight, the module starts on the
-default settings, uncalibrated, its patches `????`, nothing lost. To keep
-them, build and flash first, from v0.9.0's source, a firmware that reads
-them (`cargo xtask flash --features formats-0.8`; the release ships no such
-image), migrate the settings on `VERSION` and each patch with `MIGRATE`
-([above](#version)), then flash the release's default image.
+default settings, uncalibrated, its patches `????`. They stay in the flash
+only until something is saved over them: **until they are migrated, save
+no settings** (`SETUP`'s `SAVE`, the calibration wizard, `cargo probe
+settings-save`) **and do not save over or delete a `????` slot**; a firmware
+that reads them would then load the new settings, never the old. To keep
+them, build and flash, from v0.9.0's source, a firmware that reads them
+(`cargo xtask flash --features formats-0.8`, with `,ssd1306` or `,ssd1309`
+for those screens; or `cargo xtask hex` with the same features, for the
+[browser page](#in-the-browser-nothing-to-install); the release ships no
+such image), migrate the settings on `VERSION` and each patch with
+`MIGRATE` ([above](#version)), then flash the release's default image.
 
 A format older than every one read is shown too old on `VERSION`: its
 settings are not loaded, the defaults in use; its patches stay in their
@@ -752,6 +760,9 @@ button always brings it back, and a bad image can always be replaced.
   [`TESTING.md`](TESTING.md#level-9--manual-hardware-validation).
 
 ### In the browser: nothing to install
+
+Coming from v0.8.0, read [Updating from v0.8.0](#formats-by-version)
+first: the release's image does not read its settings and patches.
 
 1. Download the firmware from the
    [latest release](https://github.com/hpwxf/Alambic/releases), and its

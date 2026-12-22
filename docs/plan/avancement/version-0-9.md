@@ -29,4 +29,22 @@ Préparation de la version 0.9.0 (plugin VCV Rack 2.9.0) : étapes 25 à 28 et t
 
 ## Relecture
 
-À faire.
+Relue par un agent neuf (Claude, sans part au lot) d'après `docs/agents/review.md`, sur `fcb9df01`. Corrigé dans le lot :
+
+* **Piège pour le joueur** : le module dit `TOO OLD: SAVE IN SETUP` et le README conseille l'assistant de calibration ;
+  des réglages sauvés par l'image par défaut masquent ensuite ceux de 0.8.0, qu'un firmware `formats-0.8` ne propose
+  plus de migrer (de même pour un patch `????` écrasé). Le README (ligne `TOO OLD` et « Updating from v0.8.0 »), le
+  CHANGELOG et D-077 disent de ne rien sauver avant la migration.
+* La commande de migration donnait une image SH1106 seule : variantes `,ssd1306` / `,ssd1309` et `cargo xtask hex`
+  pour la page du navigateur ajoutés ; un renvoi depuis « In the browser ».
+* L'index du journal annonçait une image `formats-0.8` dans la version : corrigé.
+* `TESTING.md` (niveau 0 et « What is not tested yet ») et `docs/agents/tools.md` visaient `--no-default-features` :
+  ils visent le build `formats-0.8`, compilé par aucune étape de CI (vérifié à la main : `cargo clippy -p oc-firmware
+  --target thumbv7em-none-eabihf --features formats-0.8,ssd1306 -- -D warnings`, propre).
+* D-077 : l'option « image de migration publiée / build depuis les sources » au champ 2, sa raison (demandée) au
+  champ 4, un signal au champ 5 ; lignes trop longues rebouclées. Formulations vraies seulement après 0.9.0
+  (`formats/mod.rs`, aide de `--no-default-features`, D-028) reprises.
+* La sonde prend `all-formats` au lieu de `formats-0.8`, pour ne pas manquer les lecteurs futurs de `formats-0.9`.
+
+Laissé : le lien du CHANGELOG vers la PR de cette version, à ajouter une fois ouverte. Réserve ouverte : le passage
+de 0.8.0 à 0.9.0 par le build `formats-0.8` n'est pas essayé sur le module (`TESTING.md` 9.3w, roadmap).

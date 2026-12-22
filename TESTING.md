@@ -54,7 +54,7 @@ dry-runs the default image, and writes and dry-runs the SSD1306 and SSD1309
 HEX files. No workflow runs `cargo xtask web` on a branch push or a pull
 request, the benchmarks' timings, the VCV
 plugin's C++ (it needs a Rack SDK), the `settings-stress` and
-`--no-default-features` firmware builds, or Part 2.
+`formats-0.8` firmware builds, or Part 2.
 
 ### Level 0 — Static checks
 
@@ -1137,11 +1137,14 @@ power-supply noise; none is in scope.
 * **The `settings-stress` build** (9.5c, 9.5d): no CI step compiles it.
   After a change to the firmware's boot or `stress.rs`:
   `cargo clippy -p oc-firmware --target thumbv7em-none-eabihf --features settings-stress -- -D warnings`.
-* **The firmware without its default features** (9.3w step 7): no CI step
-  compiles it; its core is tested (`cargo test --package oc-core
-  --no-default-features`). After a change to `oc_core::formats` or the
-  stores:
-  `cargo clippy -p oc-firmware --target thumbv7em-none-eabihf --no-default-features -- -D warnings`.
+* **The firmware with `formats-0.8`** (9.3w steps 1 to 6 and 8), the only
+  way across from v0.8.0 since v0.9.0 left it off by default: no CI step
+  compiles it, nor a release ships it; its core is tested (`cargo test
+  --all-features`). After a change to `oc_core::formats`, the stores or the
+  firmware's features:
+  `cargo clippy -p oc-firmware --target thumbv7em-none-eabihf --features formats-0.8 -- -D warnings`.
+  (`--no-default-features` builds the same firmware as the default while
+  `formats-0.9` is empty.)
 * **The module's port on Windows.** `serialport` 4.10.1 reports a port
   without USB identifiers there for a COM port known only from the registry
   and for a composite device's interface (`MI_xx`) whose parent it cannot

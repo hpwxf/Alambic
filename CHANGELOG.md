@@ -12,10 +12,13 @@ where the detail is.
 **Updating from 0.8.0:** the settings and the patches change format, and the
 release's default image reads only its own. Flashed straight over 0.8.0, the
 module starts on the default settings, its calibration not loaded, and shows
-every patch `????`, nothing erased. To keep them, build and flash the
-firmware with `cargo xtask flash --features formats-0.8`, from the source of
-v0.9.0, migrate the settings on `VERSION` and each patch with `MIGRATE`,
-then flash the release's default image (*Changed*, below; journal/D-077). A
+every patch `????`. Until they are migrated, save no settings (`SETUP`'s
+`SAVE`, the calibration wizard) and do not save over or delete a `????`
+slot: a firmware that reads them would load the new settings instead. To
+keep them, build and flash the firmware with `cargo xtask flash --features
+formats-0.8` (add `,ssd1306` or `,ssd1309` for those screens), from the
+source of v0.9.0, migrate the settings on `VERSION` and each patch with
+`MIGRATE`, then flash the release's default image (*Changed*, below; journal/D-077). A
 slot that ran `RHYTHM`, now `WEAVE`, and the outputs renamed since are
 passed over. The probe speaks protocol 24: use the `cargo probe` and the
 module tool of this release.
@@ -104,8 +107,7 @@ module tool of this release.
   formats-0.8`, from the source; the release ships no such image). A module
   updated straight from v0.8.0 with the default image starts on the default
   settings, its calibration not loaded and its patches shown `????`, until
-  migrated with that build: flash it, migrate the settings on `VERSION` and
-  each patch with `MIGRATE`, then flash the release's default image. VCV
+  migrated with that build (see the warning above). VCV
   Rack and the simulators still read v0.8.0's formats, and `cargo probe
   load` the patch files of every format. A new feature `formats-0.9`, on by
   default, will hold the readers of v0.9.0's formats once the next format

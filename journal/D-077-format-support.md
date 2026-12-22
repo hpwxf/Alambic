@@ -41,6 +41,9 @@ into it first.
 * **the current formats alone at v0.9.0**, the release before's behind its feature; the current and the one before
   from then on.
 
+**The way across from v0.8.0** ([R-new-release](#r-new-release)): an image built with `formats-0.8` shipped with
+the release; **built from source by who needs it**.
+
 **A format written in development after a release, never released** ([R1](#r1)):
 
 * **behind the feature of the release before it**, with what that release wrote;
@@ -68,8 +71,10 @@ brought to it, or chained into the next release's.
 feature, `formats-0.9` today; more with more features, less without its default ones (`cargo xtask build
 --no-default-features`). **v0.9.0 is the exception** ([R-new-release](#r-new-release)): its firmware reads by default
 its own formats alone, `formats-0.8` kept for a build that asks for it (`cargo xtask flash --features formats-0.8`),
-the way across for a module updated from v0.8.0; the release ships no image built with it. From v0.9.0 on, the development towards the next release reads its own formats and
-v0.9.0's (`formats-0.9`), and the next release does the same. **The other backends read every release's formats**
+the way across for a module updated from v0.8.0; the release ships no image built with it. Until migrated, what
+v0.8.0 left stays in the flash only while nothing is saved over it, which the README's "Updating from v0.8.0" says.
+From v0.9.0 on, the development towards the next release reads its own formats and v0.9.0's (`formats-0.9`), and the
+next release does the same. **The other backends read every release's formats**
 (`all-formats`, which lists them all): the simulators and VCV Rack are not short of room. The workspace takes
 `oc-core` without its default features, so that each backend says what it reads; `oc-core`'s own default is the
 firmware's.
@@ -108,9 +113,13 @@ format. The page `VERSION` names it (D-076).
   (`--no-default-features`) reads none of what came between, one rule for both.
 * **v0.9.0 without the release before by default** ([R-new-release](#r-new-release)). Asked for, to save room on
   the module alone: the release's firmware starts with its formats alone, and the rule of the current and the one
-  before holds from it on; VCV Rack, the browser and the simulators, not short of room, keep `all-formats`. A module updated from
-  v0.8.0 is not left behind: a firmware built with `formats-0.8` reads its formats, `VERSION` and `MIGRATE` write
-  them again, and the default image then reads them; no such image is released, the room saved being the point; until then the default image shows them too old rather than losing them.
+  before holds from it on; VCV Rack, the browser and the simulators, not short of room, keep `all-formats`. A
+  module updated from v0.8.0 is not left behind: a firmware built with `formats-0.8` reads its formats, `VERSION` and
+  `MIGRATE` write them again, and the default image then reads them; until then the default image shows them too
+  old rather than losing them, as long as nothing is saved over them.
+* **Built from source rather than a second image in the release** ([R-new-release](#r-new-release)). Asked for: the
+  release publishes only the firmware it supports; the older formats stay a contributor's build, compiled by no CI
+  step (`TESTING.md`, "What is not tested yet").
 * **A feature for a release before it has anything to read.** The firmware's defaults and `all-formats` name it now,
   so that the first change of format after v0.9.0 fills it and touches nothing else.
 * **One dispatch rather than a test of each feature at each use.** A second release's feature would otherwise touch
@@ -126,6 +135,8 @@ format. The page `VERSION` names it (D-076).
 * A format older than every feature still asked for by players: a tool on the host (the probe) converting it, rather
   than a feature on the module.
 * The defaults costing more room than the ITCM leaves (`cargo xtask size`): the one before off by default.
+* Players updating from a release before who cannot build from source, or a build with an older feature found
+  broken at the time it is needed: an image of it in the release, or a CI step that compiles it.
 
 ## Revisions
 
@@ -157,12 +168,14 @@ format. The page `VERSION` names it (D-076).
 ### R-new-release — 2026-12-22: v0.9.0 reads its own formats alone by default
 
 * Asked for, preparing release 0.9.0, to save room on the module: the firmware reads by default the formats it
-  writes (settings 7, patches 3) and not v0.8.0's, the other backends still every release's; `formats-0.8` stays, for a build that asks for it; `formats-0.9` is created, on by default, and
+  writes (settings 7, patches 3) and not v0.8.0's, the other backends still every release's; `formats-0.8` stays,
+  for a build that asks for it, and the release ships no image of it; `formats-0.9` is created, on by default, and
   takes v0.9.0's readers until the next release; from then on, the current release's formats and the one before's
   by default.
 * `oc-core`'s and `oc-firmware`'s default feature becomes `formats-0.9`, empty, without `converters`;
-  `all-formats` takes both, so VCV Rack and the simulators still read v0.8.0's; the probe keeps `formats-0.8` for
-  v0.8.0's patch files. The release ships no image built with `formats-0.8`: a module updated from v0.8.0 builds it.
+  `all-formats` takes both, so VCV Rack and the simulators still read v0.8.0's; the probe takes `all-formats` too,
+  for the patch files of every release. A module updated from v0.8.0 builds the firmware with `formats-0.8`, and
+  saves nothing over its old settings and patches until migrated (README, "Updating from v0.8.0").
 * Tests: unchanged, the readers of v0.8.0's formats tested with every feature (`cargo test --all-features`) and the
   default firmware's case by `cargo test --package oc-core --no-default-features`, which reads the same formats as
   the default while `formats-0.9` is empty; the module, `TESTING.md` 9.3w.
