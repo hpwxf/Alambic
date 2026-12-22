@@ -266,7 +266,7 @@ function sendTrigger(channel) {
 
 const KEEP_VERDICT = {
   settings: { 0: null, 1: null, 2: "the settings kept here were unreadable: defaults apply", 3: "the calibration kept here was implausible: the factory one applies", [-1]: "that file is not a settings image" },
-  patches: { 0: null, 1: null, 2: "the patches kept here were unreadable", 3: "the last patch kept here is another version's: the module starts empty, the patch stays in its slot as ????", [-1]: "that file is not a patches image" },
+  patches: { 0: null, 1: null, 2: "the patches kept here were unreadable", 3: "the last patch kept here is another version's: the module starts empty, the patch stays in its slot as ????", [-1]: "that file is neither a patches image nor a patch file (TOML in UTF-8)" },
 };
 
 function receive(message) {
@@ -336,6 +336,11 @@ function receive(message) {
       const said = `${PATCH_FILE_VERDICT[message.result] ?? "patch file: unknown result"} ${note}`.trim();
       $("note").textContent = said;
       if (message.result < 0) showBanner(said);
+      // A map drawn and a grid followed show the patch that was: both
+      // follow the one loaded.
+      if (message.result >= 0 && !$("map").hidden) mapWanted.draw = true;
+      if (message.result >= 0 && grid.rows.length) mapWanted.grid = true;
+      if (mapWanted.draw || mapWanted.grid) send({ op: "map" });
       break;
     }
     case "scenario":

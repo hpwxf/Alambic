@@ -186,12 +186,12 @@ output port, each cell, each input jack, the clock at each of its ratios and its
 above the level an input reads as a trigger; `oc_sim_signals` hands the block to the worklet, which sends it with
 each view and resets the counts. The page dims an edge at rest, lights it with its source's level and flashes it on
 a rise; a source's node and an output jack glow the same way, and the clock's node flashes on its beat, which the
-map names (`%% beat 69`), whatever ratio its edges read. The map reads the patch without the applets' own state,
+map names (`%% beat 76`), whatever ratio its edges read. The map reads the patch without the applets' own state,
 which draws no link.
 
 The **rhythm grid** follows the sources the patch's trigger inputs read: the map says which edges reach one (`%%
 trigger e3`), from the applets' descriptions (a port's `trigger`), a cell's `IN` as an `ENV` or a `S&H`, an `LFO`'s
-`RESET`, the clock's `SOURCE` and `RESET`; a level read, a `S&H`'s `SOURCE` or an `LFO`'s `SYNC`, is no rhythm. A
+`RESET`, the clock's `SOURCE` and `RESET`, a `S&H`'s `IN` when it samples rather than tracks; a level read, a `S&H`'s `SOURCE` or an `LFO`'s `SYNC`, is no rhythm. A
 row each signal, however many edges carry it or name it (`CLK` and `CLKx1`), the bar of four beats in sixteenths, and each rise placed where it fell. The block carries, after
 the counts, the clock's place in the bar (the phase of `CLK/4`) and each rise since the last read with its place in
 the bar, at most 128 a read; a rise while the clock stands is counted but not placed. The page keeps the bar playing

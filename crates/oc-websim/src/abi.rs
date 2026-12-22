@@ -410,7 +410,7 @@ pub extern "C" fn oc_sim_keep_patches(len: u32) -> i32 {
 /// Loads the patch file (TOML, UTF-8) of the inbox's first `len` bytes into
 /// what the module runs, as `cargo probe load` does; its patch slots are
 /// left as they are. Puts a note in the outbox, what was passed over or
-/// why nothing was loaded, one item a line; returns 0 loaded, 1 loaded
+/// why nothing was loaded, the items apart by `; `; returns 0 loaded, 1 loaded
 /// but for what the note lists, -1 not a patch file (nothing changed), -3
 /// stopped part-way, -2 no module.
 #[unsafe(no_mangle)]
@@ -424,9 +424,12 @@ pub extern "C" fn oc_sim_load_patch_file(len: u32) -> i32 {
         Some(crate::patch_file::load(sim.simulator(), &text))
     });
     match outcome {
-        None => -2,
+        None => {
+            post(b"");
+            -2
+        }
         Some(Ok(skipped)) => {
-            post(skipped.join("\n").as_bytes());
+            post(skipped.join("; ").as_bytes());
             i32::from(!skipped.is_empty())
         }
         Some(Err(crate::patch_file::Refused::NotAPatch(why))) => {

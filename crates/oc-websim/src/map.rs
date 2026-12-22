@@ -12,7 +12,7 @@
 //! patch file does (`%% source e3 1:TRG2`), one more comment per source
 //! gives its place in [`crate::signals`]' block (`%% signal 1:TRG2 14`),
 //! so that the page lights each edge with what it carries, and the clock's
-//! beat, whichever ratio its edges carry (`%% beat 69`). The map is told
+//! beat, whichever ratio its edges carry (`%% beat 76`). The map is told
 //! which of the applets' inputs read a trigger, as their descriptions say,
 //! for the page's rhythm grid (`%% trigger e3`).
 

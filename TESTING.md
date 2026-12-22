@@ -375,7 +375,9 @@ scenario.
    still listed on the patch page. A `.toml` naming an applet the module
    lacks: loaded, the note lists it. A text file that is no patch: the
    banner refuses it, the module plays on. A patches image still loads as
-   one.
+   one. A map drawn and a grid followed redraw on the patch loaded. (A
+   demo's file leaves the outputs' routes as they were: *Play the demo*
+   sets them, not the file.)
 
 **Does not prove:** that the module sounds the same: it plays at 47 619 Hz
 through its analog stages, the page at the sound card's rate through a

@@ -13,7 +13,7 @@
 //! `%% source e0 1:TRG1`. A page that knows the levels of the sources can
 //! light the edges with them (journal/D-064). An edge whose reader takes
 //! it as a trigger is said so too, `%% trigger e0`: a cell's `IN` when it
-//! is an `ENV` or a `S&H`, an `LFO`'s `RESET`, the clock's `SOURCE` and
+//! is an `ENV`, or a `S&H` that samples (a `S&H` that tracks follows it), an `LFO`'s `RESET`, the clock's `SOURCE` and
 //! `RESET`, and the inputs of a slot that [`mermaid_with`] is told are.
 
 use std::collections::BTreeMap;
@@ -209,13 +209,26 @@ impl Map {
     /// An edge from `from` to `to` carrying `source`, labelled when
     /// `label` is not empty.
     fn edge(&mut self, from: &str, to: &str, label: &str, link: Link, source: &str) {
+        self.reaching(from, to, label, link, source, false);
+    }
+
+    /// The same, read as a trigger at its end when `trigger`.
+    fn reaching(
+        &mut self,
+        from: &str,
+        to: &str,
+        label: &str,
+        link: Link,
+        source: &str,
+        trigger: bool,
+    ) {
         self.edges.push(Edge {
             from: from.to_owned(),
             to: to.to_owned(),
             label: label.to_owned(),
             link,
             source: source.trim().to_owned(),
-            trigger: false,
+            trigger,
         });
     }
 
@@ -232,10 +245,7 @@ impl Map {
             Some(said) => format!("{said} → {name}"),
             None => name.to_owned(),
         };
-        self.edge(&from, to, &label, link, text);
-        if let Some(edge) = self.edges.last_mut() {
-            edge.trigger = trigger;
-        }
+        self.reaching(&from, to, &label, link, text, trigger);
     }
 
     /// The clock's node, with its tempo, and what drives it.
@@ -280,7 +290,10 @@ impl Map {
         }
         for (name, text) in settings {
             let trigger = match name.as_str() {
-                "IN" => matches!(kind, "ENV" | "S&H"),
+                "IN" => {
+                    kind == "ENV"
+                        || kind == "S&H" && settings.get("MODE").is_none_or(|mode| mode == "SAMPLE")
+                }
                 "RESET" => kind == "LFO",
                 _ => false,
             };

@@ -689,7 +689,9 @@ start audio only after a click.
   visit. *Download* gives the files the terminal simulator's `--settings` and
   `--patches` read ([its settings](docs/simulator.md#settings));
   *Load* takes them back, and *Load patches…* a patch file too (the
-  `.toml` of `cargo probe save`), in place of what the module runs.
+  `.toml` of `cargo probe save` or of a demo), in place of what the module
+  runs; a demo's file leaves the page's output and trigger settings as
+  they are, which *Play the demo* sets.
   `cargo xtask patches export` turns the patches
   file into patch files, one per slot, that `cargo probe load` puts on the
   module.

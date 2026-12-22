@@ -14,8 +14,8 @@ use crate::map::session;
 pub enum Refused {
     /// The text is not a patch file, said in words: nothing changed.
     NotAPatch(String),
-    /// The load stopped part-way, said in words: the simulator runs what
-    /// was loaded before.
+    /// The load stopped part-way, said in words: the simulator runs the
+    /// part loaded before the stop, its slots emptied first.
     Stopped(String),
 }
 

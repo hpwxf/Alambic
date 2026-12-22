@@ -249,3 +249,26 @@ fn an_empty_patch_is_a_flowchart_still() {
     assert!(map.starts_with("flowchart LR\n"), "{map}");
     assert!(!map.contains("-->"), "{map}");
 }
+
+#[test]
+fn a_sample_and_hold_reads_a_trigger_only_when_it_samples() {
+    let cell = |name: &str, mode: &str| {
+        let mut settings = BTreeMap::new();
+        settings.insert("KIND".to_owned(), "S&H".to_owned());
+        settings.insert("MODE".to_owned(), mode.to_owned());
+        settings.insert("IN".to_owned(), "TR1".to_owned());
+        CellPatch {
+            cell: name.to_owned(),
+            settings,
+        }
+    };
+    let patch = Patch {
+        cells: vec![cell("G1", "SAMPLE"), cell("G2", "TRACK")],
+        ..Patch::empty()
+    };
+    let map = mermaid(&patch);
+    let (sampled, _) = source_of(&map, "TR1 --> G1");
+    let (tracked, _) = source_of(&map, "TR1 --> G2");
+    assert!(map.contains(&format!("%% trigger {sampled}\n")), "{map}");
+    assert!(!map.contains(&format!("%% trigger {tracked}\n")), "{map}");
+}
