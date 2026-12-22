@@ -407,6 +407,39 @@ pub extern "C" fn oc_sim_keep_patches(len: u32) -> i32 {
     })
 }
 
+/// Loads the patch file (TOML, UTF-8) of the inbox's first `len` bytes into
+/// what the module runs, as `cargo probe load` does; its patch slots are
+/// left as they are. Puts a note in the outbox, what was passed over or
+/// why nothing was loaded, one item a line; returns 0 loaded, 1 loaded
+/// but for what the note lists, -1 not a patch file (nothing changed), -3
+/// stopped part-way, -2 no module.
+#[unsafe(no_mangle)]
+pub extern "C" fn oc_sim_load_patch_file(len: u32) -> i32 {
+    let bytes = inbox(len).unwrap_or_default();
+    let Ok(text) = String::from_utf8(bytes) else {
+        post(b"not text in UTF-8");
+        return -1;
+    };
+    let outcome = with_sim(None, |sim| {
+        Some(crate::patch_file::load(sim.simulator(), &text))
+    });
+    match outcome {
+        None => -2,
+        Some(Ok(skipped)) => {
+            post(skipped.join("\n").as_bytes());
+            i32::from(!skipped.is_empty())
+        }
+        Some(Err(crate::patch_file::Refused::NotAPatch(why))) => {
+            post(why.as_bytes());
+            -1
+        }
+        Some(Err(crate::patch_file::Refused::Stopped(why))) => {
+            post(why.as_bytes());
+            -3
+        }
+    }
+}
+
 /// What the page is told of the patches a module started with: 0 none, 1 the
 /// last one loaded, 2 the store unreadable, 3 the last one alone, kept in its
 /// slot: another version's, most likely (journal/D-060).
@@ -490,6 +523,14 @@ pub extern "C" fn oc_sim_patch_map() -> u32 {
 pub extern "C" fn oc_sim_panic() -> u32 {
     let message = PANIC.with_borrow(Clone::clone);
     post(message.as_bytes())
+}
+
+/// How many bytes the outbox holds: for a function that returns something
+/// else than their length ([`oc_sim_load_patch_file`]).
+#[must_use]
+#[unsafe(no_mangle)]
+pub extern "C" fn oc_sim_outbox_len() -> u32 {
+    OUTBOX.with_borrow(|outbox| u32::try_from(outbox.len()).unwrap_or(0))
 }
 
 /// Where the outbox's bytes lie.
@@ -717,5 +758,18 @@ mod tests {
         INBOX.with_borrow_mut(|inbox| inbox.copy_from_slice(&image));
         assert_eq!(oc_sim_keep_settings(len), 1);
         assert_eq!(oc_sim_keep_settings(3), -1);
+
+        let file = b"format = 3\nfocus = 1\n\n[[slot]]\nslot = 1\napp = \"MORTAR\"\n";
+        let len = u32::try_from(file.len()).unwrap();
+        assert!(!oc_sim_inbox(len).is_null());
+        INBOX.with_borrow_mut(|inbox| inbox.copy_from_slice(file));
+        assert_eq!(oc_sim_load_patch_file(len), 0);
+        let map = String::from_utf8(outbox(oc_sim_patch_map())).unwrap();
+        assert!(map.contains("@1 MORTAR"), "{map}");
+        let len = u32::try_from(b"[[slot]\n".len()).unwrap();
+        assert!(!oc_sim_inbox(len).is_null());
+        INBOX.with_borrow_mut(|inbox| inbox.copy_from_slice(b"[[slot]\n"));
+        assert_eq!(oc_sim_load_patch_file(len), -1);
+        assert!(oc_sim_outbox_len() > 0, "the note says why");
     }
 }

@@ -38,13 +38,13 @@ pub const FORMAT: u32 = 3;
 /// The layout before, in which an input had a scale, a shift and two bounds
 /// in place of its operations: still read ([`AssignPatch::shaping`],
 /// journal/D-050).
-#[cfg(feature = "cli")]
+#[cfg(feature = "file")]
 const FORMAT_SHAPED: u32 = 2;
 
 /// The layout before that one, in which a port always set its parameter to
 /// the level it carried, whatever the other fields of its input said: still
 /// read, and brought up to [`FORMAT`] ([`Patch::from_toml`], journal/D-050).
-#[cfg(feature = "cli")]
+#[cfg(feature = "file")]
 const FORMAT_PORTS_SET: u32 = 1;
 
 /// The applets' slots, as the file numbers them, from 1.
@@ -87,11 +87,11 @@ pub struct Patch {
 }
 
 /// The tables and the values at the top of the file.
-#[cfg(feature = "cli")]
+#[cfg(feature = "file")]
 const TOP: [&str; 6] = ["format", "focus", "clock", "cells", "global", "slot"];
 
 /// Those of a slot.
-#[cfg(feature = "cli")]
+#[cfg(feature = "file")]
 const IN_SLOT: [&str; 7] = [
     "slot", "app", "outputs", "inputs", "params", "assigns", "state",
 ];
@@ -221,7 +221,7 @@ impl Patch {
     /// # Errors
     ///
     /// What the TOML writer could not write.
-    #[cfg(feature = "cli")]
+    #[cfg(feature = "file")]
     pub fn to_toml(&self) -> Result<String, String> {
         toml::to_string(self).map_err(|error| error.to_string())
     }
@@ -233,7 +233,7 @@ impl Patch {
     ///
     /// What does not read as a patch, a layout this tool does not know, or
     /// a slot named twice: which of the two the file meant cannot be told.
-    #[cfg(feature = "cli")]
+    #[cfg(feature = "file")]
     pub fn from_toml(text: &str) -> Result<Self, String> {
         let mut patch: Self = toml::from_str(text).map_err(|error| error.to_string())?;
         match patch.format {
@@ -270,7 +270,7 @@ impl Patch {
     /// Brings a patch of [`FORMAT_PORTS_SET`] up to [`FORMAT`]: each input
     /// on an applet's port written as what it did, the level set as it
     /// came.
-    #[cfg(feature = "cli")]
+    #[cfg(feature = "file")]
     fn set_by_ports(&mut self) {
         let neutral = Assign::starting(oc_core::modulation::Source::lane(0, 0));
         let inputs = self

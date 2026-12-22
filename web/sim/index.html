@@ -108,7 +108,10 @@
       <h3>Settings and patches</h3>
       <p class="hint">What the module saves to its flash (<em>SAVE</em> on the settings screen, the
         patch page) is kept in this browser and comes back on the next visit. The files are the ones
-        <code>cargo sim run --settings</code> and <code>--patches</code> read.</p>
+        <code>cargo sim run --settings</code> and <code>--patches</code> read. <em>Load patches…</em>
+        also takes a patch file, the <code>.toml</code> of <code>cargo probe save</code> or of a
+        demo: it replaces what the module runs, as <code>cargo probe load</code> does, and leaves
+        the patches kept here as they are.</p>
       <div class="row">
         <button id="export-settings" disabled>Download settings</button>
         <button id="export-patches" disabled>Download patches</button>

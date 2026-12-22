@@ -2,7 +2,7 @@
 //! patch file is an edge, from what it reads to the slot or cell reading it,
 //! and every output port wired to a jack an edge to that jack.
 
-#![cfg(feature = "cli")]
+#![cfg(feature = "file")]
 #![expect(
     clippy::unwrap_used,
     reason = "a test's panic is its failure report, helpers included"

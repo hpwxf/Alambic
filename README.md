@@ -723,7 +723,7 @@ start audio only after a click.
   [`ambient.toml`](web/sim/demos/ambient.toml),
   [`electro.toml`](web/sim/demos/electro.toml) and
   [`groove.toml`](web/sim/demos/groove.toml), which `cargo probe load` puts on
-  a module.
+  a module, and the page's *Load patches…* in the simulator.
 
 The engine runs in the page's audio thread, ticked by the audio clock: the
 sound never drifts from the screen, and a busy page does not starve it.

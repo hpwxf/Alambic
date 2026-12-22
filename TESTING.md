@@ -226,7 +226,8 @@ scopes; flash images kept across a restart; a session through the exports;
 a recording replaying what the page played; the CV range, frame count, inbox
 cap and status as the scripts read them; the patch map of a patch loaded,
 drawn without a tick (`map.rs`), each source's rises counted until read and
-placed in the bar (`signals.rs`), and `oc-probe`'s map of the demos
+placed in the bar (`signals.rs`), a patch file loaded, what the module
+lacks said, a text that is no patch refused (`patch_file.rs`), and `oc-probe`'s map of the demos
 (`crates/oc-probe/tests/map.rs`). `cargo test -p xtask` renders every
 applet's guide for the page (`xtask/src/guides.rs`), loads every demo
 through the probe server over the simulator and builds its image
@@ -369,6 +370,12 @@ scenario.
    mermaid.live draws the same. With the network off, a reload, *Power on*:
    the module plays, *Draw the patch* says Mermaid could not be loaded; the
    network back, it draws.
+9. *Load patches…* with `web/sim/demos/groove.toml`: the note says *patch
+   file loaded*, `WEAVE` and three `MORTAR` play, the patches kept are
+   still listed on the patch page. A `.toml` naming an applet the module
+   lacks: loaded, the note lists it. A text file that is no patch: the
+   banner refuses it, the module plays on. A patches image still loads as
+   one.
 
 **Does not prove:** that the module sounds the same: it plays at 47 619 Hz
 through its analog stages, the page at the sound card's rate through a

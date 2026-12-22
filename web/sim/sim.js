@@ -331,6 +331,13 @@ function receive(message) {
       mapWanted.grid = false;
       break;
     }
+    case "patchFileLoaded": {
+      const note = new TextDecoder().decode(message.note);
+      const said = `${PATCH_FILE_VERDICT[message.result] ?? "patch file: unknown result"} ${note}`.trim();
+      $("note").textContent = said;
+      if (message.result < 0) showBanner(said);
+      break;
+    }
     case "scenario":
       if (message.bytes.length) download("session.scn", message.bytes, "text/plain");
       else $("record-status").textContent = "the module was not recording: nothing to download";
@@ -1318,8 +1325,36 @@ function readFile(input, kind) {
   const file = input.files[0];
   input.value = "";
   if (!file) return;
-  file.arrayBuffer().then((bytes) => send({ op: "load", kind, bytes }));
+  file.arrayBuffer().then((bytes) => {
+    if (kind === "patches" && isPatchFile(bytes)) send({ op: "loadPatchFile", bytes });
+    else send({ op: "load", kind, bytes });
+  });
 }
+
+/**
+ * Whether `bytes` are a patch file, the text `cargo probe save` writes,
+ * rather than a patches image: text in UTF-8 with no zero byte, where a
+ * flash image is mostly erased bytes and zeros.
+ */
+function isPatchFile(bytes) {
+  const view = new Uint8Array(bytes);
+  if (!view.length || view.includes(0)) return false;
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(view);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** What the page says of a patch file the module loaded, by its result. */
+const PATCH_FILE_VERDICT = {
+  0: "patch file loaded",
+  1: "patch file loaded, but for what the module does not have:",
+  [-1]: "that file is neither a patches image nor a patch file:",
+  [-2]: "the module is not running",
+  [-3]: "the patch file loaded only in part:",
+};
 
 function main() {
   loadGuides();

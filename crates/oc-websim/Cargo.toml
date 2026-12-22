@@ -24,7 +24,8 @@ oc-sim.workspace = true
 # The patch map (journal/D-064): the probe's client reads the patch the
 # simulator runs from the module's own server, as `cargo probe save` does,
 # and draws it; without the `cli` feature, as the browser tool takes it.
-oc-probe.workspace = true
+# With its `file` feature, the patch file a visitor loads (journal/D-064).
+oc-probe = { workspace = true, features = ["file"] }
 oc-protocol.workspace = true
 
 # Computes the build identifier shown on the splash screen (journal/D-025).

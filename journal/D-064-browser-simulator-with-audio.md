@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-064 |
-| **Date** | 2026-12-22 (last revision, [R-new-patchmap](#r-new-patchmap)) |
+| **Date** | 2026-12-22 (last revision, [R-new-tomlfile](#r-new-tomlfile)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `a6a7f14` (this entry, `oc-websim`, the split of `oc-sim`), `ddac0ee` (the page, `cargo xtask web`, CI); revisions: `ba2a895` ([R2](#r2)); [R3](#r3) with the guide panel; [R4](#r4) with `CATALYST`'s catalogue and the panel's Back; [R5](#r5): branch `shared-sources`; [R-new-patchmap](#r-new-patchmap): branch `patch-map` |
+| **Commits** | `a6a7f14` (this entry, `oc-websim`, the split of `oc-sim`), `ddac0ee` (the page, `cargo xtask web`, CI); revisions: `ba2a895` ([R2](#r2)); [R3](#r3) with the guide panel; [R4](#r4) with `CATALYST`'s catalogue and the panel's Back; [R5](#r5): branch `shared-sources`; [R-new-patchmap](#r-new-patchmap) and [R-new-tomlfile](#r-new-tomlfile): branch `patch-map` |
 | **Relations** | a third host of the simulator of D-013, on the single core of D-002; plays the outputs at the host's rate as Rack does (D-015, D-040, D-042); built and published with the browser tools of D-031 and D-034; the speed-critical levels of D-038 |
 
 ## 1. Context
@@ -82,6 +82,13 @@ one applet's page at a time, never the whole of what drives what ([R-new-patchma
   shows the guide of the applet with the focus, which the module reports with its levels;
 * a link to the guide as GitHub renders it in the repository;
 * the Markdown rendered in the browser, by a script of the page.
+
+**How a visitor loads a patch file** ([R-new-tomlfile](#r-new-tomlfile)):
+
+* **the TOML read in the module**, by `oc-probe`'s own reader, then loaded through the server as `cargo probe
+  load` does, from the button that loads a patches image, which tells the two apart;
+* a button of its own;
+* the TOML read by a script of the page and sent as requests.
 
 **How the page shows the whole patch** ([R-new-patchmap](#r-new-patchmap)):
 
@@ -165,6 +172,13 @@ operations, blue for an output to its jack. It works from the patch file's struc
 The page loads Mermaid the first time it draws, from jsDelivr, at a pinned version checked against its digest
 (Subresource Integrity), and offers the text to copy.
 
+*Load patches…* also takes a **patch file** ([R-new-tomlfile](#r-new-tomlfile)): a file that is text in UTF-8 with
+no zero byte is one, anything else a patches image as before. `oc_sim_load_patch_file` reads it with
+`oc_probe::patch::Patch::from_toml` (`oc-probe`'s feature `file`, which its command line takes too) and loads it
+through the server over the cable that never ticks (`oc_websim::patch_file`): what the module runs is replaced, its
+slots and the patches the browser keeps are not; what the module lacks is passed over and listed in the page's note,
+and a text that is no patch file changes nothing.
+
 The map is **live** while *Live* is ticked: each edge has an identifier (`e0@-->`), and a comment of the map names
 the source it carries as the patch file does (`%% source e0 1:TRG1`); `oc-websim` adds the place of each source in
 its signals block (`%% signal 1:TRG1 0`). `oc_websim::signals` takes, after every tick, the level of each slot's
@@ -198,8 +212,13 @@ and, faint, the bar before until a red playhead passes it.
   −3.3 V to +6.6 V where the core reads −3 333 to +6 665 mV); an export is the core's value, tested once.
 * **Demos built with the page**: the patch goes through the same server and the same client as on the module, so the
   demo plays what the module plays from the same file, and a patch the simulator cannot load fails the build, not the
-  visit. The module stays import-free and small: no TOML reader in it. The module's flash holds the saved slots only,
-  not the patch playing, and would need a new probe request.
+  visit, and the image is built before the visit. The module's flash holds the saved slots only, not the patch
+  playing, and would need a new probe request.
+* **A visitor's patch file read in the module** ([R-new-tomlfile](#r-new-tomlfile)): asked for, on the button that
+  already loads patches, the format told apart; the reader is the probe's own, so the page reads what `cargo probe
+  load` reads, formats before included, and passes over what it does. A script of the page would be a second reader
+  to keep in step. The reader costs the module about 490 KiB (990 to 1 480 KiB), most of it `toml`'s parser and
+  its `serde` code at the module's `opt-level = 3`.
 * **A demo composed as well as captured** ([R5](#r5)): asked for to show the shared
   sources at work; its links are written in the file's comments, which a capture does not have.
 * **Built in the boot splash rather than playing** ([R5](#r5)): nothing plays there, so
@@ -219,7 +238,7 @@ and, faint, the bar before until a red playhead passes it.
 * **The map from the probe's reading rather than from the engine directly** ([R-new-patchmap](#r-new-patchmap)):
   the patch as `cargo probe save` reads it is the one the module, the simulator and a file share, with the names
   the file gives; a second reading of the engine would be a second description of the patch to keep in step. The
-  client and its tables cost the module about 210 KiB (751 to 961 KiB), still no TOML reader.
+  client and its tables cost the module about 210 KiB (751 to 961 KiB).
 * **Mermaid rather than Graphviz** ([R-new-patchmap](#r-new-patchmap)): asked for after
   both were tried on the demos; its text pastes into a Markdown file, where GitHub draws it.
 * **The levels and the rises rather than the levels alone** ([R-new-patchmap](#r-new-patchmap)): a trigger lasts a
@@ -338,3 +357,15 @@ and, faint, the bar before until a red playhead passes it.
   and each source's place. `oc_websim::signals`' tests count each rise once until read and give every source a
   place of its own, and place each rise in the bar where it fell, none while the clock stands; the session through
   the exports counts the clock's beats.
+
+<a id="r-new-tomlfile"></a>
+
+### R-new-tomlfile — 2026-12-22: a patch file loaded by the page
+
+* Asked for: loading a patch file, the `.toml` of `cargo probe save` or of a demo, in the simulator, from the
+  button that loads a patches image, which tells the two formats apart.
+* Field 2 gains the option; field 3 the load and how the page tells a patch file from an image; field 4 its reason
+  and its cost, and the reason for the demos built with the page loses "no TOML reader in it", no longer true.
+* `oc-probe`'s patch file moves from its `cli` feature to a feature `file`, which `cli` takes. `oc_websim::patch_file`'s
+  tests load a demo, pass over an applet and a table the module does not know and say them, and leave the patch as
+  it was for a text that is no patch file; the session through the exports loads a file and refuses one.

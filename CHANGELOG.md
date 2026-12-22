@@ -85,6 +85,9 @@ module tool of this release.
   its text can be copied. Live, each link glows with the level it carries
   and flashes on each trigger. A rhythm grid places each strike of the
   rhythms the patch's trigger inputs read in the bar (journal/D-064).
+- The browser simulator's *Load patches…* also loads a patch file, the
+  `.toml` of `cargo probe save` or of a demo, in place of what the module
+  runs, as `cargo probe load` does (journal/D-064).
 - `cargo probe slots`, `cargo probe slot save|load|rename|delete|check` and
   `cargo probe settings-save` drive the module's patch slots and settings
   from a computer (journal/D-060)

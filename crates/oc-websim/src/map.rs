@@ -29,17 +29,7 @@ use crate::signals::SourceIndex;
 /// The flowchart of the patch `simulator` runs, or `None` when its server
 /// does not answer, which would be a bug.
 pub fn patch_map(simulator: &mut Simulator) -> Option<String> {
-    let mut client = Client::new(Cable {
-        server: Server::new(Identity {
-            firmware: env!("CARGO_PKG_VERSION"),
-            build: "websim",
-            can_reboot: false,
-            // A flash request would wait for a tick: the map makes none.
-            can_store: false,
-        }),
-        simulator,
-    });
-    client.hello().ok()?;
+    let mut client = session(simulator)?;
     let patch = patch::save(&mut client).ok()?;
     let ports = PortNames::of(&client.instances().ok()?);
     let mut map = oc_probe::map::mermaid(&patch);
@@ -56,6 +46,23 @@ pub fn patch_map(simulator: &mut Simulator) -> Option<String> {
     Some(map)
 }
 
+/// A probe session with `simulator`, past its hello, over a cable that
+/// never ticks; `None` when the server does not answer the hello.
+pub(crate) fn session(simulator: &mut Simulator) -> Option<Client<Cable<'_>>> {
+    let mut client = Client::new(Cable {
+        server: Server::new(Identity {
+            firmware: env!("CARGO_PKG_VERSION"),
+            build: "websim",
+            can_reboot: false,
+            // A flash request would wait for a tick: none is made here.
+            can_store: false,
+        }),
+        simulator,
+    });
+    client.hello().ok()?;
+    Some(client)
+}
+
 /// Where the signal the patch file names `source` is watched: a CV jack,
 /// or what a trigger input may read, which takes in every other source.
 fn signal_of(source: &str, ports: &PortNames) -> Option<SourceIndex> {
@@ -67,7 +74,7 @@ fn signal_of(source: &str, ports: &PortNames) -> Option<SourceIndex> {
 
 /// The module end of a cable in memory that never ticks: the server over
 /// the simulator, answering what it has answered already.
-struct Cable<'a> {
+pub(crate) struct Cable<'a> {
     server: Server,
     simulator: &'a mut Simulator,
 }
