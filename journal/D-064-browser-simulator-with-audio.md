@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-064 |
-| **Date** | 2026-12-22 (last revision, [R-new-tomlfile](#r-new-tomlfile)) |
+| **Date** | 2026-12-22 (last revision, [R7](#r7)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `a6a7f14` (this entry, `oc-websim`, the split of `oc-sim`), `ddac0ee` (the page, `cargo xtask web`, CI); revisions: `ba2a895` ([R2](#r2)); [R3](#r3) with the guide panel; [R4](#r4) with `CATALYST`'s catalogue and the panel's Back; [R5](#r5): branch `shared-sources`; [R-new-patchmap](#r-new-patchmap) and [R-new-tomlfile](#r-new-tomlfile): branch `patch-map` |
+| **Commits** | `a6a7f14` (this entry, `oc-websim`, the split of `oc-sim`), `ddac0ee` (the page, `cargo xtask web`, CI); revisions: `ba2a895` ([R2](#r2)); [R3](#r3) with the guide panel; [R4](#r4) with `CATALYST`'s catalogue and the panel's Back; [R5](#r5): branch `shared-sources`; [R6](#r6) and [R7](#r7): branch `patch-map` |
 | **Relations** | a third host of the simulator of D-013, on the single core of D-002; plays the outputs at the host's rate as Rack does (D-015, D-040, D-042); built and published with the browser tools of D-031 and D-034; the speed-critical levels of D-038 |
 
 ## 1. Context
@@ -35,7 +35,7 @@ A demo captured on a module shows what was played on it, not what the module can
 (D-074) need demos written for the page, their links explained ([R5](#r5)).
 
 A patch links its applets, the clock, the cells and the jacks in more ways than one screen shows: a visitor sees
-one applet's page at a time, never the whole of what drives what ([R-new-patchmap](#r-new-patchmap)).
+one applet's page at a time, never the whole of what drives what ([R6](#r6)).
 
 ## 2. Options considered
 
@@ -83,14 +83,14 @@ one applet's page at a time, never the whole of what drives what ([R-new-patchma
 * a link to the guide as GitHub renders it in the repository;
 * the Markdown rendered in the browser, by a script of the page.
 
-**How a visitor loads a patch file** ([R-new-tomlfile](#r-new-tomlfile)):
+**How a visitor loads a patch file** ([R7](#r7)):
 
 * **the TOML read in the module**, by `oc-probe`'s own reader, then loaded through the server as `cargo probe
   load` does, from the button that loads a patches image, which tells the two apart;
 * a button of its own;
 * the TOML read by a script of the page and sent as requests.
 
-**How the page shows the whole patch** ([R-new-patchmap](#r-new-patchmap)):
+**How the page shows the whole patch** ([R6](#r6)):
 
 * **a flowchart drawn by Mermaid**, its text written in Rust from the patch the simulator runs, read by the probe's
   client over the module's own server in memory; Mermaid loaded from a CDN when the map is first drawn, or kept in
@@ -161,7 +161,7 @@ history: a link to another page of the guides opens in it, replaced, and its own
 the pages it left, then to the list of the guides, where it stops; a guide the module chooses starts that history afresh
 ([R4](#r4)).
 
-The page draws the **patch map** on demand ([R-new-patchmap](#r-new-patchmap)): *Draw the
+The page draws the **patch map** on demand ([R6](#r6)): *Draw the
 patch* asks the worklet, which calls `oc_sim_patch_map`. `oc-websim` reads the patch the simulator runs as `cargo probe
 save` reads a module's, `oc_probe::patch::save` over the module's own server, through a cable in memory that never
 ticks: every request of the session reads, and the server answers a read as it receives it, so the time, the sound
@@ -172,7 +172,7 @@ operations, blue for an output to its jack. It works from the patch file's struc
 The page loads Mermaid the first time it draws, from jsDelivr, at a pinned version checked against its digest
 (Subresource Integrity), and offers the text to copy.
 
-*Load patches…* also takes a **patch file** ([R-new-tomlfile](#r-new-tomlfile)): a file that is text in UTF-8 with
+*Load patches…* also takes a **patch file** ([R7](#r7)): a file that is text in UTF-8 with
 no zero byte is one, anything else a patches image as before. `oc_sim_load_patch_file` reads it with
 `oc_probe::patch::Patch::from_toml` (`oc-probe`'s feature `file`, which its command line takes too) and loads it
 through the server over the cable that never ticks (`oc_websim::patch_file`): what the module runs is replaced, its
@@ -218,7 +218,7 @@ and, faint, the bar before until a red playhead passes it.
   demo plays what the module plays from the same file, and a patch the simulator cannot load fails the build, not the
   visit, and the image is built before the visit. The module's flash holds the saved slots only, not the patch
   playing, and would need a new probe request.
-* **A visitor's patch file read in the module** ([R-new-tomlfile](#r-new-tomlfile)): asked for, on the button that
+* **A visitor's patch file read in the module** ([R7](#r7)): asked for, on the button that
   already loads patches, the format told apart; the reader is the probe's own, so the page reads what `cargo probe
   load` reads, formats before included, and passes over what it does. A script of the page would be a second reader
   to keep in step. The reader costs the module about 490 KiB (990 to 1 480 KiB), most of it `toml`'s parser and
@@ -239,19 +239,19 @@ and, faint, the bar before until a red playhead passes it.
 * **The applet from the module rather than from the screen or the page's own count**: the focus is the engine's
   state, which the page cannot read from the pixels; an index of `AppId::ALL` with the build's own map keeps the
   names out of JavaScript, as the input range is.
-* **The map from the probe's reading rather than from the engine directly** ([R-new-patchmap](#r-new-patchmap)):
+* **The map from the probe's reading rather than from the engine directly** ([R6](#r6)):
   the patch as `cargo probe save` reads it is the one the module, the simulator and a file share, with the names
   the file gives; a second reading of the engine would be a second description of the patch to keep in step. The
   client and its tables cost the module about 210 KiB (751 to 961 KiB).
-* **Mermaid rather than Graphviz** ([R-new-patchmap](#r-new-patchmap)): asked for after
+* **Mermaid rather than Graphviz** ([R6](#r6)): asked for after
   both were tried on the demos; its text pastes into a Markdown file, where GitHub draws it.
-* **The levels and the rises rather than the levels alone** ([R-new-patchmap](#r-new-patchmap)): a trigger lasts a
+* **The levels and the rises rather than the levels alone** ([R6](#r6)): a trigger lasts a
   few milliseconds and the page sees sixty views a second; a level would show most triggers never. The sources are
   read after the tick, from the bus the applets read, so the map shows what an input of the patch reads.
-* **Each rise placed by the module rather than by the page** ([R-new-patchmap](#r-new-patchmap)): the page sees a
+* **Each rise placed by the module rather than by the page** ([R6](#r6)): the page sees a
   rise a view after it fell, up to 17 ms, a sixteenth at 220 BPM; the place in the bar at the tick is exact. Four
   beats a bar: the patch has no metre, and `CLK/4` is the bar the clock gives.
-* **From a CDN, loaded on demand** ([R-new-patchmap](#r-new-patchmap)): chosen by the user over a copy of 2.5 MB in
+* **From a CDN, loaded on demand** ([R6](#r6)): chosen by the user over a copy of 2.5 MB in
   the repository and a download by the build. The page keeps working offline but for the map; the digest refuses a
   file changed on the CDN; nothing is fetched until a visitor asks for a map.
 * **A monitor rather than raw outputs**: a CV output carries a constant level, a pitch or a held voltage, which
@@ -346,9 +346,9 @@ and, faint, the bar before until a red playhead passes it.
   playing, so a step redrawn in between made it fail ("the patch saved from the image differs"). It now happens in the
   boot splash, where nothing plays (`a_demo_that_never_repeats_builds_as_its_file_has_it`, `xtask/src/demos.rs`).
 
-<a id="r-new-patchmap"></a>
+<a id="r6"></a>
 
-### R-new-patchmap — 2026-12-22: the patch map
+### R6 — 2026-12-22: the patch map
 
 * Asked for: a view of the whole patch, its applets, the clock, the cells and the routing, as a diagram; Mermaid's
   drawing preferred to Graphviz's once both were shown on the demos. Mermaid from a CDN, loaded on opening, chosen by
@@ -362,9 +362,9 @@ and, faint, the bar before until a red playhead passes it.
   place of its own, and place each rise in the bar where it fell, none while the clock stands; the session through
   the exports counts the clock's beats.
 
-<a id="r-new-tomlfile"></a>
+<a id="r7"></a>
 
-### R-new-tomlfile — 2026-12-22: a patch file loaded by the page
+### R7 — 2026-12-22: a patch file loaded by the page
 
 * Asked for: loading a patch file, the `.toml` of `cargo probe save` or of a demo, in the simulator, from the
   button that loads a patches image, which tells the two formats apart.
