@@ -111,7 +111,8 @@ module tool of this release.
   Rack and the simulators still read v0.8.0's formats, and `cargo probe
   load` the patch files of every format. A new feature `formats-0.9`, on by
   default, will hold the readers of v0.9.0's formats once the next format
-  changes ([#144](https://github.com/hpwxf/Alambic/pull/144)).
+  changes ([#144](https://github.com/hpwxf/Alambic/pull/144),
+  [#151](https://github.com/hpwxf/Alambic/pull/151)).
 - **`RHYTHM` becomes `WEAVE`**, in `TRIGGERS`, in four voices: the first
   drawn and edited, the three others derived from it by `MODIFY` and a
   `FACTOR` each, every voice with its trigger, gate and accent output;
