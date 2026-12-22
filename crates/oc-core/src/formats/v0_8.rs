@@ -1,6 +1,7 @@
 //! The formats firmware v0.8.0 wrote, and those written in development
 //! after it up to the next release, converted to the current ones: read by
-//! a firmware built with the feature `formats-0.8`, a default one, through
+//! a firmware built with the feature `formats-0.8`, off by default since
+//! v0.9.0 but on in VCV Rack, the simulators and the probe, through
 //! [`crate::formats`]
 //! (journal/D-077).
 //!

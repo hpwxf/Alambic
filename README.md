@@ -346,7 +346,9 @@ bottom line says what to do, the settings first:
   click saving them again in its format;
 * `TOO OLD: SAVE IN SETUP`: settings in a format it no longer reads
   ([below](#formats-by-version)); the module runs on the defaults until
-  calibrated and saved again;
+  calibrated and saved again. Coming from v0.8.0, save nothing yet: a firmware
+  that reads them can still migrate them ([Updating from
+  v0.8.0](#formats-by-version));
 * `MIGRATE IN PATCH SAVE/LOAD`: a patch it reads, which `MIGRATE` writes
   again ([below](#patches));
 * `TOO OLD: SEE PATCH SAVE/LOAD`: a patch it no longer reads, shown `????`.
@@ -368,20 +370,35 @@ its patch: migrating matters on the module and in the simulators.
 The firmware reads the settings and patches its own release writes, and by
 default those of the release before (journal/D-077); what it
 reads, it converts to its own format when loading, and migrates when asked
-([above](#version)). The formats of each release before are a Cargo feature,
-`formats-X.Y`; they add up: build with more to read further back (`cargo
-xtask flash --features formats-0.y`), or with `--no-default-features` to read
-the current formats alone. VCV Rack and the simulators read every release's
-formats. A format written in development after a release, never released
-itself, is read with that release's (settings 6, after v0.8.0, which builds
-of `master` wrote). The formats of v0.7.0 and before have no feature: no
-build reads them.
+([above](#version)). v0.9.0 is the exception: by default it reads its own
+formats alone, not v0.8.0's. The formats of each release before are a Cargo
+feature, `formats-X.Y`; they add up: build with more to read further back
+(`cargo xtask flash --features formats-0.8`), or with
+`--no-default-features` to read the current formats alone. VCV Rack and the
+simulators read every release's formats. A format written in development
+after a release, never released itself, is read with that release's
+(settings 6, after v0.8.0, which builds of `master` wrote). The formats of
+v0.7.0 and before have no feature: no build reads them.
 
-| Firmware | Settings written | Patches written | USB protocol | Reads by default |
-|----------|------------------|-----------------|--------------|------------------|
-| v0.7.0   | 1                | none            | 10           | settings 1 |
-| v0.8.0   | 5                | 1               | 14           | settings 5; patches 1 |
-| next     | 7                | 3               | 24           | settings 7, 6, 5; patches 3, 2, 1 (`formats-0.8`) |
+| Firmware | Settings written | Patches written | USB protocol | Reads by default | Reads with `formats-0.8` |
+|----------|------------------|-----------------|--------------|------------------|--------------------------|
+| v0.7.0   | 1                | none            | 10           | settings 1 | |
+| v0.8.0   | 5                | 1               | 14           | settings 5; patches 1 | |
+| v0.9.0   | 7                | 3               | 24           | settings 7; patches 3 | settings 6, 5; patches 2, 1 |
+
+**Updating from v0.8.0.** The release's default image does not read what
+v0.8.0 left in the flash: flashed straight, the module starts on the
+default settings, uncalibrated, its patches `????`. They stay in the flash
+only until something is saved over them: **until they are migrated, save
+no settings** (`SETUP`'s `SAVE`, the calibration wizard, `cargo probe
+settings-save`) **and do not save over or delete a `????` slot**; a firmware
+that reads them would then load the new settings, never the old. To keep
+them, build and flash, from v0.9.0's source, a firmware that reads them
+(`cargo xtask flash --features formats-0.8`, with `,ssd1306` or `,ssd1309`
+for those screens; or `cargo xtask hex` with the same features, for the
+[browser page](#in-the-browser-nothing-to-install); the release ships no
+such image), migrate the settings on `VERSION` and each patch with
+`MIGRATE` ([above](#version)), then flash the release's default image.
 
 A format older than every one read is shown too old on `VERSION`: its
 settings are not loaded, the defaults in use; its patches stay in their
@@ -551,9 +568,9 @@ settings are never part of a patch. A save or a load rests the outputs for a few
 <details>
 <summary>Patches of an older format, and where patches are kept</summary>
 
-An update that changes the format of the patches, as the one after version
-0.8.0 does, still reads those of the release before
-([Formats by version](#formats-by-version)): it lists them by name, `LOAD`
+An update that changes the format of the patches still reads those of the
+release before ([Formats by version](#formats-by-version)); for v0.9.0, a
+firmware built with `formats-0.8` reads v0.8.0's: it lists them by name, `LOAD`
 converts one then loads it, and `MIGRATE`, the first action on such a slot,
 asks `SURE?` then writes it back in the current format, the patch playing
 left as it is. The names changed since are passed over, as below.
@@ -743,6 +760,9 @@ button always brings it back, and a bad image can always be replaced.
   [`TESTING.md`](TESTING.md#level-9--manual-hardware-validation).
 
 ### In the browser: nothing to install
+
+Coming from v0.8.0, read [Updating from v0.8.0](#formats-by-version)
+first: the release's image does not read its settings and patches.
 
 1. Download the firmware from the
    [latest release](https://github.com/hpwxf/Alambic/releases), and its

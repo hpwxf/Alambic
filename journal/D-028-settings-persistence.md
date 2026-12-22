@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-028 |
-| **Date** | 2026-12-21 (last revision, [R10](#r10)) |
+| **Date** | 2026-12-22 (last revision, [R11](#r11)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | this entry (`92ab189`); implementation in lots 4b (encoding, storage, `3ac9e65`) and 4e (flash, `fb6f3a1`) of step 4; revisions: see [R1](#r1) to [R8](#r8); [R9](#r9): branch `panel-fixes`; [R10](#r10): branch `screensaver-auto` |
+| **Commits** | this entry (`92ab189`); implementation in lots 4b (encoding, storage, `3ac9e65`) and 4e (flash, `fb6f3a1`) of step 4; revisions: see [R1](#r1) to [R8](#r8); [R9](#r9): branch `panel-fixes`; [R10](#r10): branch `screensaver-auto`; [R11](#r11): branch `release-0.9` |
 | **Relations** | revises D-002 (one more platform capability), D-003 (`oc-firmware` "without `unsafe`"), D-006 ("not persisted"); serves D-026 and D-027; touches D-004 / D-016 (reserved flash, checked by `xtask`); the settings' content grows with D-053, D-055 and D-059; the patches take a second region with D-060; the page of D-075's encoders' chord ([R9](#r9)); the screensaver's delay of D-070 ([R10](#r10)) |
 
 ## 1. Context
@@ -88,8 +88,9 @@ There is no single standard, but there are **de facto building blocks** in the e
   falls back to the defaults) and passes the result to `Engine::apply_settings` ([R1](#r1)).
 * A change to `Settings` that `postcard` cannot read back bumps `FORMAT`; the older format may be read and converted
   for a while, so that a module keeps its calibration ([R3](#r3) to [R7](#r7)): behind a feature of the release that
-  wrote it, on by default for the release before (D-077). Format 5, v0.8.0's, and format 6,
-  written in development after it, are read so (`formats::v0_8`, feature `formats-0.8`), by the store and by
+  wrote it, on by default for the release before except at v0.9.0 (D-077). Format 5, v0.8.0's, and format 6,
+  written in development after it, are read so (`formats::v0_8`, feature `formats-0.8`, off by default since v0.9.0,
+  [R11](#r11)), by the store and by
   `decode`, what each lacks at its default: the chord at `GLOBAL` ([R9](#r9)), the screensaver's delay at `OFF`
   ([R10](#r10)). The store looks for the highest format it holds, the current one first,
   and reports one it does not read (`SettingsStore::stored_format`), the defaults in use.
@@ -279,3 +280,11 @@ Drifts between the text and the code, found when the entry moved to English:
   becomes 7. Format 6 was never a release's, but modules built from `master` hold it, their calibration in it: it is
   read and converted, the delay at `OFF`, behind `formats-0.8` with format 5, as D-077 puts what was written in
   development after a release (D-077, [R1](D-077-format-support.md#r1)).
+
+<a id="r11"></a>
+
+### R11 — 2026-12-22: formats 6 and 5 off by default
+
+* Release 0.9.0 reads by default the settings of format 7 alone (D-077,
+  [R2](D-077-format-support.md#r2)): formats 5 and 6 stay read behind `formats-0.8`, which the
+  firmware no longer takes by default and VCV Rack and the simulators still do.

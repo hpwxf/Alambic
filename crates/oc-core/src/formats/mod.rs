@@ -6,8 +6,10 @@
 //! development after it, up to the next release. The features add up: each
 //! adds its formats to the functions below, the one place that knows which
 //! release reads what, so that a release's module (`v0_8`) is added or
-//! retired alone. The firmware takes the release before this one by default,
-//! the other backends every one (`all-formats`). The core itself restores
+//! retired alone. The firmware takes the latest release's by default
+//! (`formats-0.9`, with no module yet while v0.9.0's formats are the
+//! current ones; v0.9.0 left v0.8.0's off), the other backends every one
+//! (`all-formats`). The core itself restores
 //! only the current formats ([`crate::settings::FORMAT`],
 //! [`crate::patch::FORMAT`]).
 

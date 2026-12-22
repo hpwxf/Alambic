@@ -54,7 +54,7 @@ dry-runs the default image, and writes and dry-runs the SSD1306 and SSD1309
 HEX files. No workflow runs `cargo xtask web` on a branch push or a pull
 request, the benchmarks' timings, the VCV
 plugin's C++ (it needs a Rack SDK), the `settings-stress` and
-`--no-default-features` firmware builds, or Part 2.
+`formats-0.8` firmware builds, or Part 2.
 
 ### Level 0 — Static checks
 
@@ -951,6 +951,10 @@ on the host (`crates/oc-core/tests/version.rs`, `patch.rs`, `settings.rs`'s
 unit tests, scenario `version_page.scn`); here, with what v0.8.0 really left
 in the flash:
 
+Steps 1 to 6 and 8 flash this firmware built with `formats-0.8`
+(`cargo xtask flash --features formats-0.8`), which v0.9.0 leaves off by
+default (journal/D-077); step 7, the default one.
+
 1. Settings saved by v0.8.0 (format 5), this firmware flashed: after the
    splash, the notice `OLDER FORMAT`, `SETTINGS` `5` and `7` in inverse
    video, the applet playing behind it.
@@ -967,11 +971,12 @@ in the flash:
    README ("Patches") lists. A file v0.8.0's `cargo probe save` made loads
    with this `cargo probe load`, renamed as README says.
 7. **Formats too old** (journal/D-077): v0.8.0's settings and a format-1
-   patch as in step 1, then `cargo xtask flash --no-default-features`: the
+   patch as in step 1, then the default image (`cargo xtask flash`): the
    notice, then `VERSION` with `TOO OLD: SAVE IN SETUP`; the right click does
-   nothing, the module runs on the defaults, the slot reads `????`. This
-   firmware flashed again, without saving: the settings and the patch come
-   back.
+   nothing, the module runs on the defaults, the slot reads `????`. The
+   firmware with `formats-0.8` flashed again, without saving: the settings and
+   the patch come back; once both migrated (steps 4 and 6), the default
+   image loads them.
 8. **Format 6** (journal/D-077), on a module last saved by a build of
    `master` before format 7, its calibration done: this firmware flashed,
    the notice shows `SETTINGS` `6` / `7`; the calibration and the other
@@ -1132,11 +1137,14 @@ power-supply noise; none is in scope.
 * **The `settings-stress` build** (9.5c, 9.5d): no CI step compiles it.
   After a change to the firmware's boot or `stress.rs`:
   `cargo clippy -p oc-firmware --target thumbv7em-none-eabihf --features settings-stress -- -D warnings`.
-* **The firmware without its default features** (9.3w step 7): no CI step
-  compiles it; its core is tested (`cargo test --package oc-core
-  --no-default-features`). After a change to `oc_core::formats` or the
-  stores:
-  `cargo clippy -p oc-firmware --target thumbv7em-none-eabihf --no-default-features -- -D warnings`.
+* **The firmware with `formats-0.8`** (9.3w steps 1 to 6 and 8), the only
+  way across from v0.8.0 since v0.9.0 left it off by default: no CI step
+  compiles it, nor a release ships it; its core is tested (`cargo test
+  --all-features`). After a change to `oc_core::formats`, the stores or the
+  firmware's features:
+  `cargo clippy -p oc-firmware --target thumbv7em-none-eabihf --features formats-0.8 -- -D warnings`.
+  (`--no-default-features` builds the same firmware as the default while
+  `formats-0.9` is empty.)
 * **The module's port on Windows.** `serialport` 4.10.1 reports a port
   without USB identifiers there for a COM port known only from the registry
   and for a composite device's interface (`MI_xx`) whose parent it cannot

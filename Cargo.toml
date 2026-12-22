@@ -40,7 +40,7 @@ default-members = [
 ]
 
 [workspace.package]
-version = "0.8.0"
+version = "0.9.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT OR Apache-2.0"
@@ -50,10 +50,10 @@ authors = ["Pascal Havé"]
 [workspace.dependencies]
 # Without its default features, the formats of a release before (journal/
 # D-077): each backend asks for those it reads.
-oc-core = { path = "crates/oc-core", version = "0.8.0", default-features = false }
-oc-drivers = { path = "crates/oc-drivers", version = "0.8.0" }
-oc-dsp = { path = "crates/oc-dsp", version = "0.8.0" }
-oc-protocol = { path = "crates/oc-protocol", version = "0.8.0" }
+oc-core = { path = "crates/oc-core", version = "0.9.0", default-features = false }
+oc-drivers = { path = "crates/oc-drivers", version = "0.9.0" }
+oc-dsp = { path = "crates/oc-dsp", version = "0.9.0" }
+oc-protocol = { path = "crates/oc-protocol", version = "0.9.0" }
 oc-image = { path = "crates/oc-image" }
 oc-halfkay = { path = "crates/oc-halfkay" }
 oc-probe = { path = "crates/oc-probe", default-features = false }
