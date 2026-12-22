@@ -952,7 +952,7 @@ mod tests {
     fn cells_names_the_command_of_the_cells_and_global_no_longer_does() {
         // The cells are `cells` everywhere (journal/D-074, R12), and
         // `global`, their command's first name, no longer reaches it
-        // (journal/D-074, R-new-no-global-name).
+        // (journal/D-074, R14).
         let cli = Cli::try_parse_from(["cargo-probe", "cells", "g1", "kind=num", "value=16"])
             .expect("the command parses");
         let Command::Cells { cell, fields } = cli.command else {

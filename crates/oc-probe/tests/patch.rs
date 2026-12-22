@@ -453,7 +453,7 @@ fn a_table_this_tool_does_not_know_is_said() {
     let skipped = patch::load(&mut patched(), &read).unwrap();
     assert_eq!(skipped, ["no table clok", "no table globals"]);
     // `[[global]]`, the cells' first name, which no release wrote, is one
-    // more table it does not know (journal/D-050, R-new-no-global-table).
+    // more table it does not know (journal/D-050, R10).
     let text = "format = 2\nfocus = 1\n[[global]]\ncell = \"G1\"\nKIND = \"NUM\"\n";
     let read = Patch::from_toml(text).unwrap();
     assert!(read.cells.is_empty(), "{:?}", read.cells);

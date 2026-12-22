@@ -91,7 +91,7 @@ fn listed(index: &str) -> Result<BTreeSet<String>> {
 
 /// Refuses a demo written in another format than the tool's: reading would
 /// bring an older one up to date, and a file of the repository is kept in
-/// the current form instead (journal/D-064, R-new-demos-current).
+/// the current form instead (journal/D-064, R8).
 fn current(text: &str) -> Result<()> {
     let table: toml::Table = text.parse().context("cannot read the file")?;
     let written = table.get("format").and_then(toml::Value::as_integer);
@@ -195,7 +195,7 @@ mod tests {
     /// Every demo of the repository builds as `cargo xtask web` builds it,
     /// each one listed and each one listed there: a file of the repository
     /// is kept in the tool's current form, never left to what the tool
-    /// still reads (journal/D-064, R-new-demos-current).
+    /// still reads (journal/D-064, R8).
     #[test]
     fn every_demo_builds() {
         let files = std::fs::read_dir(demos()).unwrap().filter(|entry| {
