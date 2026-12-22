@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-050 |
-| **Date** | 2026-12-21 (last revision, [R9](#r9)) |
+| **Date** | 2026-12-22 (last revision, [R10](#r10)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | ADR and implementation in one commit; [R1](#r1) with D-060; [R2](#r2) recorded on consolidation; [R3](#r3) with its fixes (issue #75); [R4](#r4) with D-029's R12 (issue #83); [R5](#r5): branch `shared-sources`, step 28; [R6](#r6), [R7](#r7): branch `shared-sources`, step 28; [R8](#r8): branch `panel-fixes`; [R9](#r9): branch `readme-v0.9` |
+| **Commits** | ADR and implementation in one commit; [R1](#r1) with D-060; [R2](#r2) recorded on consolidation; [R3](#r3) with its fixes (issue #75); [R4](#r4) with D-029's R12 (issue #83); [R5](#r5): branch `shared-sources`, step 28; [R6](#r6), [R7](#r7): branch `shared-sources`, step 28; [R8](#r8): branch `panel-fixes`; [R9](#r9): branch `readme-v0.9`; [R10](#r10): branch `cells-only` |
 | **Relations** | read and written by the probe (D-029) and its app model (D-043, D-045, D-046, D-048); adds to `App` an own state (`MELODY`'s steps, D-047; `NOTES`'s and `RHYTHM`'s, D-058); protocol 12; touches neither the calibration nor the system settings (D-027, D-028); the patch saved on the module itself in D-060; `-` named by D-054 |
 
 ## 1. Context
@@ -76,7 +76,7 @@ an own state per app. Commands `cargo probe save` and `cargo probe load`; the fi
   `params`, `assigns` and `state`;
 * an input in `assigns` with its `input`, its `mode` and its `ops`, a list in their order, `["MULT 0.50", "MAX +5.00"]`,
   left out when there is none ([R6](#r6));
-* a table `[clock]` and one `[[cells]]` per cell in use ([R9](#r9); `[[global]]`, their name before, still read) (`cell = "G1"`), each with the settings its page shows, under
+* a table `[clock]` and one `[[cells]]` per cell in use ([R9](#r9), [R10](#r10)) (`cell = "G1"`), each with the settings its page shows, under
   the names it gives them (`KIND = "ENV"`, `IN = "CLKx4"`, `HOLD = "80MS"`), a time, a rate or a level written whole
   where the page rounds it. A table left out, a setting left out, is as the module starts
   ([R5](#r5)).
@@ -257,3 +257,14 @@ scale, a shift and two bounds into operations is the probe's (`crates/oc-probe/s
   `[[global]]` (they came after v0.8.0), so the file's format keeps its number; a file written with them still
   reads the same, without a word, and the tool writes `[[cells]]` alone. `cargo probe clock` and `cells` set them
   one by one.
+
+<a id="r10"></a>
+
+### R10 — 2026-12-22: `[[global]]` no longer read
+
+* `[[global]]`, the cells' tables' first name, is no longer read: it is a table the tool does not know, said on
+  loading and passed over, as a misspelt one is. No release wrote it (R9), so no file a user kept from a release
+  is lost; a file written between the two names is renamed by hand. Asked for by the user, with the command's
+  old name (D-074, R14).
+* The repository's own patch files, the browser simulator's demos, are rewritten rather than left to what the tool
+  still reads (D-064, R8).

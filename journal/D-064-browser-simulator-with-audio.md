@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-064 |
-| **Date** | 2026-12-22 (last revision, [R7](#r7)) |
+| **Date** | 2026-12-22 (last revision, [R8](#r8)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `a6a7f14` (this entry, `oc-websim`, the split of `oc-sim`), `ddac0ee` (the page, `cargo xtask web`, CI); revisions: `ba2a895` ([R2](#r2)); [R3](#r3) with the guide panel; [R4](#r4) with `CATALYST`'s catalogue and the panel's Back; [R5](#r5): branch `shared-sources`; [R6](#r6) and [R7](#r7): branch `patch-map` |
+| **Commits** | `a6a7f14` (this entry, `oc-websim`, the split of `oc-sim`), `ddac0ee` (the page, `cargo xtask web`, CI); revisions: `ba2a895` ([R2](#r2)); [R3](#r3) with the guide panel; [R4](#r4) with `CATALYST`'s catalogue and the panel's Back; [R5](#r5): branch `shared-sources`; [R6](#r6) and [R7](#r7): branch `patch-map`; [R8](#r8): branch `cells-only` |
 | **Relations** | a third host of the simulator of D-013, on the single core of D-002; plays the outputs at the host's rate as Rack does (D-015, D-040, D-042); built and published with the browser tools of D-031 and D-034; the speed-critical levels of D-038 |
 
 ## 1. Context
@@ -140,7 +140,9 @@ The settings and the patches live in `localStorage` as flash images. They are ex
 The page offers **demos**: patch files (`web/sim/demos/<id>.toml`), captured on a module by `cargo probe save` or
 composed for the page ([R5](#r5)), listed with the inputs and the routes they need
 (`web/sim/demos/index.json`). `cargo xtask web` loads each through the module's probe server (`oc_protocol::server`)
-over a `Simulator`, as `cargo probe load` does on the module, refuses one it does not load whole, saves it in the first
+over a `Simulator`, as `cargo probe load` does on the module, refuses one it does not load whole or not written in the
+tool's current `format`, a file the list does not name and a demo it lists without its file
+([R8](#r8)), saves it in the first
 patch slot, and checks that a simulator started on the image saves the same patch. All of it happens in the boot splash,
 the applets at rest, so that an applet that redraws its steps keeps those of the file. *Play the demo*, or the address
 `sim/?demo=<id>`, boots the module on that image with the demo's inputs set; the demo's patches stay in the session and
@@ -373,3 +375,18 @@ and, faint, the bar before until a red playhead passes it.
 * `oc-probe`'s patch file moves from its `cli` feature to a feature `file`, which `cli` takes. `oc_websim::patch_file`'s
   tests load a demo, pass over an applet and a table the module does not know and say them, and leave the patch as
   it was for a text that is no patch file; the session through the exports loads a file and refuses one.
+
+<a id="r8"></a>
+
+### R8 — 2026-12-22: the demos in the tool's current form
+
+* The repository's demos are kept in the form the tool writes, not left to what it still reads: `cargo xtask web`
+  refuses a demo written in an older `format` (reading would bring it up to date and hide it), as it refuses one
+  loaded with anything passed over, a table under a name the tool no longer reads among them (D-050,
+  R10). When the format or a name changes, the demos are rewritten in the same change. `tone`
+  and `empty`, written in format 1, are now in format 3, their images unchanged.
+* The list and the files are checked both ways: a demo `index.json` lists without its file is refused, as a file it
+  does not list already was; the page would have offered a demo that is not there.
+* The checks are `build`'s own, and the test builds the repository's demos through it (`every_demo_builds`,
+  `xtask/src/demos.rs`), so CI, which does not run `cargo xtask web`, refuses what the tool refuses. Asked for by the
+  user, with the cells' old names (D-074, R14).

@@ -106,7 +106,12 @@ plugin's version is `2.<minor>.<patch>` of the workspace's
   load whole or that does not come back from the image. It does so in the
   boot splash, the applets at rest: let one play and `CHANGE` redraws its
   steps between two readings. Never commit a
-  `.patches` image.
+  `.patches` image. A demo is kept in the file's current form
+  (journal/D-064): `build` refuses one in an older `format`, one with
+  anything passed over, and a demo `index.json` lists without its file;
+  `every_demo_builds` runs it on the repository's demos, so CI does too.
+  When the format or a name changes, the demos are rewritten in the same
+  change, never left to what the tool still reads.
 * **A patches image becomes patch files through the simulator** (journal/D-050,
   D-060): `cargo xtask patches export` (`xtask/src/patches.rs`) starts a
   simulator on the image (refusing one whose patches cannot be read, rather

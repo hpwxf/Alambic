@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-074 |
-| **Date** | 2026-12-21 (last revision, [R13](#r13)) |
+| **Date** | 2026-12-22 (last revision, [R14](#r14)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `shared-sources`, step 28; [R11](#r11): branch `panel-fixes`; [R12](#r12): branch `readme-v0.9`; [R13](#r13): branch `twelve-cells` |
+| **Commits** | branch `shared-sources`, step 28; [R11](#r11): branch `panel-fixes`; [R12](#r12): branch `readme-v0.9`; [R13](#r13): branch `twelve-cells`; [R14](#r14): branch `cells-only` |
 | **Relations** | read through D-048's `Source` and `InputSource`, and D-035's `Assign`; the assignment submenu's state in the applet, its request to open a cell in the host's pool (D-056); the trigger delay applied once, at the reader's input (D-053), but for `S&H`, which pairs an edge with a CV converted after it (D-055); the page from `GLOBAL` (D-054); kept in the patch (D-060) and its file (D-050); the left encoder's lists (D-069); the switch that enters and the one that leaves (D-075) |
 
 ## 1. Context
@@ -198,7 +198,7 @@ neither asks for a new format of the patch or of its file.
 
 **From the host** ([R4](#r4)), protocol 18: `ListShared` answers the clock with the tempo it goes at, then each cell with
 what it gives, twelve from protocol 24 ([R13](#r13)); `SetClock` and `SetCell` set all the settings of one at a time, within what the page allows, and answer
-it as it now is. `cargo probe clock` and `cells` take its settings under the names of its page, in any order; the web
+it as it now is. `cargo probe clock` and `cells` ([R12](#r12), [R14](#r14)) take its settings under the names of its page, in any order; the web
 page shows them all, each list offering what the module takes.
 
 ## 4. Why
@@ -438,3 +438,11 @@ setting of the cell. An elbow now ties it to the line over it, and its name is s
 * Measured (`cargo xtask size`, host benches; `docs/plan/avancement/douze-cellules.md`): the engine's static
   +368 bytes (four cells of 92), the deepest stack +72 bytes, 4 496 left; `.text` −204 bytes. Not yet measured on the
   module: a tick with twelve cells busy.
+
+<a id="r14"></a>
+
+### R14 — 2026-12-22: `cells` alone
+
+* `cargo probe global`, the cells' command's first name, kept as another name for `cells` by R12, is gone: the
+  probe refuses it as any unknown command. A patch file's `[[global]]` goes with it (D-050,
+  R10). No release documented either name. Asked for by the user.

@@ -9,6 +9,7 @@
 //! simulator loads at start, and checked: a simulator started on the image
 //! must save the same patch again.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -73,11 +74,45 @@ pub(crate) fn image(text: &str, name: PatchName) -> Result<Vec<u8>> {
     Ok(image)
 }
 
+/// The demos `index.json` lists, by their ids.
+fn listed(index: &str) -> Result<BTreeSet<String>> {
+    let index: serde_json::Value = serde_json::from_str(index).context("cannot read the list")?;
+    let entries = index["demos"]
+        .as_array()
+        .context("the list has no `demos`")?;
+    entries
+        .iter()
+        .map(|entry| {
+            let id = entry["id"].as_str().context("a demo without an `id`")?;
+            Ok(id.to_owned())
+        })
+        .collect()
+}
+
+/// Refuses a demo written in another format than the tool's: reading would
+/// bring an older one up to date, and a file of the repository is kept in
+/// the current form instead (journal/D-064, R8).
+fn current(text: &str) -> Result<()> {
+    let table: toml::Table = text.parse().context("cannot read the file")?;
+    let written = table.get("format").and_then(toml::Value::as_integer);
+    if written != Some(i64::from(patch::FORMAT)) {
+        let written = written.map_or_else(|| "none".to_owned(), |format| format.to_string());
+        bail!(
+            "format {written}, where the tool writes {}: rewrite it",
+            patch::FORMAT
+        );
+    }
+    Ok(())
+}
+
 /// Builds every `web/sim/demos/*.toml` into `out` as `<stem>.patches`, and
-/// copies the list and the patch files beside them.
+/// copies the list and the patch files beside them; refuses a file the list
+/// does not name, a demo listed without its file, and one in an older format
+/// or loaded with anything passed over.
 pub(crate) fn build(from: &Path, out: &Path) -> Result<usize> {
     let index = fs::read_to_string(from.join(INDEX))
         .with_context(|| format!("cannot read {}", from.join(INDEX).display()))?;
+    let mut missing = listed(&index).context(INDEX)?;
     fs::create_dir_all(out).with_context(|| format!("cannot create {}", out.display()))?;
     fs::write(out.join(INDEX), &index)?;
     let mut built = 0;
@@ -91,14 +126,19 @@ pub(crate) fn build(from: &Path, out: &Path) -> Result<usize> {
         let Some(stem) = path.file_stem().and_then(|stem| stem.to_str()) else {
             continue;
         };
-        if !index.contains(&format!("\"{stem}\"")) {
+        if !missing.remove(stem) {
             bail!("{} is not listed in {INDEX}", path.display());
         }
         let text = fs::read_to_string(&path)?;
+        current(&text).with_context(|| format!("demo {stem}"))?;
         let image = image(&text, patch_name(stem)).with_context(|| format!("demo {stem}"))?;
         fs::write(out.join(format!("{stem}.patches")), image)?;
         fs::write(out.join(format!("{stem}.toml")), text)?;
         built += 1;
+    }
+    if !missing.is_empty() {
+        let missing: Vec<_> = missing.into_iter().collect();
+        bail!("{INDEX} lists demos without a file: {}", missing.join(", "));
     }
     Ok(built)
 }
@@ -110,7 +150,7 @@ mod tests {
     use oc_probe::patch::{self, Patch};
     use oc_sim::Simulator;
 
-    use super::{DEMOS_DIR, image, patch_name, session};
+    use super::{DEMOS_DIR, INDEX, build, image, patch_name, session};
 
     /// The page's demos, in the repository.
     fn demos() -> PathBuf {
@@ -124,23 +164,86 @@ mod tests {
         assert_eq!(patch_name("acid-jam").as_str(), "ACID JAM");
     }
 
-    /// Every demo the page offers loads whole on the simulator and comes
-    /// back from its image.
+    /// A directory of this test's own, emptied first.
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("oc-demos-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// A demos' directory listing `ids`, with `files` written in it.
+    fn demos_of(name: &str, ids: &[&str], files: &[(&str, &str)]) -> PathBuf {
+        let dir = scratch(name);
+        let entries: Vec<_> = ids
+            .iter()
+            .map(|id| format!("{{\"id\": \"{id}\"}}"))
+            .collect();
+        let index = format!("{{\"demos\": [{}]}}", entries.join(", "));
+        std::fs::write(dir.join(INDEX), index).unwrap();
+        for (stem, text) in files {
+            std::fs::write(dir.join(format!("{stem}.toml")), text).unwrap();
+        }
+        dir
+    }
+
+    /// A demo of one empty slot, in `format`.
+    fn empty_in(format: u32) -> String {
+        format!("format = {format}\nfocus = 1\n")
+    }
+
+    /// Every demo of the repository builds as `cargo xtask web` builds it,
+    /// each one listed and each one listed there: a file of the repository
+    /// is kept in the tool's current form, never left to what the tool
+    /// still reads (journal/D-064, R8).
     #[test]
     fn every_demo_builds() {
-        let mut count = 0;
-        for entry in std::fs::read_dir(demos()).unwrap() {
-            let path = entry.unwrap().path();
-            if path
-                .extension()
+        let files = std::fs::read_dir(demos()).unwrap().filter(|entry| {
+            let path = entry.as_ref().unwrap().path();
+            path.extension()
                 .is_some_and(|extension| extension == "toml")
-            {
-                let text = std::fs::read_to_string(&path).unwrap();
-                image(&text, patch_name("demo")).unwrap();
-                count += 1;
-            }
-        }
+        });
+        let count = files.count();
         assert!(count > 0, "no demo found");
+        assert_eq!(build(&demos(), &scratch("repository")).unwrap(), count);
+    }
+
+    #[test]
+    fn a_demo_in_an_older_format_is_refused() {
+        let old = empty_in(patch::FORMAT - 1);
+        let from = demos_of("older", &["old"], &[("old", &old)]);
+        let refused = build(&from, &scratch("older-out")).unwrap_err();
+        assert!(format!("{refused:#}").contains("format"), "{refused:#}");
+        let current = empty_in(patch::FORMAT);
+        let from = demos_of("current", &["new"], &[("new", &current)]);
+        assert_eq!(build(&from, &scratch("current-out")).unwrap(), 1);
+    }
+
+    #[test]
+    fn a_demo_listed_without_its_file_or_a_file_not_listed_is_refused() {
+        let current = empty_in(patch::FORMAT);
+        let from = demos_of("ghost", &["here", "ghost"], &[("here", &current)]);
+        let refused = build(&from, &scratch("ghost-out")).unwrap_err();
+        assert!(format!("{refused:#}").contains("ghost"), "{refused:#}");
+        let from = demos_of(
+            "stray",
+            &["here"],
+            &[("here", &current), ("stray", &current)],
+        );
+        let refused = build(&from, &scratch("stray-out")).unwrap_err();
+        assert!(format!("{refused:#}").contains("stray"), "{refused:#}");
+    }
+
+    /// A table under an older name is passed over, and so refused.
+    #[test]
+    fn a_demo_with_anything_passed_over_is_refused() {
+        let old_name = format!("{}[[global]]\ncell = \"G1\"\n", empty_in(patch::FORMAT));
+        let from = demos_of("passed", &["old"], &[("old", &old_name)]);
+        let refused = build(&from, &scratch("passed-out")).unwrap_err();
+        assert!(
+            format!("{refused:#}").contains("no table global"),
+            "{refused:#}"
+        );
     }
 
     /// A patch that redraws its steps as it plays builds all the same, and

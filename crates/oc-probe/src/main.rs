@@ -174,9 +174,7 @@ enum Command {
     },
     /// Lists the module's cells, or prints one after setting the fields
     /// given, as its page does: `cells g1 kind=num value=16`, `cells g2
-    /// kind=env in=clkx4 hold=80ms` (journal/D-074). `global`, its first
-    /// name, still reaches it.
-    #[command(alias = "global")]
+    /// kind=env in=clkx4 hold=80ms` (journal/D-074).
     Cells {
         /// The cell, `g1` to `g12`; all of them when left out.
         cell: Option<String>,
@@ -951,17 +949,19 @@ mod tests {
     use super::{Cli, Command};
 
     #[test]
-    fn cells_names_the_command_of_the_cells_and_global_still_does() {
-        // The cells are `cells` everywhere (journal/D-074, R12);
-        // `global`, their command's first name, still reaches it.
-        for name in ["cells", "global"] {
-            let cli = Cli::try_parse_from(["cargo-probe", name, "g1", "kind=num", "value=16"])
-                .expect("the command parses");
-            let Command::Cells { cell, fields } = cli.command else {
-                panic!("`{name}` is not the cells' command");
-            };
-            assert_eq!(cell.as_deref(), Some("g1"));
-            assert_eq!(fields, ["kind=num", "value=16"]);
-        }
+    fn cells_names_the_command_of_the_cells_and_global_no_longer_does() {
+        // The cells are `cells` everywhere (journal/D-074, R12), and
+        // `global`, their command's first name, no longer reaches it
+        // (journal/D-074, R14).
+        let cli = Cli::try_parse_from(["cargo-probe", "cells", "g1", "kind=num", "value=16"])
+            .expect("the command parses");
+        let Command::Cells { cell, fields } = cli.command else {
+            panic!("`cells` is not the cells' command");
+        };
+        assert_eq!(cell.as_deref(), Some("g1"));
+        assert_eq!(fields, ["kind=num", "value=16"]);
+        let refused = Cli::try_parse_from(["cargo-probe", "global", "g1"])
+            .expect_err("`global` names no command");
+        assert_eq!(refused.kind(), clap::error::ErrorKind::InvalidSubcommand);
     }
 }

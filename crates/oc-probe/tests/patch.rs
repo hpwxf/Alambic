@@ -376,7 +376,7 @@ fn what_a_file_gets_wrong_of_a_shared_source_is_said_and_left_alone() {
         cells
     );
     // Twice the same: which is meant cannot be told.
-    let text = "format = 2\nfocus = 1\n[[global]]\ncell = \"G1\"\n[[global]]\ncell = \"g1\"\n";
+    let text = "format = 2\nfocus = 1\n[[cells]]\ncell = \"G1\"\n[[cells]]\ncell = \"g1\"\n";
     let refused = Patch::from_toml(text).unwrap_err();
     assert!(refused.contains("twice"), "{refused}");
     let spaced = text.replace("\"g1\"", "\" g1 \"");
@@ -421,7 +421,7 @@ fn a_link_to_a_port_that_is_gone_costs_itself_alone() {
 
 #[test]
 fn settings_that_contradict_each_other_are_said() {
-    let text = "format = 2\nfocus = 1\n[[global]]\ncell = \"G1\"\nKIND = \"LFO\"\n\
+    let text = "format = 2\nfocus = 1\n[[cells]]\ncell = \"G1\"\nKIND = \"LFO\"\n\
                 RATE = \"2.5HZ\"\nSYNC = \"CLK\"\n";
     let said = |text: &str| {
         let read = Patch::from_toml(text).unwrap();
@@ -434,28 +434,16 @@ fn settings_that_contradict_each_other_are_said() {
     assert_eq!(skipped.len(), 2, "{skipped:?}");
     assert!(skipped[0].starts_with("G1: SHAPE: one of"), "{skipped:?}");
     assert_eq!(skipped[1], contradiction);
-    let twice = "format = 2\nfocus = 1\n[[global]]\ncell = \"G1\"\nKIND = \"ENV\"\n\
+    let twice = "format = 2\nfocus = 1\n[[cells]]\ncell = \"G1\"\nKIND = \"ENV\"\n\
                  HOLD = \"80MS\"\nhold = \"90MS\"\nDECAY = \"20S\"\n";
     let skipped = said(twice);
     assert_eq!(skipped.len(), 2, "{skipped:?}");
     assert!(skipped[0].starts_with("G1: DECAY <- 20S: "), "{skipped:?}");
     assert_eq!(skipped[1], "G1: hold: given twice");
     // A kind that does not read is one line, whatever surrounds its name.
-    let spaced = "format = 2\nfocus = 1\n[[global]]\ncell = \"G1\"\n\" KIND \" = \"SLEW\"\n\
+    let spaced = "format = 2\nfocus = 1\n[[cells]]\ncell = \"G1\"\n\" KIND \" = \"SLEW\"\n\
                   HOLD = \"80MS\"\nDECAY = \"90MS\"\n";
     assert_eq!(said(spaced).len(), 1);
-}
-
-#[test]
-fn the_cells_tables_of_before_their_name_still_read() {
-    // `[[global]]` was their name before `[[cells]]` (journal/D-050,
-    // R9): a file written then reads the same, unsaid.
-    let cells = "format = 2\nfocus = 1\n[[cells]]\ncell = \"G1\"\nKIND = \"NUM\"\nVALUE = \"16\"\n";
-    let global = cells.replace("[[cells]]", "[[global]]");
-    let read = Patch::from_toml(&global).unwrap();
-    assert_eq!(read, Patch::from_toml(cells).unwrap());
-    assert_eq!(read.cells.len(), 1);
-    assert!(read.unknown.is_empty(), "{:?}", read.unknown);
 }
 
 #[test]
@@ -464,6 +452,13 @@ fn a_table_this_tool_does_not_know_is_said() {
     let read = Patch::from_toml(text).unwrap();
     let skipped = patch::load(&mut patched(), &read).unwrap();
     assert_eq!(skipped, ["no table clok", "no table globals"]);
+    // `[[global]]`, the cells' first name, which no release wrote, is one
+    // more table it does not know (journal/D-050, R10).
+    let text = "format = 2\nfocus = 1\n[[global]]\ncell = \"G1\"\nKIND = \"NUM\"\n";
+    let read = Patch::from_toml(text).unwrap();
+    assert!(read.cells.is_empty(), "{:?}", read.cells);
+    let skipped = patch::load(&mut patched(), &read).unwrap();
+    assert_eq!(skipped, ["no table global"]);
     let text = "format = 2\nfocus = 1\n[[slot]]\nslot = 2\napp = \"RATCHET\"\n\
                 [slot.parms]\nCOUNT = \"3\"\n";
     let read = Patch::from_toml(text).unwrap();
