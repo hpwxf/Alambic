@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-060 |
-| **Date** | 2026-12-22 (last revision, [R-new-patches-off](#r-new-patches-off)) |
+| **Date** | 2026-12-22 (last revision, [R15](#r15)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `patch-slots`: the entry `62b9be9`, then the code `1c7e63b`; revisions: `7c52af2` ([R1](#r1)), `a7c643c` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): the entry `3c81241`, the code `25947f5` (branch `module-feedback`); `969b724` ([R6](#r6)); [R7](#r7): branch `probe-slots`; [R8](#r8): branch `shared-sources`, step 28; [R9](#r9): branch `shared-sources`, with D-075; [R10](#r10), [R11](#r11): branch `shared-sources`, step 28; [R12](#r12), [R13](#r13): branch `panel-fixes`; [R14](#r14): branch `panel-fixes`; [R-new-patches-off](#r-new-patches-off): branch `release-0.9` |
+| **Commits** | branch `patch-slots`: the entry `62b9be9`, then the code `1c7e63b`; revisions: `7c52af2` ([R1](#r1)), `a7c643c` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): the entry `3c81241`, the code `25947f5` (branch `module-feedback`); `969b724` ([R6](#r6)); [R7](#r7): branch `probe-slots`; [R8](#r8): branch `shared-sources`, step 28; [R9](#r9): branch `shared-sources`, with D-075; [R10](#r10), [R11](#r11): branch `shared-sources`, step 28; [R12](#r12), [R13](#r13): branch `panel-fixes`; [R14](#r14): branch `panel-fixes`; [R15](#r15): branch `release-0.9` |
 | **Relations** | carries out the reserve of D-050 (field 5: the patch saved on the module); a line of the page `GLOBAL` (D-054); the persistence of D-028 (a second flash region, `Settings` format 5); removes `START APP` from `SETUP` (D-026); the applets' own state of D-050; the assignments of D-056's pool |
 
 ## 1. Context
@@ -101,7 +101,7 @@ the cell free and counts as passed over (`PARTIAL`): a kind or a setting added l
 patch names is kept even when its port is gone, as an assignment's is; one the module cannot have becomes `OFF`.
 
 **The formats before are read behind a feature of their release** ([R14](#r14),
-D-077): `formats-0.8`, off by default since v0.9.0 ([R-new-patches-off](#r-new-patches-off)) but on in VCV Rack,
+D-077): `formats-0.8`, off by default since v0.9.0 ([R15](#r15)) but on in VCV Rack,
 the simulators and the probe, reads a patch of format 1 (version 0.8.0) or 2 and converts it, in
 memory, into a record of the current format (`formats::v0_8::convert_patch`: the shaping of each assignment made
 operations, a missing clock the clock as it starts), and only those are ever restored; the core keeps no structure of
@@ -409,11 +409,11 @@ What the decision left implicit, read in `sequential-storage` 8.0.2 (`map.rs`):
 * `WEAVE`'s steps saved before the accents are not read back: no patch of a module's slot holds them (R11, the
   acid-jam demo converted then).
 
-<a id="r-new-patches-off"></a>
+<a id="r15"></a>
 
-### R-new-patches-off — 2026-12-22: formats 2 and 1 off by default
+### R15 — 2026-12-22: formats 2 and 1 off by default
 
 * Release 0.9.0 reads by default the patches of format 3 alone (D-077,
-  [R-new-release](D-077-format-support.md#r-new-release)): formats 1 and 2 stay read and migrated behind
+  [R2](D-077-format-support.md#r2)): formats 1 and 2 stay read and migrated behind
   `formats-0.8`, which the firmware no longer takes by default; without it a slot of theirs reads `????` ([R11](#r11)
   holds), until a firmware built with it migrates it.

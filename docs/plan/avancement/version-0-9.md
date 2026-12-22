@@ -5,7 +5,7 @@ Préparation de la version 0.9.0 (plugin VCV Rack 2.9.0) : étapes 25 à 28 et t
 
 ## Ce qui change
 
-* **Formats lus par défaut** (D-077 R-new-release, D-028 R-new-settings-off, D-060 R-new-patches-off) : le firmware de
+* **Formats lus par défaut** (D-077 R2, D-028 R11, D-060 R15) : le firmware de
   0.9.0 ne lit par défaut que ses propres formats (réglages 7, patchs 3), pour gagner de la place sur le module.
   `formats-0.8` (réglages 5 et 6, patchs 1 et 2) reste, accessible seulement par un build spécifique
   (`cargo xtask flash --features formats-0.8`) ; la version n'en publie aucune image. VCV Rack, les simulateurs (terminal,

@@ -26,7 +26,7 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
 * Page `VERSION` et formats d'une version précédente derrière `formats-0.8` (D-077, D-060, hors
   étape, [geste-encodeurs](avancement/geste-encodeurs.md)) : pas encore essayés sur le module (`TESTING.md` 9.3w),
   ni le passage de 0.8.0 à 0.9.0 par un firmware construit avec `formats-0.8`, l'image par défaut ne lisant plus
-  ces formats (D-077 R-new-release).
+  ces formats (D-077 R2).
 * Pages fermées par le seul clic gauche, noms `CLOCK & CELLS` (D-054 R13, D-074 R12) et `SCREENSAVER`, titres à x=4, rangée de choix
   et listes communes (D-075 R5, D-069 R2, D-074 R11, hors étape,
   [geste-encodeurs](avancement/geste-encodeurs.md)) : pas encore essayés sur le module (`TESTING.md` 9.5b,
