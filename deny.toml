@@ -33,11 +33,13 @@ unsound = "all"
 ignore = [
     # `cortex-m` 0.7 needs `bare-metal` 0.2, and no `cortex-m` release drops it.
     { id = "RUSTSEC-2026-0110", reason = "bare-metal is deprecated, not unsound; cortex-m 0.7 has no release without it [revisit 2027-03-09]" },
-    # heapless 0.7 (postcard 1.1): fixed from 0.9.4 only, which postcard 1.1
-    # does not accept (1.2 offers it behind a feature of its own). usb-device
-    # (0.3.3) is on 0.9.4 already and faster-hex (2.1) no longer uses
-    # heapless. postcard uses `heapless::Vec` and `heapless::String` alone,
-    # of `u8`, with no `Drop` that can panic.
+    # heapless 0.7 (postcard 1.1): fixed from 0.9.4 only. It stays in the
+    # graph through postcard's default feature `heapless-cas`, which
+    # sequential-storage turns on, whatever postcard's version (1.2, bounded
+    # out in Cargo.toml, would not remove it). usb-device (0.3.3) is on 0.9.4
+    # already and faster-hex (2.1) no longer uses heapless. postcard uses
+    # `heapless::Vec` and `heapless::String` alone, of `u8`, with no `Drop`
+    # that can panic.
     { id = "RUSTSEC-2026-0574", reason = "SortedLinkedList::FindMutView::pop: no dependent uses SortedLinkedList [revisit 2027-03-09]" },
     { id = "RUSTSEC-2026-0575", reason = "spsc::Queue::peek: no dependent uses spsc [revisit 2027-03-09]" },
     { id = "RUSTSEC-2026-0576", reason = "IndexMap::truncate: no dependent uses IndexMap [revisit 2027-03-09]" },

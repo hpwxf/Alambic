@@ -19,6 +19,14 @@ dans `PLAN.md` (une ligne chacune) et dans `avancement/`.
 
 Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réserve sort d'ici quand un lot la traite.
 
+* Mise à jour des dépendances (D-065 R-new-heapless-postcard, hors étape, branche `deps-update`) : pas encore essayée
+  sur le module. `cortex-m` 0.7.10 met en ligne les sections critiques que l'interruption audio prend à chaque période
+  (`msr PRIMASK` + `isb` à chaque sortie) : coût à mesurer avec `cargo probe stats` sur `TONE` (`TESTING.md` 9.3e
+  étapes 0 et 2, `audio` moyen et max contre `audio_period`). `cortex_m::asm::delay` attend désormais au moins le
+  nombre de cycles demandé, environ le double d'avant : démarrage plus long (attente USB de 0,63 s à 1 s environ,
+  impulsions de reset de l'écran, vidange au redémarrage) à vérifier jusqu'à l'écran de démarrage ; `SAVE` (9.3e
+  étape 4) et les ports USB journal et sonde.
+
 * Le module VCV Rack se charge dans Rack mais n'y a pas été vérifié systématiquement, ni écouté.
 * Pas de test de fumée sous Renode (D-012).
 * Accord des encodeurs (D-075, hors étape, [geste-encodeurs](avancement/geste-encodeurs.md)) : pas encore essayé sur le
