@@ -18,9 +18,9 @@ slot: a firmware that reads them would load the new settings instead. To
 keep them, build and flash the firmware with `cargo xtask flash --features
 formats-0.8` (add `,ssd1306` or `,ssd1309` for those screens), from the
 source of v0.9.0, migrate the settings on `VERSION` and each patch with
-`MIGRATE`, then flash the release's default image (*Changed*, below; journal/D-077). A
-slot that ran `RHYTHM`, now `WEAVE`, and the outputs renamed since are
-passed over. The probe speaks protocol 24: use the `cargo probe` and the
+`MIGRATE`, then flash the release's default image (*Changed*, below;
+journal/D-077). A slot that ran `RHYTHM`, now `WEAVE`, and the outputs
+renamed since are passed over. The probe speaks protocol 24: use the `cargo probe` and the
 module tool of this release.
 
 ### Added
@@ -175,6 +175,13 @@ module tool of this release.
   ([#120](https://github.com/hpwxf/Alambic/pull/120)); the USB log names
   words rather than `Debug`
   ([#144](https://github.com/hpwxf/Alambic/pull/144)).
+- Dependencies updated within their semver ranges: among them `cortex-m`
+  0.7.10, whose `asm::delay` now waits as long as asked (the module
+  starts about a second later, its boot delays at their nominal length),
+  and `imxrt-usbd` 0.4.3, which no longer panics on a
+  host's stall request for an unused endpoint; `postcard` kept below 1.2,
+  whose varint encoder adds 6 KB to the firmware (journal/D-065)
+  ([#149](https://github.com/hpwxf/Alambic/pull/149)).
 - Before USB goes into a module the case powers, the README and the module
   tool's page say to check that the Teensy's VUSB and VIN are kept apart
   ([#70](https://github.com/hpwxf/Alambic/pull/70)).
