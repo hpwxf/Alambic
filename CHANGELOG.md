@@ -82,7 +82,8 @@ module tool of this release.
 - The browser simulator draws the patch running as a map: the applets, the
   clock, the cells and the jacks, and every trigger, assignment and output
   between them, drawn by Mermaid, loaded from jsDelivr when first drawn;
-  its text can be copied (journal/D-064).
+  its text can be copied. Live, each link glows with the level it carries
+  and flashes on each trigger (journal/D-064).
 - `cargo probe slots`, `cargo probe slot save|load|rename|delete|check` and
   `cargo probe settings-save` drive the module's patch slots and settings
   from a computer (journal/D-060)

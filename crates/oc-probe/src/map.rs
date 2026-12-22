@@ -6,6 +6,12 @@
 //! [`patch::save`](crate::patch::save). It reads the sources by their names
 //! in the file, never asks the module, and so names the port of a slot by
 //! the name the file gives it.
+//!
+//! Each edge has an identifier, `e0` in the order of the edges, which
+//! Mermaid gives its drawing as `data-id`, and a comment after the edges
+//! says which source it carries, as the file names it:
+//! `%% source e0 1:TRG1`. A page that knows the levels of the sources can
+//! light the edges with them (journal/D-064).
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -133,8 +139,24 @@ struct Map {
     nodes: BTreeMap<String, String>,
     /// The order the nodes were met in.
     order: Vec<String>,
-    /// Each edge's line and kind.
-    edges: Vec<(String, Link)>,
+    /// The edges, in order.
+    edges: Vec<Edge>,
+}
+
+/// One edge of the map.
+#[derive(Debug)]
+struct Edge {
+    /// The node it starts from.
+    from: String,
+    /// The node it reaches.
+    to: String,
+    /// What it says, empty for nothing.
+    label: String,
+    /// How it is drawn.
+    link: Link,
+    /// The source it carries, as the patch file names it: `1:TRG1`,
+    /// `CLKx4`, `G2`, `TR1`.
+    source: String,
 }
 
 impl Map {
@@ -169,15 +191,16 @@ impl Map {
         }
     }
 
-    /// An edge from `from` to `to`, labelled when `label` is not empty.
-    fn edge(&mut self, from: &str, to: &str, label: &str, link: Link) {
-        let arrow = link.arrow();
-        let drawn = if label.is_empty() {
-            format!("{from} {arrow} {to}")
-        } else {
-            format!(r#"{from} {arrow}|"{}"| {to}"#, escape(label))
-        };
-        self.edges.push((drawn, link));
+    /// An edge from `from` to `to` carrying `source`, labelled when
+    /// `label` is not empty.
+    fn edge(&mut self, from: &str, to: &str, label: &str, link: Link, source: &str) {
+        self.edges.push(Edge {
+            from: from.to_owned(),
+            to: to.to_owned(),
+            label: label.to_owned(),
+            link,
+            source: source.trim().to_owned(),
+        });
     }
 
     /// An edge from what `text` names to `to`, its label `name` after what
@@ -192,7 +215,7 @@ impl Map {
             Some(said) => format!("{said} → {name}"),
             None => name.to_owned(),
         };
-        self.edge(&from, to, &label, link);
+        self.edge(&from, to, &label, link, text);
     }
 
     /// The clock's node, with its tempo, and what drives it.
@@ -267,34 +290,45 @@ impl Map {
             };
             let out = format!("OUT_{jack}");
             self.node(&out, format!(r#"{out}[/"{jack}"\]"#));
-            self.edge(&id, &out, port, Link::Output);
+            let source = format!("{}:{port}", slot.slot);
+            self.edge(&id, &out, port, Link::Output, &source);
         }
     }
 
     /// The whole flowchart: nodes, edges, then the styles of both.
     fn text(&self) -> String {
         let mut text = String::from("flowchart LR\n");
-        // The clock is declared first but drawn only if something reads it
-        // or it is the patch's only node.
+        // The clock is declared first but drawn only if an edge starts or
+        // ends there.
         let clock_used = self
             .edges
             .iter()
-            .any(|(line, _)| line.starts_with("CLK ") || line.ends_with(" CLK"));
+            .any(|edge| edge.from == "CLK" || edge.to == "CLK");
         for id in &self.order {
             if id == "CLK" && !clock_used {
                 continue;
             }
             let _ = writeln!(text, "  {}", self.nodes[id]);
         }
-        for (line, _) in &self.edges {
-            let _ = writeln!(text, "  {line}");
+        for (index, edge) in self.edges.iter().enumerate() {
+            let Edge { from, to, .. } = edge;
+            let arrow = edge.link.arrow();
+            let _ = if edge.label.is_empty() {
+                writeln!(text, "  {from} e{index}@{arrow} {to}")
+            } else {
+                let label = escape(&edge.label);
+                writeln!(text, r#"  {from} e{index}@{arrow}|"{label}"| {to}"#)
+            };
+        }
+        for (index, edge) in self.edges.iter().enumerate() {
+            let _ = writeln!(text, "  %% source e{index} {}", edge.source);
         }
         for link in [Link::Input, Link::Assign, Link::Output] {
             let numbers: Vec<String> = self
                 .edges
                 .iter()
                 .enumerate()
-                .filter(|(_, (_, kind))| *kind == link)
+                .filter(|(_, edge)| edge.link == link)
                 .map(|(index, _)| index.to_string())
                 .collect();
             if !numbers.is_empty() {

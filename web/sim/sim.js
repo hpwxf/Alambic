@@ -291,6 +291,7 @@ function receive(message) {
       break;
     case "view":
       drawView(message);
+      if (message.signals) lightMap(message.signals);
       if (message.settings) storeImage("settings", message.settings);
       if (message.patches) {
         if (demo) demo.patches = message.patches.buffer;
@@ -362,6 +363,16 @@ const MERMAID_INTEGRITY = "sha384-TxQHtmX41zT7+Usuq2Lc2q3Scx8O5jnvSSzQp9Gc4i6ikE
 let mermaidLoad = null;
 let mapText = "";
 let mapRenders = 0;
+/**
+ * What the drawn map lights, read off its text: each edge's drawing and the
+ * place in the signals block of the source it carries; each node that is a
+ * source or an output jack, with its source's place.
+ */
+let mapLights = { edges: [], nodes: [] };
+/** How long a rise keeps an edge or a node flashing, in milliseconds. */
+const FLASH_MS = 120;
+/** The level that lights an edge fully, in millivolts. */
+const FULL_MV = 5000;
 
 function loadMermaid() {
   if (!mermaidLoad) {
@@ -391,6 +402,79 @@ function loadMermaid() {
   return mermaidLoad;
 }
 
+/**
+ * The edges and nodes of the drawn map to light, from the comments the map
+ * carries: `%% source e3 1:TRG2` names the source of edge `e3` as the patch
+ * file does, `%% signal 1:TRG2 14` its place in the signals block.
+ */
+function readLights(text, map) {
+  const places = new Map();
+  const sources = new Map();
+  const ends = new Map();
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    let match = line.match(/^%% signal (\S+) (\d+)$/);
+    if (match) places.set(match[1], Number(match[2]));
+    match = line.match(/^%% source (e\d+) (\S+)$/);
+    if (match) sources.set(match[1], match[2]);
+    // `S1 e0@-->|"x4 → CLOCK"| S2`: the last word is the node reached.
+    match = line.match(/^(\S+) (e\d+)@.* (\S+)$/);
+    if (match) ends.set(match[2], { from: match[1], to: match[3] });
+  }
+  const edges = [];
+  const nodes = new Map();
+  for (const [id, source] of sources) {
+    const place = places.get(source);
+    const group = map.querySelector(`g.edge[data-id="${id}"]`);
+    if (place === undefined || !group) continue;
+    const path = group.querySelector("path:not(.marker)");
+    edges.push({ group, path, place, flashUntil: 0 });
+    const end = ends.get(id);
+    if (!end) continue;
+    // A source's own node, or the output jack an edge reaches.
+    const lit = /^(G\d+|CV\d|TR\d|CLK)$/.test(end.from) ? end.from
+      : end.to.startsWith("OUT_") ? end.to : null;
+    if (lit && !nodes.has(lit)) {
+      const node = map.querySelector(`g.node[data-id="${lit}"]`);
+      if (node) nodes.set(lit, { group: node, place, flashUntil: 0 });
+    }
+  }
+  return { edges, nodes: [...nodes.values()] };
+}
+
+/** Lights the drawn map with the levels and rises the module sent. */
+function lightMap(signals) {
+  if (!mapLights.edges.length || !$("map-live").checked) return;
+  const sources = signals.length / 2;
+  const now = performance.now();
+  const light = (item) => {
+    const level = Math.min(1, Math.abs(signals[item.place]) / FULL_MV);
+    if (signals[sources + item.place] > 0) item.flashUntil = now + FLASH_MS;
+    const flashing = now < item.flashUntil;
+    item.group.classList.toggle("flash", flashing);
+    return flashing ? 1 : level;
+  };
+  for (const edge of mapLights.edges) {
+    const level = light(edge);
+    if (edge.path) edge.path.style.strokeOpacity = String(0.3 + 0.7 * level);
+  }
+  for (const node of mapLights.nodes) {
+    const level = light(node);
+    node.group.style.filter = level > 0.05
+      ? `drop-shadow(0 0 ${Math.round(2 + 8 * level)}px rgba(243, 156, 18, ${0.4 + 0.6 * level}))`
+      : "";
+  }
+}
+
+/** Puts the drawn map back at rest, unlit. */
+function unlightMap() {
+  for (const item of [...mapLights.edges, ...mapLights.nodes]) {
+    item.group.classList.remove("flash");
+    item.group.style.filter = "";
+    if (item.path) item.path.style.strokeOpacity = "";
+  }
+}
+
 /** Draws the module's map, the flowchart text `oc-websim` wrote. */
 async function drawMap(text) {
   mapText = text;
@@ -407,6 +491,7 @@ async function drawMap(text) {
     const map = $("map");
     map.innerHTML = svg;
     map.hidden = false;
+    mapLights = readLights(text, map);
     $("map-status").textContent = "";
   } catch (error) {
     $("map-status").textContent = `not drawn: ${error.message}`;
@@ -1139,6 +1224,9 @@ function main() {
     else boot();
   });
   $("map-draw").addEventListener("click", () => send({ op: "map" }));
+  $("map-live").addEventListener("change", (event) => {
+    if (!event.target.checked) unlightMap();
+  });
   $("map-copy").addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(mapText);

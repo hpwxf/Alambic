@@ -104,6 +104,8 @@ a { color: var(--accent); }
   border-radius: 6px;
 }
 .map svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+/* A link that just carried a trigger, while the map is live. */
+.map g.edge.flash path:not(.marker) { stroke: #f39c12 !important; stroke-width: 4px !important; }
 
 .banner {
   background: var(--warn-bg);

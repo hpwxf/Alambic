@@ -165,6 +165,14 @@ operations, blue for an output to its jack. It works from the patch file's struc
 The page loads Mermaid the first time it draws, from jsDelivr, at a pinned version checked against its digest
 (Subresource Integrity), and offers the text to copy.
 
+The map is **live** while *Live* is ticked: each edge has an identifier (`e0@-->`), and a comment of the map names
+the source it carries as the patch file does (`%% source e0 1:TRG1`); `oc-websim` adds the place of each source in
+its signals block (`%% signal 1:TRG1 0`). `oc_websim::signals` takes, after every tick, the level of each slot's
+output port, each cell, each input jack and the clock's beat and reset, and counts each one's rises above the level
+an input reads as a trigger; `oc_sim_signals` hands the block to the worklet, which sends it with each view and resets
+the counts. The page dims an edge at rest, lights it with its source's level and flashes it on a rise; a source's
+node and an output jack glow the same way. The clock lights at its beat, whatever ratio an edge takes of it.
+
 `oc-websim` compiles at `opt-level = 3`: the tick and the per-sample path run in the audio callback (D-038).
 
 ## 4. Why
@@ -208,6 +216,9 @@ The page loads Mermaid the first time it draws, from jsDelivr, at a pinned versi
   client and its tables cost the module about 210 KiB (751 to 961 KiB), still no TOML reader.
 * **Mermaid rather than Graphviz** ([R-new-patchmap](#r-new-patchmap)): asked for after
   both were tried on the demos; its text pastes into a Markdown file, where GitHub draws it.
+* **The levels and the rises rather than the levels alone** ([R-new-patchmap](#r-new-patchmap)): a trigger lasts a
+  few milliseconds and the page sees sixty views a second; a level would show most triggers never. The sources are
+  read after the tick, from the bus the applets read, so the map shows what an input of the patch reads.
 * **From a CDN, loaded on demand** ([R-new-patchmap](#r-new-patchmap)): chosen by the user over a copy of 2.5 MB in
   the repository and a download by the build. The page keeps working offline but for the map; the digest refuses a
   file changed on the CDN; nothing is fetched until a visitor asks for a map.
@@ -224,8 +235,8 @@ The page loads Mermaid the first time it draws, from jsDelivr, at a pinned versi
   become a choice per output.
 * The CDN failing visitors, or a visitor wanting the page entirely offline: Mermaid would be fetched by the build
   and published with the page.
-* The map wanting the levels as they move (a live map): the page would colour the drawing from the levels it
-  receives, with the map's text giving each edge its source.
+* Rises counted per view hiding a rhythm faster than sixty a second, or a ratio of the clock wanted as it pulses:
+  the block would carry each rise's time, or each ratio's pulses.
 * Visitors wanting the guide of the applet under the app menu's cursor, to choose one: the engine would report the
   menu's selection too.
 
@@ -310,6 +321,8 @@ The page loads Mermaid the first time it draws, from jsDelivr, at a pinned versi
   drawing preferred to Graphviz's once both were shown on the demos. Mermaid from a CDN, loaded on opening, chosen by
   the user.
 * Added the option "how the page shows the whole patch" to field 2, the patch map to field 3, its reasons to field 4,
-  two signals to field 5.
+  two signals to field 5; then the live map: its signals block, its comments, the page lighting the drawing.
 * The map is written by `oc_probe::map` (`crates/oc-probe/tests/map.rs`) and read off the simulator by
-  `oc_websim::map`, whose test loads a patch and checks the map shows it with the simulator's tick count unchanged.
+  `oc_websim::map`, whose test loads a patch and checks the map shows it with the simulator's tick count unchanged
+  and each source's place. `oc_websim::signals`' tests count each rise once until read and give every source a
+  place of its own; the session through the exports counts the clock's beats.

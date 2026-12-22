@@ -9,6 +9,8 @@
 //!   audio clock, its outputs played at the audio rate;
 //! * [`inputs`] — the generators that drive an input when no hand does;
 //! * [`map`] — the patch it runs, drawn as a flowchart;
+//! * [`signals`] — what each source of the patch carries, for the map to
+//!   light;
 //! * [`monitor`] — the outputs mixed into two speakers, and their scopes.
 //!
 //! The only `unsafe` is the `no_mangle` attribute of the exports, in
@@ -20,4 +22,5 @@ pub mod abi;
 pub mod inputs;
 pub mod map;
 pub mod monitor;
+pub mod signals;
 pub mod sim;

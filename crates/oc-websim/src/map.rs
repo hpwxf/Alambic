@@ -7,13 +7,24 @@
 //! receives it, so the session never ticks the simulator: drawing the map
 //! leaves the time, the sound and the patch as they were. A request left
 //! unanswered fails the map rather than wait.
+//!
+//! After the map's own comments, which name the source of each edge as the
+//! patch file does (`%% source e3 1:TRG2`), one more comment per source
+//! gives its place in [`crate::signals`]' block (`%% signal 1:TRG2 14`),
+//! so that the page lights each edge with what it carries.
 
 use std::io::{self, Read, Write};
 
+use std::collections::BTreeSet;
+use std::fmt::Write as _;
+
+use oc_probe::apps::{PortNames, parse_input_source, parse_jack};
 use oc_probe::client::Client;
 use oc_probe::patch;
 use oc_protocol::server::{Identity, Server};
 use oc_sim::Simulator;
+
+use crate::signals::SourceIndex;
 
 /// The flowchart of the patch `simulator` runs, or `None` when its server
 /// does not answer, which would be a bug.
@@ -30,7 +41,28 @@ pub fn patch_map(simulator: &mut Simulator) -> Option<String> {
     });
     client.hello().ok()?;
     let patch = patch::save(&mut client).ok()?;
-    Some(oc_probe::map::mermaid(&patch))
+    let ports = PortNames::of(&client.instances().ok()?);
+    let mut map = oc_probe::map::mermaid(&patch);
+    let sources: BTreeSet<String> = map
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("%% source e"))
+        .filter_map(|rest| rest.split_once(' ').map(|(_, source)| source.to_owned()))
+        .collect();
+    for source in sources {
+        if let Some(index) = signal_of(&source, &ports) {
+            let _ = writeln!(map, "  %% signal {source} {}", index.get());
+        }
+    }
+    Some(map)
+}
+
+/// Where the signal the patch file names `source` is watched: a CV jack,
+/// or what a trigger input may read, which takes in every other source.
+fn signal_of(source: &str, ports: &PortNames) -> Option<SourceIndex> {
+    if let Ok(jack) = parse_jack(source, false) {
+        return SourceIndex::cv(usize::from(jack));
+    }
+    SourceIndex::of(parse_input_source(source, true, ports).ok()?)
 }
 
 /// The module end of a cable in memory that never ticks: the server over
@@ -118,8 +150,18 @@ mod tests {
         let lines: Vec<&str> = map.lines().map(str::trim).collect();
         for line in [
             r#"S2("@2 MORTAR")"#,
-            r#"CLK -->|"x2 → TRIG"| S2"#,
-            r#"S2 ==>|"OUT"| OUT_B"#,
+            // `ACC` reads `TR2` as `MORTAR` starts.
+            r#"TR2 e0@-->|"ACC"| S2"#,
+            r#"CLK e1@-->|"x2 → TRIG"| S2"#,
+            r#"S2 e2@==>|"OUT"| OUT_B"#,
+            "%% source e0 TR2",
+            "%% source e1 CLKx2",
+            "%% source e2 2:OUT",
+            // Slot 2's first port after slot 1's twelve; the jacks after
+            // the 48 ports and the 12 cells; the clock after the jacks.
+            "%% signal 2:OUT 12",
+            "%% signal TR2 61",
+            "%% signal CLKx2 68",
         ] {
             assert!(lines.contains(&line), "no `{line}` in:\n{map}");
         }

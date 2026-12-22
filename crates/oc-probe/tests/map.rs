@@ -27,10 +27,53 @@ fn lines(text: &str) -> Vec<&str> {
     text.lines().map(str::trim).collect()
 }
 
-/// Says which line is missing, with the whole map to read.
+/// A line of the map without its edge's identifier, `e12@`.
+fn without_id(line: &str) -> String {
+    match line.split_once(" e").and_then(|(from, rest)| {
+        let (number, rest) = rest.split_once('@')?;
+        number
+            .bytes()
+            .all(|byte| byte.is_ascii_digit())
+            .then(|| format!("{from} {rest}"))
+    }) {
+        Some(line) => line,
+        None => line.to_owned(),
+    }
+}
+
+/// Says which line is missing, with the whole map to read; an edge is
+/// compared without its identifier.
 #[track_caller]
 fn has(map: &str, line: &str) {
-    assert!(lines(map).contains(&line), "no line `{line}` in:\n{map}");
+    let found = lines(map)
+        .into_iter()
+        .any(|drawn| without_id(drawn) == line);
+    assert!(found, "no line `{line}` in:\n{map}");
+}
+
+/// The identifier of the edge drawn as `line`, and the source the map says
+/// it carries.
+#[track_caller]
+fn source_of(map: &str, line: &str) -> (String, String) {
+    let drawn = lines(map)
+        .into_iter()
+        .find(|drawn| without_id(drawn) == line)
+        .unwrap_or_else(|| panic!("no line `{line}` in:\n{map}"));
+    let id = drawn
+        .split_once(' ')
+        .unwrap()
+        .1
+        .split_once('@')
+        .unwrap()
+        .0
+        .to_owned();
+    let comment = format!("%% source {id} ");
+    let source = lines(map)
+        .into_iter()
+        .find_map(|line| line.strip_prefix(comment.as_str()))
+        .unwrap_or_else(|| panic!("no `{comment}` in:\n{map}"))
+        .to_owned();
+    (id, source)
 }
 
 #[test]
@@ -61,6 +104,29 @@ fn a_demo_draws_every_link_of_its_file() {
     // Outputs to the jacks.
     has(&map, r#"S3 ==>|"OUT"| OUT_A"#);
     has(&map, r#"OUT_A[/"A"\]"#);
+    // Each edge says the source it carries, as the file names it.
+    let edges = lines(&map)
+        .into_iter()
+        .filter(|line| line.contains("@-"))
+        .count()
+        + lines(&map)
+            .into_iter()
+            .filter(|line| line.contains("@="))
+            .count();
+    let sources = lines(&map)
+        .into_iter()
+        .filter(|line| line.starts_with("%% source e"))
+        .count();
+    assert_eq!(sources, edges, "{map}");
+    assert_eq!(source_of(&map, r#"S1 -->|"TRG2 → CLOCK"| S2"#).1, "1:TRG2");
+    assert_eq!(source_of(&map, r#"CLK -->|"x4 → CLOCK"| S1"#).1, "CLKx4");
+    assert_eq!(
+        source_of(&map, r#"G2 -.->|"DECAY MULT 0.85, ADD +0.75"| S3"#).1,
+        "G2"
+    );
+    assert_eq!(source_of(&map, r#"S3 ==>|"OUT"| OUT_A"#).1, "3:OUT");
+    let (id, _) = source_of(&map, r#"S3 ==>|"OUT"| OUT_A"#);
+    assert!(id.starts_with('e'), "{id}");
     // Nothing reads a jack in this demo: no jack is drawn.
     assert!(!map.contains("CV1") && !map.contains("TR1"), "{map}");
 }

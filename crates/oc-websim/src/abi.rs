@@ -38,6 +38,7 @@ use oc_core::testing::{MEMORY_FLASH_BYTES, PATCH_MEMORY_FLASH_BYTES};
 
 use crate::inputs::{Clock, CvSource, Lfo, Shape, TriggerSource};
 use crate::monitor::Route;
+use crate::signals::SIGNALS_LEN;
 use crate::sim::WebSim;
 
 /// The most bytes [`oc_sim_inbox`] makes room for: the largest flash image
@@ -72,6 +73,7 @@ thread_local! {
     static INBOX: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
     static OUTBOX: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
     static STATUS: RefCell<[i32; STATUS_LEN]> = const { RefCell::new([0; STATUS_LEN]) };
+    static SIGNALS: RefCell<[i32; SIGNALS_LEN]> = const { RefCell::new([0; SIGNALS_LEN]) };
     static PANIC: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
@@ -311,6 +313,21 @@ pub extern "C" fn oc_sim_status() -> *const i32 {
     };
     STATUS.with_borrow_mut(|block| {
         *block = status;
+        block.as_ptr()
+    })
+}
+
+/// What every source of the patch carried on the last tick, and how many
+/// times each rose since the last call: [`SIGNALS_LEN`] `i32`, laid out as
+/// [`crate::signals`] says. The page lights its map with them.
+#[must_use]
+#[unsafe(no_mangle)]
+pub extern "C" fn oc_sim_signals() -> *const i32 {
+    let Some(signals) = with_sim(None, |sim| Some(sim.signals())) else {
+        return ptr::null();
+    };
+    SIGNALS.with_borrow_mut(|block| {
+        *block = signals;
         block.as_ptr()
     })
 }
@@ -600,6 +617,10 @@ mod tests {
             worklet.contains(&format!("const STATUS_LEN = {STATUS_LEN};")),
             "worklet.js: STATUS_LEN is {STATUS_LEN}"
         );
+        assert!(
+            worklet.contains(&format!("const SIGNALS_LEN = {SIGNALS_LEN};")),
+            "worklet.js: SIGNALS_LEN is {SIGNALS_LEN}"
+        );
         let page = include_str!("../../../web/sim/sim.js");
         assert!(
             page.contains(&format!("const STATUS_APP = {STATUS_APP};")),
@@ -656,6 +677,24 @@ mod tests {
         let len = oc_sim_patch_map();
         let map = String::from_utf8(outbox(len)).unwrap();
         assert!(map.starts_with("flowchart LR\n"), "{map}");
+
+        // The clock runs once the splash is over, at 120 BPM: two beats a
+        // second.
+        for _ in 0..(44_100 * 2) / 128 {
+            let _ = oc_sim_render(128);
+        }
+        assert!(!oc_sim_signals().is_null(), "read once, counted from here");
+        for _ in 0..(44_100 * 2) / 128 {
+            let _ = oc_sim_render(128);
+        }
+        assert!(!oc_sim_signals().is_null());
+        let signals = SIGNALS.with_borrow(|block| *block);
+        let clock = crate::signals::SourceIndex::of(oc_core::apps::InputSource::ClockReset)
+            .unwrap()
+            .get()
+            - 1;
+        let beats = signals[crate::signals::SOURCES + clock];
+        assert!((3..=5).contains(&beats), "{beats} beats in 2 s");
 
         let len = oc_sim_record(0);
         let text = String::from_utf8(outbox(len)).unwrap();

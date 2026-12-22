@@ -225,7 +225,8 @@ simulator's; clicks, holds and long presses; the inputs' shapes and the
 scopes; flash images kept across a restart; a session through the exports;
 a recording replaying what the page played; the CV range, frame count, inbox
 cap and status as the scripts read them; the patch map of a patch loaded,
-drawn without a tick (`map.rs`), and `oc-probe`'s map of the demos
+drawn without a tick (`map.rs`), each source's rises counted until read
+(`signals.rs`), and `oc-probe`'s map of the demos
 (`crates/oc-probe/tests/map.rs`). `cargo test -p xtask` renders every
 applet's guide for the page (`xtask/src/guides.rs`), loads every demo
 through the probe server over the simulator and builds its image
@@ -358,7 +359,10 @@ scenario.
 8. The patch map. `?demo=electro`, *Power on*, *Draw the patch*: the four
    applets, the clock at 120 BPM, the cells `G1` to `G5`, and the jacks `A`,
    `B`, `C`; `G2`'s five red assignments to `MORTAR`, `CATALYST`'s `TRG2`
-   clocking `NOTES`; the sound uninterrupted. *Copy as Mermaid* pasted on
+   clocking `NOTES`; the sound uninterrupted. *Live*: `G3`'s `GATE` and
+   `CATALYST`'s triggers flash in time, `G1` and `G2` glow on each strike,
+   `CLK` on each beat, the jacks `A`, `B`, `C` with their outputs; *Live*
+   off: the drawing at rest. *Copy as Mermaid* pasted on
    mermaid.live draws the same. With the network off, a reload, *Power on*:
    the module plays, *Draw the patch* says Mermaid could not be loaded; the
    network back, it draws.
