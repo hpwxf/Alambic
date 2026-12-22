@@ -8,6 +8,10 @@
 //! * [`sim`] — [`WebSim`](sim::WebSim), `oc-sim`'s simulator ticked by the
 //!   audio clock, its outputs played at the audio rate;
 //! * [`inputs`] — the generators that drive an input when no hand does;
+//! * [`map`] — the patch it runs, drawn as a flowchart;
+//! * [`patch_file`] — a patch file loaded into it;
+//! * [`signals`] — what each source of the patch carries, for the map to
+//!   light and the rhythm grid to place;
 //! * [`monitor`] — the outputs mixed into two speakers, and their scopes.
 //!
 //! The only `unsafe` is the `no_mangle` attribute of the exports, in
@@ -17,5 +21,8 @@
 
 pub mod abi;
 pub mod inputs;
+pub mod map;
 pub mod monitor;
+pub mod patch_file;
+pub mod signals;
 pub mod sim;

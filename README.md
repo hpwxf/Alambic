@@ -688,9 +688,20 @@ start audio only after a click.
   screen, the patch page) is kept in the browser and comes back on the next
   visit. *Download* gives the files the terminal simulator's `--settings` and
   `--patches` read ([its settings](docs/simulator.md#settings));
-  *Load* takes them back. `cargo xtask patches export` turns the patches
+  *Load* takes them back, and *Load patches…* a patch file too (the
+  `.toml` of `cargo probe save` or of a demo), in place of what the module
+  runs; a demo's file leaves the page's output and trigger settings as
+  they are, which *Play the demo* sets.
+  `cargo xtask patches export` turns the patches
   file into patch files, one per slot, that `cargo probe load` puts on the
   module.
+* **The patch map**: *Draw the patch* draws what the module runs as a
+  flowchart (applets, cells, the clock, the jacks, each link labelled with
+  the setting it reaches), with [Mermaid](https://mermaid.js.org) fetched
+  from a CDN the first time; *Live* lights each link with its signal and
+  flashes it on a strike; *Copy as Mermaid* gives its text. *Follow the
+  rhythms* places, bar after bar, where each signal read as a trigger
+  strikes.
 * **Record a session**: every gesture and input change, generators
   included, downloaded as a [scenario](docs/simulator.md#scenarios) that `cargo sim
   replay` plays.
@@ -723,7 +734,7 @@ start audio only after a click.
   [`ambient.toml`](web/sim/demos/ambient.toml),
   [`electro.toml`](web/sim/demos/electro.toml) and
   [`groove.toml`](web/sim/demos/groove.toml), which `cargo probe load` puts on
-  a module.
+  a module, and the page's *Load patches…* in the simulator.
 
 The engine runs in the page's audio thread, ticked by the audio clock: the
 sound never drifts from the screen, and a busy page does not starve it.

@@ -38,6 +38,7 @@ use oc_core::testing::{MEMORY_FLASH_BYTES, PATCH_MEMORY_FLASH_BYTES};
 
 use crate::inputs::{Clock, CvSource, Lfo, Shape, TriggerSource};
 use crate::monitor::Route;
+use crate::signals::SIGNALS_LEN;
 use crate::sim::WebSim;
 
 /// The most bytes [`oc_sim_inbox`] makes room for: the largest flash image
@@ -72,6 +73,7 @@ thread_local! {
     static INBOX: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
     static OUTBOX: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
     static STATUS: RefCell<[i32; STATUS_LEN]> = const { RefCell::new([0; STATUS_LEN]) };
+    static SIGNALS: RefCell<[i32; SIGNALS_LEN]> = const { RefCell::new([0; SIGNALS_LEN]) };
     static PANIC: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
@@ -315,6 +317,21 @@ pub extern "C" fn oc_sim_status() -> *const i32 {
     })
 }
 
+/// What every source of the patch carried on the last tick, and how many
+/// times each rose since the last call: [`SIGNALS_LEN`] `i32`, laid out as
+/// [`crate::signals`] says. The page lights its map with them.
+#[must_use]
+#[unsafe(no_mangle)]
+pub extern "C" fn oc_sim_signals() -> *const i32 {
+    let Some(signals) = with_sim(None, |sim| Some(sim.signals())) else {
+        return ptr::null();
+    };
+    SIGNALS.with_borrow_mut(|block| {
+        *block = signals;
+        block.as_ptr()
+    })
+}
+
 /// The outputs' scopes, each over its span ([`oc_sim_scope_span`]): for
 /// each output in turn, 128 pairs of the lowest and the highest level, in
 /// the order they came, in millivolts (`i16`).
@@ -390,6 +407,42 @@ pub extern "C" fn oc_sim_keep_patches(len: u32) -> i32 {
     })
 }
 
+/// Loads the patch file (TOML, UTF-8) of the inbox's first `len` bytes into
+/// what the module runs, as `cargo probe load` does; its patch slots are
+/// left as they are. Puts a note in the outbox, what was passed over or
+/// why nothing was loaded, the items apart by `; `; returns 0 loaded, 1 loaded
+/// but for what the note lists, -1 not a patch file (nothing changed), -3
+/// stopped part-way, -2 no module.
+#[unsafe(no_mangle)]
+pub extern "C" fn oc_sim_load_patch_file(len: u32) -> i32 {
+    let bytes = inbox(len).unwrap_or_default();
+    let Ok(text) = String::from_utf8(bytes) else {
+        post(b"not text in UTF-8");
+        return -1;
+    };
+    let outcome = with_sim(None, |sim| {
+        Some(crate::patch_file::load(sim.simulator(), &text))
+    });
+    match outcome {
+        None => {
+            post(b"");
+            -2
+        }
+        Some(Ok(skipped)) => {
+            post(skipped.join("; ").as_bytes());
+            i32::from(!skipped.is_empty())
+        }
+        Some(Err(crate::patch_file::Refused::NotAPatch(why))) => {
+            post(why.as_bytes());
+            -1
+        }
+        Some(Err(crate::patch_file::Refused::Stopped(why))) => {
+            post(why.as_bytes());
+            -3
+        }
+    }
+}
+
 /// What the page is told of the patches a module started with: 0 none, 1 the
 /// last one loaded, 2 the store unreadable, 3 the last one alone, kept in its
 /// slot: another version's, most likely (journal/D-060).
@@ -456,6 +509,16 @@ pub extern "C" fn oc_sim_record(on: u32) -> u32 {
     })
 }
 
+/// Puts the map of the patch the simulator runs in the outbox, a Mermaid
+/// flowchart (UTF-8); returns its length, 0 before a start.
+#[must_use]
+#[unsafe(no_mangle)]
+pub extern "C" fn oc_sim_patch_map() -> u32 {
+    with_sim(0, |sim| {
+        crate::map::patch_map(sim.simulator()).map_or(0, |map| post(map.as_bytes()))
+    })
+}
+
 /// Puts the message of the last panic in the outbox (UTF-8); returns its
 /// length. Callable after the trap the panic caused.
 #[must_use]
@@ -463,6 +526,14 @@ pub extern "C" fn oc_sim_record(on: u32) -> u32 {
 pub extern "C" fn oc_sim_panic() -> u32 {
     let message = PANIC.with_borrow(Clone::clone);
     post(message.as_bytes())
+}
+
+/// How many bytes the outbox holds: for a function that returns something
+/// else than their length ([`oc_sim_load_patch_file`]).
+#[must_use]
+#[unsafe(no_mangle)]
+pub extern "C" fn oc_sim_outbox_len() -> u32 {
+    OUTBOX.with_borrow(|outbox| u32::try_from(outbox.len()).unwrap_or(0))
 }
 
 /// Where the outbox's bytes lie.
@@ -590,7 +661,31 @@ mod tests {
             worklet.contains(&format!("const STATUS_LEN = {STATUS_LEN};")),
             "worklet.js: STATUS_LEN is {STATUS_LEN}"
         );
+        assert!(
+            worklet.contains(&format!("const SIGNALS_LEN = {SIGNALS_LEN};")),
+            "worklet.js: SIGNALS_LEN is {SIGNALS_LEN}"
+        );
         let page = include_str!("../../../web/sim/sim.js");
+        let sources = crate::signals::SOURCES;
+        assert!(
+            page.contains(&format!("const SIGNAL_SOURCES = {sources};")),
+            "sim.js: SIGNAL_SOURCES is {sources}"
+        );
+        let beats = crate::sim::BEATS_A_BAR;
+        assert!(
+            page.contains(&format!("const BEATS_A_BAR = {beats};")),
+            "sim.js: BEATS_A_BAR is {beats}"
+        );
+        let high = crate::signals::HIGH_MV;
+        assert!(
+            page.contains(&format!("const FULL_MV = {high};")),
+            "sim.js: FULL_MV is {high}"
+        );
+        let parts = crate::signals::BAR_PARTS;
+        assert!(
+            page.contains(&format!("const BAR_PARTS = {parts};")),
+            "sim.js: BAR_PARTS is {parts}"
+        );
         assert!(
             page.contains(&format!("const STATUS_APP = {STATUS_APP};")),
             "sim.js: STATUS_APP is {STATUS_APP}"
@@ -643,6 +738,26 @@ mod tests {
             "B's scope keeps its own span"
         );
 
+        let len = oc_sim_patch_map();
+        let map = String::from_utf8(outbox(len)).unwrap();
+        assert!(map.starts_with("flowchart LR\n"), "{map}");
+
+        // The clock runs once the splash is over, at 120 BPM: two beats a
+        // second.
+        for _ in 0..(44_100 * 2) / 128 {
+            let _ = oc_sim_render(128);
+        }
+        assert!(!oc_sim_signals().is_null(), "read once, counted from here");
+        for _ in 0..(44_100 * 2) / 128 {
+            let _ = oc_sim_render(128);
+        }
+        assert!(!oc_sim_signals().is_null());
+        let signals = SIGNALS.with_borrow(|block| *block);
+        let beat = oc_core::apps::InputSource::Clock(oc_core::shared::clock::Ratio::ONE);
+        let clock = crate::signals::SourceIndex::of(beat).unwrap().get();
+        let beats = signals[crate::signals::SOURCES + clock];
+        assert!((3..=5).contains(&beats), "{beats} beats in 2 s");
+
         let len = oc_sim_record(0);
         let text = String::from_utf8(outbox(len)).unwrap();
         assert!(text.starts_with("# oc-sim scenario v1"), "{text}");
@@ -656,5 +771,18 @@ mod tests {
         INBOX.with_borrow_mut(|inbox| inbox.copy_from_slice(&image));
         assert_eq!(oc_sim_keep_settings(len), 1);
         assert_eq!(oc_sim_keep_settings(3), -1);
+
+        let file = b"format = 3\nfocus = 1\n\n[[slot]]\nslot = 1\napp = \"MORTAR\"\n";
+        let len = u32::try_from(file.len()).unwrap();
+        assert!(!oc_sim_inbox(len).is_null());
+        INBOX.with_borrow_mut(|inbox| inbox.copy_from_slice(file));
+        assert_eq!(oc_sim_load_patch_file(len), 0);
+        let map = String::from_utf8(outbox(oc_sim_patch_map())).unwrap();
+        assert!(map.contains("@1 MORTAR"), "{map}");
+        let len = u32::try_from(b"[[slot]\n".len()).unwrap();
+        assert!(!oc_sim_inbox(len).is_null());
+        INBOX.with_borrow_mut(|inbox| inbox.copy_from_slice(b"[[slot]\n"));
+        assert_eq!(oc_sim_load_patch_file(len), -1);
+        assert!(oc_sim_outbox_len() > 0, "the note says why");
     }
 }

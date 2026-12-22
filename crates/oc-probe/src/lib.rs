@@ -3,15 +3,17 @@
 //!
 //! [`client`] speaks the protocol over any byte stream, [`apps`] reads and
 //! writes the applets' values as text, [`slots`] drives the module's own
-//! patch slots, [`port`] finds and
+//! patch slots, [`map`] draws a patch as a flowchart, [`port`] finds and
 //! opens the module's probe port, [`render`] turns what comes back into
 //! text or an image. The binary (`src/main.rs`) is the command line on top.
 //! [`port`], the PNG output and the binary need the `cli` feature (on by
-//! default); the rest has no operating-system dependency and also serves the
+//! default), the patch file as text its `file` feature, which `cli`
+//! takes; the rest has no operating-system dependency and also serves the
 //! browser tool (`oc-web`, journal/D-031).
 
 pub mod apps;
 pub mod client;
+pub mod map;
 pub mod measure;
 pub mod patch;
 #[cfg(feature = "cli")]

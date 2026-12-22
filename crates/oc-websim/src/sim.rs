@@ -15,12 +15,15 @@ use oc_core::platform::{
     BUTTONS, Button, CV_CHANNELS, CvChannel, MilliVolts, TRIGGER_CHANNELS, TriggerChannel,
 };
 use oc_core::playback::Player;
+use oc_core::shared::cell::CellId;
+use oc_core::shared::clock::Ratio;
 use oc_sim::Simulator;
 use oc_sim::scenario::{Event, Scenario};
 use oc_sim::simulator::{PRESS_TICKS, SETTLE_TICKS, Unsaved};
 
 use crate::inputs::{CvSource, Inputs, TriggerSource};
 use crate::monitor::{Monitor, Route, SCOPE_COLUMNS, Scope};
+use crate::signals::{BAR_PARTS, Reading, SIGNALS_LEN, Signals};
 
 /// The most frames one [`WebSim::render`] call produces: far above an audio
 /// worklet's block of 128.
@@ -53,6 +56,16 @@ struct Hold {
     release_due: bool,
 }
 
+/// Beats in a bar of the rhythm grid: the patch says none, four is the
+/// usual one, and `CLK/4` the bar the clock gives. The page draws as many.
+pub const BEATS_A_BAR: u8 = 4;
+
+/// Half a pulse of the clock at any ratio, as [`SharedClock::phase`] counts
+/// it.
+///
+/// [`SharedClock::phase`]: oc_core::shared::clock::SharedClock::phase
+const HALF_PULSE: u32 = 1 << 31;
+
 /// The simulator in the browser.
 #[derive(Debug)]
 pub struct WebSim {
@@ -78,6 +91,8 @@ pub struct WebSim {
     samples: Vec<f32>,
     pixels: Box<[u8; PIXELS]>,
     scope_view: Box<[i16]>,
+    /// What every source carried, for the live map.
+    signals: Signals,
 }
 
 impl WebSim {
@@ -101,6 +116,7 @@ impl WebSim {
             samples: Vec::with_capacity(2 * MAX_FRAMES),
             pixels: Box::new([0; PIXELS]),
             scope_view: vec![0; CV_CHANNELS * 2 * SCOPE_COLUMNS].into_boxed_slice(),
+            signals: Signals::new(),
         }
     }
 
@@ -161,6 +177,8 @@ impl WebSim {
         }
         self.sim.set_played(self.played);
         self.sim.advance();
+        let reading = self.reading();
+        self.signals.observe(&reading);
         for (index, hold) in self.holds.iter_mut().enumerate() {
             if !hold.down {
                 continue;
@@ -325,6 +343,38 @@ impl WebSim {
     #[must_use]
     pub const fn played(&self) -> [MilliVolts; CV_CHANNELS] {
         self.played
+    }
+
+    /// What every source carries after the last tick.
+    fn reading(&mut self) -> Reading {
+        let triggers = self.triggers_in();
+        let cvs = self.cv_in();
+        let apps = self.sim.engine_mut().apps();
+        let bus = apps.bus();
+        let clock = apps.clock();
+        let running = clock.is_running();
+        Reading {
+            lanes: core::array::from_fn(|slot| core::array::from_fn(|port| bus.level(slot, port))),
+            cells: CellId::ALL.map(|cell| bus.cell(cell).level()),
+            triggers,
+            cvs,
+            ratios: Ratio::ALL
+                .map(|ratio| running && clock.phase(ratio).is_some_and(|phase| phase < HALF_PULSE)),
+            reset: clock.reset_is_high(),
+            bar: if running {
+                Ratio::every(BEATS_A_BAR)
+                    .and_then(|bar| clock.phase(bar))
+                    .map(|phase| phase / (u32::MAX / BAR_PARTS + 1))
+            } else {
+                None
+            },
+        }
+    }
+
+    /// What every source carried, and how often each rose since the last
+    /// call, laid out as [`crate::signals::SIGNALS_LEN`] says.
+    pub fn signals(&mut self) -> [i32; SIGNALS_LEN] {
+        self.signals.read()
     }
 
     /// The level each CV input reads.

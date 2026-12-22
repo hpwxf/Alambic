@@ -38,13 +38,13 @@ pub const FORMAT: u32 = 3;
 /// The layout before, in which an input had a scale, a shift and two bounds
 /// in place of its operations: still read ([`AssignPatch::shaping`],
 /// journal/D-050).
-#[cfg(feature = "cli")]
+#[cfg(feature = "file")]
 const FORMAT_SHAPED: u32 = 2;
 
 /// The layout before that one, in which a port always set its parameter to
 /// the level it carried, whatever the other fields of its input said: still
 /// read, and brought up to [`FORMAT`] ([`Patch::from_toml`], journal/D-050).
-#[cfg(feature = "cli")]
+#[cfg(feature = "file")]
 const FORMAT_PORTS_SET: u32 = 1;
 
 /// The applets' slots, as the file numbers them, from 1.
@@ -87,11 +87,11 @@ pub struct Patch {
 }
 
 /// The tables and the values at the top of the file.
-#[cfg(feature = "cli")]
+#[cfg(feature = "file")]
 const TOP: [&str; 6] = ["format", "focus", "clock", "cells", "global", "slot"];
 
 /// Those of a slot.
-#[cfg(feature = "cli")]
+#[cfg(feature = "file")]
 const IN_SLOT: [&str; 7] = [
     "slot", "app", "outputs", "inputs", "params", "assigns", "state",
 ];
@@ -221,7 +221,7 @@ impl Patch {
     /// # Errors
     ///
     /// What the TOML writer could not write.
-    #[cfg(feature = "cli")]
+    #[cfg(feature = "file")]
     pub fn to_toml(&self) -> Result<String, String> {
         toml::to_string(self).map_err(|error| error.to_string())
     }
@@ -233,7 +233,7 @@ impl Patch {
     ///
     /// What does not read as a patch, a layout this tool does not know, or
     /// a slot named twice: which of the two the file meant cannot be told.
-    #[cfg(feature = "cli")]
+    #[cfg(feature = "file")]
     pub fn from_toml(text: &str) -> Result<Self, String> {
         let mut patch: Self = toml::from_str(text).map_err(|error| error.to_string())?;
         match patch.format {
@@ -270,7 +270,7 @@ impl Patch {
     /// Brings a patch of [`FORMAT_PORTS_SET`] up to [`FORMAT`]: each input
     /// on an applet's port written as what it did, the level set as it
     /// came.
-    #[cfg(feature = "cli")]
+    #[cfg(feature = "file")]
     fn set_by_ports(&mut self) {
         let neutral = Assign::starting(oc_core::modulation::Source::lane(0, 0));
         let inputs = self
@@ -360,6 +360,21 @@ impl From<ProbeError> for LoadError {
 ///
 /// What the module or the port refused.
 pub fn save<T: Read + Write>(client: &mut Client<T>) -> crate::client::Result<Patch> {
+    save_with(client, true)
+}
+
+/// The same without the applets' own state (`MELODY`'s steps), for a
+/// reader of the links alone: a request a slot the fewer.
+///
+/// # Errors
+///
+/// What the module or the port refused.
+pub fn save_without_state<T: Read + Write>(client: &mut Client<T>) -> crate::client::Result<Patch> {
+    save_with(client, false)
+}
+
+/// The patch, with each applet's own state when `state`.
+fn save_with<T: Read + Write>(client: &mut Client<T>, state: bool) -> crate::client::Result<Patch> {
     let apps = client.apps()?;
     let instances = client.instances()?;
     let ports = PortNames::of(&instances);
@@ -397,7 +412,9 @@ pub fn save<T: Read + Write>(client: &mut Client<T>) -> crate::client::Result<Pa
         if app.name == AppId::Nothing.name() {
             continue;
         }
-        patch.slots.push(save_slot(client, app, instance, &ports)?);
+        patch
+            .slots
+            .push(save_slot(client, app, instance, &ports, state)?);
     }
     Ok(patch)
 }
@@ -408,6 +425,7 @@ fn save_slot<T: Read + Write>(
     app: &AppEntry,
     instance: &InstanceEntry,
     ports: &PortNames,
+    state: bool,
 ) -> crate::client::Result<SlotPatch> {
     let target = Target::Instance(instance.position);
     let description = client.describe(target)?;
@@ -453,9 +471,11 @@ fn save_slot<T: Read + Write>(
                 .insert(spec.name.clone(), assign_patch(&input, ports));
         }
     }
-    slot.state = client
-        .get_state(target)?
-        .map(|bytes| state_patch(&app.name, &bytes));
+    if state {
+        slot.state = client
+            .get_state(target)?
+            .map(|bytes| state_patch(&app.name, &bytes));
+    }
     Ok(slot)
 }
 

@@ -2909,6 +2909,8 @@ version = "0.9.0"
 dependencies = [
  "oc-buildinfo",
  "oc-core",
+ "oc-probe",
+ "oc-protocol",
  "oc-sim",
 ]
 

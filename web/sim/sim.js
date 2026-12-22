@@ -266,7 +266,7 @@ function sendTrigger(channel) {
 
 const KEEP_VERDICT = {
   settings: { 0: null, 1: null, 2: "the settings kept here were unreadable: defaults apply", 3: "the calibration kept here was implausible: the factory one applies", [-1]: "that file is not a settings image" },
-  patches: { 0: null, 1: null, 2: "the patches kept here were unreadable", 3: "the last patch kept here is another version's: the module starts empty, the patch stays in its slot as ????", [-1]: "that file is not a patches image" },
+  patches: { 0: null, 1: null, 2: "the patches kept here were unreadable", 3: "the last patch kept here is another version's: the module starts empty, the patch stays in its slot as ????", [-1]: "that file is neither a patches image nor a patch file (TOML in UTF-8)" },
 };
 
 function receive(message) {
@@ -291,6 +291,10 @@ function receive(message) {
       break;
     case "view":
       drawView(message);
+      if (message.signals) {
+        lightMap(message.signals);
+        stepGrid(message.signals);
+      }
       if (message.settings) storeImage("settings", message.settings);
       if (message.patches) {
         if (demo) demo.patches = message.patches.buffer;
@@ -319,6 +323,26 @@ function receive(message) {
       }
       break;
     }
+    case "map": {
+      const text = new TextDecoder().decode(message.bytes);
+      if (mapWanted.draw) drawMap(text);
+      if (mapWanted.grid) followRhythms(text);
+      mapWanted.draw = false;
+      mapWanted.grid = false;
+      break;
+    }
+    case "patchFileLoaded": {
+      const note = new TextDecoder().decode(message.note);
+      const said = `${PATCH_FILE_VERDICT[message.result] ?? "patch file: unknown result"} ${note}`.trim();
+      $("note").textContent = said;
+      if (message.result < 0) showBanner(said);
+      // A map drawn and a grid followed show the patch that was: both
+      // follow the one loaded.
+      if (message.result >= 0 && !$("map").hidden) mapWanted.draw = true;
+      if (message.result >= 0 && grid.rows.length) mapWanted.grid = true;
+      if (mapWanted.draw || mapWanted.grid) send({ op: "map" });
+      break;
+    }
     case "scenario":
       if (message.bytes.length) download("session.scn", message.bytes, "text/plain");
       else $("record-status").textContent = "the module was not recording: nothing to download";
@@ -343,10 +367,311 @@ function receive(message) {
 
 function setRunningControls(on) {
   for (const id of ["pause", "restart", "export-settings", "export-patches",
-    "import-settings", "import-patches", "forget", "record"]) {
+    "import-settings", "import-patches", "forget", "record", "map-draw", "grid-follow"]) {
     $(id).disabled = !on;
   }
   $("power").hidden = on || node !== null;
+}
+
+/**
+ * Mermaid, which draws the patch map (journal/D-064): loaded from the CDN
+ * the first time a map is drawn, at the version pinned here and checked
+ * against its digest, so that a changed file is refused rather than run.
+ */
+const MERMAID_URL = "https://cdn.jsdelivr.net/npm/mermaid@13.0.0/dist/mermaid.min.js";
+const MERMAID_INTEGRITY = "sha384-TxQHtmX41zT7+Usuq2Lc2q3Scx8O5jnvSSzQp9Gc4i6ikEsihcZ8gi3eLehP3b5F";
+let mermaidLoad = null;
+let mapText = "";
+let mapRenders = 0;
+/**
+ * What the drawn map lights, read off its text: each edge's drawing and the
+ * place in the signals block of the source it carries; each node that is a
+ * source or an output jack, with its source's place.
+ */
+let mapLights = { edges: [], nodes: [] };
+/** Sources in `oc_sim_signals`' block (`crates/oc-websim/src/signals.rs`). */
+const SIGNAL_SOURCES = 86;
+/** The parts of a bar a place in it counts. */
+const BAR_PARTS = 65536;
+/** Where the block holds the bar's place, then the rises placed in it. */
+const SIGNAL_BAR_AT = 2 * SIGNAL_SOURCES;
+/** What a click of *Draw the patch* or *Follow* waits the map's text for. */
+const mapWanted = { draw: false, grid: false };
+/** How long a rise keeps an edge or a node flashing, in milliseconds. */
+const FLASH_MS = 120;
+/** The level that lights an edge fully, in millivolts: a gate's. */
+const FULL_MV = 5000;
+
+function loadMermaid() {
+  if (!mermaidLoad) {
+    mermaidLoad = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = MERMAID_URL;
+      script.integrity = MERMAID_INTEGRITY;
+      script.crossOrigin = "anonymous";
+      script.onload = () => {
+        globalThis.mermaid.initialize({
+          startOnLoad: false,
+          securityLevel: "strict",
+          // Wide enough that a cell's line of two settings is never folded.
+          flowchart: { wrappingWidth: 400 },
+        });
+        resolve(globalThis.mermaid);
+      };
+      script.onerror = () => {
+        // Let a later draw try again: the network may come back.
+        mermaidLoad = null;
+        script.remove();
+        reject(new Error("Mermaid could not be loaded from jsDelivr"));
+      };
+      document.head.append(script);
+    });
+  }
+  return mermaidLoad;
+}
+
+/**
+ * The edges and nodes of the drawn map to light, from the comments the map
+ * carries: `%% source e3 1:TRG2` names the source of edge `e3` as the patch
+ * file does, `%% signal 1:TRG2 14` its place in the signals block.
+ */
+function readLights(text, map) {
+  const places = new Map();
+  const sources = new Map();
+  const ends = new Map();
+  let beat;
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    let match = line.match(/^%% signal (\S+) (\d+)$/);
+    if (match) places.set(match[1], Number(match[2]));
+    match = line.match(/^%% beat (\d+)$/);
+    if (match) beat = Number(match[1]);
+    match = line.match(/^%% source (e\d+) (\S+)$/);
+    if (match) sources.set(match[1], match[2]);
+    // `S1 e0@-->|"x4 → CLOCK"| S2`: the last word is the node reached.
+    match = line.match(/^(\S+) (e\d+)@.* (\S+)$/);
+    if (match) ends.set(match[2], { from: match[1], to: match[3] });
+  }
+  const edges = [];
+  const nodes = new Map();
+  for (const [id, source] of sources) {
+    const place = places.get(source);
+    const group = map.querySelector(`g.edge[data-id="${id}"]`);
+    if (place === undefined || !group) continue;
+    const path = group.querySelector("path:not(.marker)");
+    edges.push({ group, path, place, flashUntil: 0 });
+    const end = ends.get(id);
+    if (!end) continue;
+    // A source's own node, or the output jack an edge reaches; the clock
+    // flashes on its beat, below, whatever ratio its first edge reads.
+    const lit = /^(G\d+|CV\d|TR\d)$/.test(end.from) ? end.from
+      : end.to.startsWith("OUT_") ? end.to : null;
+    if (lit && !nodes.has(lit)) {
+      const node = map.querySelector(`g.node[data-id="${lit}"]`);
+      if (node) nodes.set(lit, { group: node, place, flashUntil: 0 });
+    }
+  }
+  const clock = map.querySelector('g.node[data-id="CLK"]');
+  if (clock && beat !== undefined) nodes.set("CLK", { group: clock, place: beat, flashUntil: 0 });
+  return { edges, nodes: [...nodes.values()] };
+}
+
+/** Lights the drawn map with the levels and rises the module sent. */
+function lightMap(signals) {
+  if (!mapLights.edges.length || !$("map-live").checked) return;
+  const sources = SIGNAL_SOURCES;
+  const now = performance.now();
+  const light = (item) => {
+    const level = Math.min(1, Math.abs(signals[item.place]) / FULL_MV);
+    if (signals[sources + item.place] > 0) item.flashUntil = now + FLASH_MS;
+    const flashing = now < item.flashUntil;
+    item.group.classList.toggle("flash", flashing);
+    return flashing ? 1 : level;
+  };
+  for (const edge of mapLights.edges) {
+    const level = light(edge);
+    if (edge.path) edge.path.style.strokeOpacity = String(0.3 + 0.7 * level);
+  }
+  for (const node of mapLights.nodes) {
+    const level = light(node);
+    node.group.style.filter = level > 0.05
+      ? `drop-shadow(0 0 ${Math.round(2 + 8 * level)}px rgba(243, 156, 18, ${0.4 + 0.6 * level}))`
+      : "";
+  }
+}
+
+/** Puts the drawn map back at rest, unlit. */
+function unlightMap() {
+  for (const item of [...mapLights.edges, ...mapLights.nodes]) {
+    item.group.classList.remove("flash");
+    item.group.style.filter = "";
+    if (item.path) item.path.style.strokeOpacity = "";
+  }
+}
+
+/**
+ * The rhythm grid: a row per source a trigger input of the patch reads,
+ * each rise placed in the bar where it fell; the bar before stays ghosted
+ * until the playhead passes it.
+ */
+const grid = { rows: [], last: -1 };
+/** Beats in the grid's bar, as the module places the rises in it. */
+const BEATS_A_BAR = 4;
+/** Steps of the grid's bar: a sixteenth each. */
+const GRID_STEPS = 4 * BEATS_A_BAR;
+/** The rows' colours by kind of source, on the map's own palette. */
+const GRID_COLOURS = { clock: "#1e8449", port: "#2471a3", cell: "#b9770e", jack: "#555555" };
+
+/** A row's label and kind, from its source as the patch file names it. */
+function gridRow(source, place) {
+  let match = source.match(/^CLK(.*)$/i);
+  if (match) return { label: `CLK ${match[1] || "x1"}`, kind: "clock", place };
+  if (source === "RST") return { label: "RST", kind: "clock", place };
+  match = source.match(/^(\d+):(.+)$/);
+  if (match) return { label: `@${match[1]} ${match[2]}`, kind: "port", place };
+  if (/^G\d+$/.test(source)) return { label: source, kind: "cell", place };
+  return { label: source, kind: "jack", place };
+}
+
+/**
+ * Starts the grid on the sources the trigger inputs of `text`'s map read:
+ * the edges it says are read as triggers (`%% trigger e3`), a row per
+ * signal however many edges carry it, or name it (`CLK` and `CLKx1`).
+ */
+function followRhythms(text) {
+  const places = new Map();
+  const sources = new Map();
+  const triggers = new Set();
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    let match = line.match(/^%% signal (\S+) (\d+)$/);
+    if (match) places.set(match[1], Number(match[2]));
+    match = line.match(/^%% source (e\d+) (\S+)$/);
+    if (match) sources.set(match[1], match[2]);
+    match = line.match(/^%% trigger (e\d+)$/);
+    if (match) triggers.add(match[1]);
+  }
+  const rows = new Map();
+  for (const edge of triggers) {
+    const source = sources.get(edge);
+    const place = places.get(source);
+    if (place !== undefined && !rows.has(place)) rows.set(place, gridRow(source, place));
+  }
+  const order = { clock: 0, port: 1, cell: 2, jack: 3 };
+  grid.rows = [...rows.values()]
+    .map((row) => ({ ...row, now: [], before: [] }))
+    .sort((a, b) => order[a.kind] - order[b.kind] || a.label.localeCompare(b.label));
+  grid.last = -1;
+  const canvas = $("grid");
+  canvas.hidden = grid.rows.length === 0;
+  $("grid-follow").textContent = grid.rows.length ? "Stop following" : "Follow the rhythms";
+  $("grid-status").textContent = grid.rows.length || !text
+    ? "" : "no trigger input reads a rhythm in this patch";
+  if (!text) $("grid-status").textContent = "the module did not answer";
+  if (grid.rows.length) drawGrid(-1);
+}
+
+function stopRhythms() {
+  grid.rows = [];
+  $("grid").hidden = true;
+  $("grid-follow").textContent = "Follow the rhythms";
+}
+
+/** A new bar: what was placed becomes the ghost, the bar starts empty. */
+function turnBar() {
+  for (const row of grid.rows) {
+    row.before = row.now;
+    row.now = [];
+  }
+}
+
+/** Places the rises the module sent, then draws the bar. */
+function stepGrid(signals) {
+  if (!grid.rows.length) return;
+  const count = signals[SIGNAL_BAR_AT + 1];
+  for (let i = 0; i < count; i += 1) {
+    const place = signals[SIGNAL_BAR_AT + 2 + 2 * i];
+    const at = signals[SIGNAL_BAR_AT + 3 + 2 * i];
+    if (at < grid.last) turnBar();
+    grid.last = at;
+    for (const row of grid.rows) if (row.place === place) row.now.push(at);
+  }
+  const bar = signals[SIGNAL_BAR_AT];
+  if (bar >= 0 && bar < grid.last) turnBar();
+  if (bar >= 0) grid.last = bar;
+  drawGrid(bar);
+}
+
+/** Draws the grid, its playhead at `bar` (-1 while the clock stands). */
+function drawGrid(bar) {
+  const canvas = $("grid");
+  const ratio = window.devicePixelRatio || 1;
+  const width = canvas.clientWidth || 720;
+  const rowHeight = 22;
+  const labelWidth = 96;
+  const height = rowHeight * grid.rows.length + 8;
+  if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    canvas.style.height = `${height}px`;
+  }
+  const draw = canvas.getContext("2d");
+  draw.setTransform(ratio, 0, 0, ratio, 0, 0);
+  draw.fillStyle = "#ffffff";
+  draw.fillRect(0, 0, width, height);
+  const span = width - labelWidth - 8;
+  const step = span / GRID_STEPS;
+  const x = (at) => labelWidth + (at / BAR_PARTS) * span;
+  for (let s = 0; s <= GRID_STEPS; s += 1) {
+    draw.fillStyle = s % (GRID_STEPS / BEATS_A_BAR) === 0 ? "#b0b3b8" : "#e3e5e8";
+    draw.fillRect(Math.round(labelWidth + s * step), 4, 1, height - 8);
+  }
+  draw.font = "12px system-ui, sans-serif";
+  draw.textBaseline = "middle";
+  grid.rows.forEach((row, index) => {
+    const top = 4 + index * rowHeight;
+    draw.fillStyle = "#1b2631";
+    draw.fillText(row.label, 6, top + rowHeight / 2);
+    const colour = GRID_COLOURS[row.kind];
+    const mark = (at, alpha) => {
+      draw.globalAlpha = alpha;
+      draw.fillStyle = colour;
+      draw.beginPath();
+      draw.roundRect(x(at) + 1, top + 4, Math.max(3, step * 0.7), rowHeight - 8, 3);
+      draw.fill();
+    };
+    // The bar before, where the playhead has not come yet.
+    for (const at of row.before) if (bar < 0 || at > bar) mark(at, 0.25);
+    for (const at of row.now) mark(at, 1);
+    draw.globalAlpha = 1;
+  });
+  if (bar >= 0) {
+    draw.fillStyle = "#c0392b";
+    draw.fillRect(Math.round(x(bar)), 2, 2, height - 4);
+  }
+}
+
+/** Draws the module's map, the flowchart text `oc-websim` wrote. */
+async function drawMap(text) {
+  mapText = text;
+  $("map-copy").disabled = !text;
+  if (!text) {
+    $("map-status").textContent = "the module did not answer: nothing to draw";
+    return;
+  }
+  $("map-status").textContent = "drawing…";
+  try {
+    const mermaid = await loadMermaid();
+    mapRenders += 1;
+    const { svg } = await mermaid.render(`patch-map-${mapRenders}`, text);
+    const map = $("map");
+    map.innerHTML = svg;
+    map.hidden = false;
+    mapLights = readLights(text, map);
+    $("map-status").textContent = "";
+  } catch (error) {
+    $("map-status").textContent = `not drawn: ${error.message}`;
+  }
 }
 
 function showBanner(text) {
@@ -1023,8 +1348,36 @@ function readFile(input, kind) {
   const file = input.files[0];
   input.value = "";
   if (!file) return;
-  file.arrayBuffer().then((bytes) => send({ op: "load", kind, bytes }));
+  file.arrayBuffer().then((bytes) => {
+    if (kind === "patches" && isPatchFile(bytes)) send({ op: "loadPatchFile", bytes });
+    else send({ op: "load", kind, bytes });
+  });
 }
+
+/**
+ * Whether `bytes` are a patch file, the text `cargo probe save` writes,
+ * rather than a patches image: text in UTF-8 with no zero byte, where a
+ * flash image is mostly erased bytes and zeros.
+ */
+function isPatchFile(bytes) {
+  const view = new Uint8Array(bytes);
+  if (!view.length || view.includes(0)) return false;
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(view);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** What the page says of a patch file the module loaded, by its result. */
+const PATCH_FILE_VERDICT = {
+  0: "patch file loaded",
+  1: "patch file loaded, but for what the module does not have:",
+  [-1]: "that file is neither a patches image nor a patch file:",
+  [-2]: "the module is not running",
+  [-3]: "the patch file loaded only in part:",
+};
 
 function main() {
   loadGuides();
@@ -1073,6 +1426,29 @@ function main() {
   $("restart").addEventListener("click", () => {
     if (running) send({ op: "reset" });
     else boot();
+  });
+  $("map-draw").addEventListener("click", () => {
+    mapWanted.draw = true;
+    send({ op: "map" });
+  });
+  $("grid-follow").addEventListener("click", () => {
+    if (grid.rows.length) {
+      stopRhythms();
+      return;
+    }
+    mapWanted.grid = true;
+    send({ op: "map" });
+  });
+  $("map-live").addEventListener("change", (event) => {
+    if (!event.target.checked) unlightMap();
+  });
+  $("map-copy").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(mapText);
+      $("map-status").textContent = "copied";
+    } catch {
+      $("map-status").textContent = "the browser refused the clipboard";
+    }
   });
   $("export-settings").addEventListener("click", () => {
     pendingDownload = "settings";

@@ -2,6 +2,7 @@
 //! mock engine: saved, written as TOML, read back, the module changed, the
 //! file loaded, and the module saved again as it was.
 
+#![cfg(feature = "file")]
 #![expect(
     clippy::unwrap_used,
     reason = "a test's panic is its failure report, helpers included"

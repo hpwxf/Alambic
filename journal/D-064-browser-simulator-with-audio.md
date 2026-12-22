@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-064 |
-| **Date** | 2026-12-20 (last revision, [R5](#r5)) |
+| **Date** | 2026-12-22 (last revision, [R7](#r7)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `a6a7f14` (this entry, `oc-websim`, the split of `oc-sim`), `ddac0ee` (the page, `cargo xtask web`, CI); revisions: `ba2a895` ([R2](#r2)); [R3](#r3) with the guide panel; [R4](#r4) with `CATALYST`'s catalogue and the panel's Back; [R5](#r5): branch `shared-sources` |
+| **Commits** | `a6a7f14` (this entry, `oc-websim`, the split of `oc-sim`), `ddac0ee` (the page, `cargo xtask web`, CI); revisions: `ba2a895` ([R2](#r2)); [R3](#r3) with the guide panel; [R4](#r4) with `CATALYST`'s catalogue and the panel's Back; [R5](#r5): branch `shared-sources`; [R6](#r6) and [R7](#r7): branch `patch-map` |
 | **Relations** | a third host of the simulator of D-013, on the single core of D-002; plays the outputs at the host's rate as Rack does (D-015, D-040, D-042); built and published with the browser tools of D-031 and D-034; the speed-critical levels of D-038 |
 
 ## 1. Context
@@ -33,6 +33,9 @@ what a setting or a port does. Each applet's guide (D-063) says it, in the repos
 
 A demo captured on a module shows what was played on it, not what the module can do: the shared sources
 (D-074) need demos written for the page, their links explained ([R5](#r5)).
+
+A patch links its applets, the clock, the cells and the jacks in more ways than one screen shows: a visitor sees
+one applet's page at a time, never the whole of what drives what ([R6](#r6)).
 
 ## 2. Options considered
 
@@ -79,6 +82,22 @@ A demo captured on a module shows what was played on it, not what the module can
   shows the guide of the applet with the focus, which the module reports with its levels;
 * a link to the guide as GitHub renders it in the repository;
 * the Markdown rendered in the browser, by a script of the page.
+
+**How a visitor loads a patch file** ([R7](#r7)):
+
+* **the TOML read in the module**, by `oc-probe`'s own reader, then loaded through the server as `cargo probe
+  load` does, from the button that loads a patches image, which tells the two apart;
+* a button of its own;
+* the TOML read by a script of the page and sent as requests.
+
+**How the page shows the whole patch** ([R6](#r6)):
+
+* **a flowchart drawn by Mermaid**, its text written in Rust from the patch the simulator runs, read by the probe's
+  client over the module's own server in memory; Mermaid loaded from a CDN when the map is first drawn, or kept in
+  the repository, or fetched by the build;
+* a Graphviz drawing: its layout is better, but it runs in the browser only as a module of its own of several
+  megabytes, and its text pastes nowhere;
+* a drawing of the page's own, laid out by hand: a layout engine to write and keep.
 
 ## 3. Decision
 
@@ -142,6 +161,42 @@ history: a link to another page of the guides opens in it, replaced, and its own
 the pages it left, then to the list of the guides, where it stops; a guide the module chooses starts that history afresh
 ([R4](#r4)).
 
+The page draws the **patch map** on demand ([R6](#r6)): *Draw the
+patch* asks the worklet, which calls `oc_sim_patch_map`. `oc-websim` reads the patch the simulator runs as `cargo probe
+save` reads a module's, `oc_probe::patch::save` over the module's own server, through a cable in memory that never
+ticks: every request of the session reads, and the server answers a read as it receives it, so the time, the sound
+and the patch stay as they were, and a request left unanswered fails the map rather than wait. `oc_probe::map::mermaid`
+writes the patch as a Mermaid flowchart: a node per slot, the clock, each cell in use with its settings, each jack
+read or written; an edge per link, grey for an input, red and dashed for an assignment with its mode or its
+operations, blue for an output to its jack. It works from the patch file's structure, so it draws a file as well.
+The page loads Mermaid the first time it draws, from jsDelivr, at a pinned version checked against its digest
+(Subresource Integrity), and offers the text to copy.
+
+*Load patches…* also takes a **patch file** ([R7](#r7)): a file that is text in UTF-8 with
+no zero byte is one, anything else a patches image as before. `oc_sim_load_patch_file` reads it with
+`oc_probe::patch::Patch::from_toml` (`oc-probe`'s feature `file`, which its command line takes too) and loads it
+through the server over the cable that never ticks (`oc_websim::patch_file`): what the module runs is replaced, its
+slots and the patches the browser keeps are not; what the module lacks is passed over and listed in the page's note,
+and a text that is no patch file changes nothing.
+
+The map is **live** while *Live* is ticked: each edge has an identifier (`e0@-->`), and a comment of the map names
+the source it carries as the patch file does (`%% source e0 1:TRG1`); `oc-websim` adds the place of each source in
+its signals block (`%% signal 1:TRG1 0`). `oc_websim::signals` takes, after every tick, the level of each slot's
+output port, each cell, each input jack, the clock at each of its ratios and its reset, and counts each one's rises
+above the level an input reads as a trigger; `oc_sim_signals` hands the block to the worklet, which sends it with
+each view and resets the counts. The page dims an edge at rest, lights it with its source's level and flashes it on
+a rise; a source's node and an output jack glow the same way, and the clock's node flashes on its beat, which the
+map names (`%% beat 76`), whatever ratio its edges read. The map reads the patch without the applets' own state,
+which draws no link.
+
+The **rhythm grid** follows the sources the patch's trigger inputs read: the map says which edges reach one (`%%
+trigger e3`), from the applets' descriptions (a port's `trigger`), a cell's `IN` as an `ENV` or a `S&H`, an `LFO`'s
+`RESET`, the clock's `SOURCE` and `RESET`, a `S&H`'s `IN` when it samples rather than tracks; a level read, a `S&H`'s `SOURCE` or an `LFO`'s `SYNC`, is no rhythm. A
+row each signal, however many edges carry it or name it (`CLK` and `CLKx1`), the bar of four beats in sixteenths, and each rise placed where it fell. The block carries, after
+the counts, the clock's place in the bar (the phase of `CLK/4`) and each rise since the last read with its place in
+the bar, at most 128 a read; a rise while the clock stands is counted but not placed. The page keeps the bar playing
+and, faint, the bar before until a red playhead passes it.
+
 `oc-websim` compiles at `opt-level = 3`: the tick and the per-sample path run in the audio callback (D-038).
 
 ## 4. Why
@@ -161,8 +216,13 @@ the pages it left, then to the list of the guides, where it stops; a guide the m
   −3.3 V to +6.6 V where the core reads −3 333 to +6 665 mV); an export is the core's value, tested once.
 * **Demos built with the page**: the patch goes through the same server and the same client as on the module, so the
   demo plays what the module plays from the same file, and a patch the simulator cannot load fails the build, not the
-  visit. The module stays import-free and small: no TOML reader in it. The module's flash holds the saved slots only,
-  not the patch playing, and would need a new probe request.
+  visit, and the image is built before the visit. The module's flash holds the saved slots only, not the patch
+  playing, and would need a new probe request.
+* **A visitor's patch file read in the module** ([R7](#r7)): asked for, on the button that
+  already loads patches, the format told apart; the reader is the probe's own, so the page reads what `cargo probe
+  load` reads, formats before included, and passes over what it does. A script of the page would be a second reader
+  to keep in step. The reader costs the module about 490 KiB (990 to 1 480 KiB), most of it `toml`'s parser and
+  its `serde` code at the module's `opt-level = 3`.
 * **A demo composed as well as captured** ([R5](#r5)): asked for to show the shared
   sources at work; its links are written in the file's comments, which a capture does not have.
 * **Built in the boot splash rather than playing** ([R5](#r5)): nothing plays there, so
@@ -179,6 +239,21 @@ the pages it left, then to the list of the guides, where it stops; a guide the m
 * **The applet from the module rather than from the screen or the page's own count**: the focus is the engine's
   state, which the page cannot read from the pixels; an index of `AppId::ALL` with the build's own map keeps the
   names out of JavaScript, as the input range is.
+* **The map from the probe's reading rather than from the engine directly** ([R6](#r6)):
+  the patch as `cargo probe save` reads it is the one the module, the simulator and a file share, with the names
+  the file gives; a second reading of the engine would be a second description of the patch to keep in step. The
+  client and its tables cost the module about 210 KiB (751 to 961 KiB).
+* **Mermaid rather than Graphviz** ([R6](#r6)): asked for after
+  both were tried on the demos; its text pastes into a Markdown file, where GitHub draws it.
+* **The levels and the rises rather than the levels alone** ([R6](#r6)): a trigger lasts a
+  few milliseconds and the page sees sixty views a second; a level would show most triggers never. The sources are
+  read after the tick, from the bus the applets read, so the map shows what an input of the patch reads.
+* **Each rise placed by the module rather than by the page** ([R6](#r6)): the page sees a
+  rise a view after it fell, up to 17 ms, a sixteenth at 220 BPM; the place in the bar at the tick is exact. Four
+  beats a bar: the patch has no metre, and `CLK/4` is the bar the clock gives.
+* **From a CDN, loaded on demand** ([R6](#r6)): chosen by the user over a copy of 2.5 MB in
+  the repository and a download by the build. The page keeps working offline but for the map; the digest refuses a
+  file changed on the CDN; nothing is fetched until a visitor asks for a map.
 * **A monitor rather than raw outputs**: a CV output carries a constant level, a pitch or a held voltage, which
   would push the speakers and click on every change. Four outputs do not fit two channels without a choice of where
   each goes.
@@ -190,6 +265,11 @@ the pages it left, then to the list of the guides, where it stops; a guide the m
 * `wasm-bindgen` generating glue that loads in a worklet: the raw ABI could give way to it, as in `oc-web`.
 * A need to hear the outputs with their constant part, for a DC-coupled interface: the high-pass filter would
   become a choice per output.
+* The CDN failing visitors, or a visitor wanting the page entirely offline: Mermaid would be fetched by the build
+  and published with the page.
+* A patch in another metre than four beats: the grid would take the bar's length as a setting.
+* More than 128 rises in a sixtieth of a second: the block would carry more, or the worklet would read it more
+  often.
 * Visitors wanting the guide of the applet under the app menu's cursor, to choose one: the engine would report the
   menu's selection too.
 
@@ -265,3 +345,31 @@ the pages it left, then to the list of the guides, where it stops; a guide the m
 * A demo's `NOTES` may redraw steps as it plays. The build read the patch, stored it and read it again with the applets
   playing, so a step redrawn in between made it fail ("the patch saved from the image differs"). It now happens in the
   boot splash, where nothing plays (`a_demo_that_never_repeats_builds_as_its_file_has_it`, `xtask/src/demos.rs`).
+
+<a id="r6"></a>
+
+### R6 — 2026-12-22: the patch map
+
+* Asked for: a view of the whole patch, its applets, the clock, the cells and the routing, as a diagram; Mermaid's
+  drawing preferred to Graphviz's once both were shown on the demos. Mermaid from a CDN, loaded on opening, chosen by
+  the user.
+* Added the option "how the page shows the whole patch" to field 2, the patch map to field 3, its reasons to field 4,
+  two signals to field 5; then the live map: its signals block, its comments, the page lighting the drawing; then
+  the rhythm grid: the clock watched at each ratio, each rise placed in the bar.
+* The map is written by `oc_probe::map` (`crates/oc-probe/tests/map.rs`) and read off the simulator by
+  `oc_websim::map`, whose test loads a patch and checks the map shows it with the simulator's tick count unchanged
+  and each source's place. `oc_websim::signals`' tests count each rise once until read and give every source a
+  place of its own, and place each rise in the bar where it fell, none while the clock stands; the session through
+  the exports counts the clock's beats.
+
+<a id="r7"></a>
+
+### R7 — 2026-12-22: a patch file loaded by the page
+
+* Asked for: loading a patch file, the `.toml` of `cargo probe save` or of a demo, in the simulator, from the
+  button that loads a patches image, which tells the two formats apart.
+* Field 2 gains the option; field 3 the load and how the page tells a patch file from an image; field 4 its reason
+  and its cost, and the reason for the demos built with the page loses "no TOML reader in it", no longer true.
+* `oc-probe`'s patch file moves from its `cli` feature to a feature `file`, which `cli` takes. `oc_websim::patch_file`'s
+  tests load a demo, pass over an applet and a table the module does not know and say them, and leave the patch as
+  it was for a text that is no patch file; the session through the exports loads a file and refuses one.

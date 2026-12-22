@@ -224,7 +224,11 @@ cargo xtask web          # dist/web/ and dist/web/sim/; fails if the module impo
 simulator's; clicks, holds and long presses; the inputs' shapes and the
 scopes; flash images kept across a restart; a session through the exports;
 a recording replaying what the page played; the CV range, frame count, inbox
-cap and status as the scripts read them. `cargo test -p xtask` renders every
+cap and status as the scripts read them; the patch map of a patch loaded,
+drawn without a tick (`map.rs`), each source's rises counted until read and
+placed in the bar (`signals.rs`), a patch file loaded, what the module
+lacks said, a text that is no patch refused (`patch_file.rs`), and `oc-probe`'s map of the demos
+(`crates/oc-probe/tests/map.rs`). `cargo test -p xtask` renders every
 applet's guide for the page (`xtask/src/guides.rs`), loads every demo
 through the probe server over the simulator and builds its image
 (`demos.rs`), and checks the page's URLs are stamped (`web.rs`,
@@ -353,6 +357,27 @@ scenario.
    `ACIDITY`'s line on the sixteenths, ducking under the first rhythm.
    `?demo=groove`: kick, backbeat snare and hats, the same every bar,
    accented hits louder, some hats open.
+8. The patch map. `?demo=electro`, *Power on*, *Draw the patch*: the four
+   applets, the clock at 120 BPM, the cells `G1` to `G5`, and the jacks `A`,
+   `B`, `C`; `G2`'s five red assignments to `MORTAR`, `CATALYST`'s `TRG2`
+   clocking `NOTES`; the sound uninterrupted. *Live*: `G3`'s `GATE` and
+   `CATALYST`'s triggers flash in time, `G1` and `G2` glow on each strike,
+   `CLK` on each beat, the jacks `A`, `B`, `C` with their outputs; *Live*
+   off: the drawing at rest. *Follow the rhythms*: rows `CLK /4`, `CLK x2`,
+   `CLK x4`, `@1 ACC2`, `@1 TRG1`, `@1 TRG2`, `@1 TRG4`, `G3`, and no row
+   for `G4` and `G5`'s `SYNC`; `CLK x4` and `G3` on every sixteenth, `TRG1` ten hits in a bar of 16 steps, the playhead
+   sweeping, the bar before faint ahead of it. *Copy as Mermaid* pasted on
+   mermaid.live draws the same. With the network off, a reload, *Power on*:
+   the module plays, *Draw the patch* says Mermaid could not be loaded; the
+   network back, it draws.
+9. *Load patches…* with `web/sim/demos/groove.toml`: the note says *patch
+   file loaded*, `WEAVE` and three `MORTAR` play, the patches kept are
+   still listed on the patch page. A `.toml` naming an applet the module
+   lacks: loaded, the note lists it. A text file that is no patch: the
+   banner refuses it, the module plays on. A patches image still loads as
+   one. A map drawn and a grid followed redraw on the patch loaded. (A
+   demo's file leaves the outputs' routes as they were: *Play the demo*
+   sets them, not the file.)
 
 **Does not prove:** that the module sounds the same: it plays at 47 619 Hz
 through its analog stages, the page at the sound card's rate through a

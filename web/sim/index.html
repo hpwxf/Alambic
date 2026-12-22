@@ -108,7 +108,10 @@
       <h3>Settings and patches</h3>
       <p class="hint">What the module saves to its flash (<em>SAVE</em> on the settings screen, the
         patch page) is kept in this browser and comes back on the next visit. The files are the ones
-        <code>cargo sim run --settings</code> and <code>--patches</code> read.</p>
+        <code>cargo sim run --settings</code> and <code>--patches</code> read. <em>Load patches…</em>
+        also takes a patch file, the <code>.toml</code> of <code>cargo probe save</code> or of a
+        demo: it replaces what the module runs, as <code>cargo probe load</code> does, and leaves
+        the patches kept here as they are.</p>
       <div class="row">
         <button id="export-settings" disabled>Download settings</button>
         <button id="export-patches" disabled>Download patches</button>
@@ -117,6 +120,38 @@
         <button id="forget" disabled>Forget them</button>
       </div>
       <p id="note" class="status"></p>
+    </section>
+
+    <section class="panel" aria-label="Patch map">
+      <h3>Patch map</h3>
+      <div class="row">
+        <button id="map-draw" disabled>Draw the patch</button>
+        <button id="map-copy" disabled>Copy as Mermaid</button>
+        <label title="Light each link with what it carries, as the module plays"><input id="map-live" type="checkbox" checked> Live</label>
+        <span id="map-status" class="status"></span>
+      </div>
+      <div id="map" class="map" hidden></div>
+      <p class="hint">The patch running now: the applets by slot, the clock, the cells G1 to G12 and
+        the jacks, and what links them. A grey arrow feeds an input, from a trigger or a CV; a red
+        dashed one is a setting's CV assignment, its mode or operations said; a blue one takes an
+        output to its jack. <em>Live</em> lights each link and source with the level it carries
+        and flashes it on each trigger; the clock flashes on its beat, whatever its ratio. Draw
+        again after changing the patch. The text is Mermaid's: <em>Copy as Mermaid</em> pastes it in a
+        Markdown file or on mermaid.live. Mermaid itself is loaded from jsDelivr the first time
+        you draw, the one part of this page that needs the network.</p>
+    </section>
+
+    <section class="panel" aria-label="Rhythm grid">
+      <h3>Rhythm grid</h3>
+      <div class="row">
+        <button id="grid-follow" disabled>Follow the rhythms</button>
+        <span id="grid-status" class="status"></span>
+      </div>
+      <canvas id="grid" class="grid" hidden aria-label="Where each rhythm of the patch strikes in the bar"></canvas>
+      <p class="hint">A row for each signal an input of the patch reads as a trigger: the clock
+        at its ratios, an applet's port, a cell, a jack; not a level an input follows. Each strike is placed in the bar,
+        four beats of the clock from its start, where it fell; the bar before stays faint until the
+        red playhead passes it. Follow again after changing the patch.</p>
     </section>
 
     <section class="panel" aria-label="Recording">

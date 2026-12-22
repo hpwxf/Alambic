@@ -10,6 +10,8 @@
 
 /** Length of `oc_sim_status`'s block, in i32. */
 const STATUS_LEN = 20;
+/** Length of `oc_sim_signals`' block, in i32 (`crates/oc-websim/src/signals.rs`). */
+const SIGNALS_LEN = 430;
 /** Values in `oc_sim_scope`'s block: four outputs, 128 pairs of extremes. */
 const SCOPE_LEN = 4 * 2 * 128;
 /** Pixels of the screen. */
@@ -113,10 +115,24 @@ class AlambicProcessor extends AudioWorkletProcessor {
         if (!message.on) this.port.postMessage({ type: "scenario", bytes: this.outbox(len) });
         break;
       }
+      case "map":
+        this.port.postMessage({ type: "map", bytes: this.outbox(x.oc_sim_patch_map()) });
+        break;
       case "images": {
         const settings = this.outbox(x.oc_sim_settings_image());
         const patches = this.outbox(x.oc_sim_patches_image());
         this.port.postMessage({ type: "images", which: message.which, settings, patches });
+        break;
+      }
+      case "loadPatchFile": {
+        const len = message.bytes.byteLength;
+        const at = x.oc_sim_inbox(len);
+        if (at) new Uint8Array(x.memory.buffer, at, len).set(new Uint8Array(message.bytes));
+        const result = at ? x.oc_sim_load_patch_file(len) : -1;
+        const note = at
+          ? this.outbox(x.oc_sim_outbox_len())
+          : new TextEncoder().encode("the file is too large");
+        this.port.postMessage({ type: "patchFileLoaded", result, note });
         break;
       }
       case "load":
@@ -204,13 +220,15 @@ class AlambicProcessor extends AudioWorkletProcessor {
     const status = new Int32Array(x.memory.buffer, statusAt, STATUS_LEN).slice();
     const scopeAt = x.oc_sim_scope();
     const scope = new Int16Array(x.memory.buffer, scopeAt, SCOPE_LEN).slice();
-    const view = { type: "view", pixels, status, scope };
+    const signalsAt = x.oc_sim_signals();
+    const signals = new Int32Array(x.memory.buffer, signalsAt, SIGNALS_LEN).slice();
+    const view = { type: "view", pixels, status, scope, signals };
     const unsaved = x.oc_sim_take_unsaved();
     if (unsaved & 1) view.settings = this.outbox(x.oc_sim_settings_image());
     if (unsaved & 2) view.patches = this.outbox(x.oc_sim_patches_image());
     const note = x.oc_sim_take_note();
     if (note) view.note = this.outbox(note);
-    const transfer = [pixels.buffer, status.buffer, scope.buffer];
+    const transfer = [pixels.buffer, status.buffer, scope.buffer, signals.buffer];
     for (const key of ["settings", "patches", "note"]) {
       if (view[key]) transfer.push(view[key].buffer);
     }
