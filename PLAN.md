@@ -16,7 +16,7 @@ côté, pour qu'une session ne recharge que ce dont elle a besoin (journal/D-001
 | `journal/` | ADR, une par décision d'architecture ; `README.md` : format, et **l'index des décisions en vigueur**, seule liste des décisions actées |
 | `docs/plan/roadmap.md` | étapes à venir, questions ouvertes |
 | `docs/plan/avancement/etape-N.md` | une étape : bilan, lots faits (versés dès qu'ils sont faits), mesures, réserves ; `rapport-etape-7-chemin-audio.md`, le récit détaillé de l'étape 7 |
-| `docs/plan/avancement/` (autres fichiers) | hors étape : `nettoyage-audio`, `pile-38`, `budget-memoire`, `entrees-issue-42`, `sonde-patchs`, `caches`, `economiseur`, `geste-encodeurs`, `douze-cellules` |
+| `docs/plan/avancement/` (autres fichiers) | hors étape : `nettoyage-audio`, `pile-38`, `budget-memoire`, `entrees-issue-42`, `sonde-patchs`, `caches`, `economiseur`, `geste-encodeurs`, `douze-cellules`, `version-0-9` |
 | `docs/plan/etape-N-*.md` | plan d'une étape en cours, retiré à sa clôture (aucune en cours ; le dernier retiré : 28) |
 | `.junie/plans/oc-rust-firmware-foundation.md` | plan de l'étape 0 |
 | `docs/hardware.md`, `docs/audio/` | le matériel du module et ses mesures ; étude audio (base de D-023) |
@@ -64,5 +64,5 @@ Le bilan complet de chaque étape est en tête de son fichier d'avancement.
 | **25** — `CONTOUR` (2026-12-12 → 12-13) | ✅ générateur d'enveloppes multi-modèles (9 modèles) et modulateur CV, catégorie `MODULATION`, FlexRAM 10 / 6 | [etape-25](docs/plan/avancement/etape-25.md) |
 | **26** — `CATALYST` (2026-12-15 → 12-21) | ✅ quatre voies de triggers tirées d'un motif, accents, dans le style du Multi Repetitor | [etape-26](docs/plan/avancement/etape-26.md) |
 | **27** — `MORTAR` (2026-12-16 → 12-21) | ✅ applet de percussion, une voix par instance, la grosse caisse en neuf modèles | [etape-27](docs/plan/avancement/etape-27.md) |
-| **28** — sources partagées (2026-12-19 → 12-21) | ✅ horloge globale `CLK`, cases `G1`–`G8` (nombre, LFO, enveloppe, S&H, VCA) lues par toute entrée, ports mis en forme, une app qui se lit elle-même | [etape-28](docs/plan/avancement/etape-28.md) |
+| **28** — sources partagées (2026-12-19 → 12-21) | ✅ horloge globale `CLK`, cases `G1`–`G8` (nombre, LFO, enveloppe, S&H, VCA) lues par toute entrée, ports mis en forme, une app qui se lit elle-même ; **0.9.0** (avec les étapes 25 à 27 et le travail hors étape), les formats de 0.8.0 lus seulement par une image à part (D-077) | [etape-28](docs/plan/avancement/etape-28.md) |
 

@@ -951,6 +951,10 @@ on the host (`crates/oc-core/tests/version.rs`, `patch.rs`, `settings.rs`'s
 unit tests, scenario `version_page.scn`); here, with what v0.8.0 really left
 in the flash:
 
+Steps 1 to 6 and 8 flash this firmware built with `formats-0.8`
+(`cargo xtask flash --features formats-0.8`), which v0.9.0 leaves off by
+default (journal/D-077); step 7, the default one.
+
 1. Settings saved by v0.8.0 (format 5), this firmware flashed: after the
    splash, the notice `OLDER FORMAT`, `SETTINGS` `5` and `7` in inverse
    video, the applet playing behind it.
@@ -967,11 +971,12 @@ in the flash:
    README ("Patches") lists. A file v0.8.0's `cargo probe save` made loads
    with this `cargo probe load`, renamed as README says.
 7. **Formats too old** (journal/D-077): v0.8.0's settings and a format-1
-   patch as in step 1, then `cargo xtask flash --no-default-features`: the
+   patch as in step 1, then the default image (`cargo xtask flash`): the
    notice, then `VERSION` with `TOO OLD: SAVE IN SETUP`; the right click does
-   nothing, the module runs on the defaults, the slot reads `????`. This
-   firmware flashed again, without saving: the settings and the patch come
-   back.
+   nothing, the module runs on the defaults, the slot reads `????`. The
+   firmware with `formats-0.8` flashed again, without saving: the settings and
+   the patch come back; once both migrated (steps 4 and 6), the default
+   image loads them.
 8. **Format 6** (journal/D-077), on a module last saved by a build of
    `master` before format 7, its calibration done: this firmware flashed,
    the notice shows `SETTINGS` `6` / `7`; the calibration and the other

@@ -20,13 +20,18 @@ serde.workspace = true
 # The formats of the releases before this one that the core reads
 # (journal/D-077), each converted to the current ones; they
 # add up. By default the release before, as the firmware, which is short of
-# room; `all-formats` for a backend that is not.
-default = ["formats-0.8"]
-all-formats = ["formats-0.8"]
+# room (v0.9.0 is the exception: its own formats alone, v0.8.0's on
+# demand); `all-formats` for a backend that is not.
+default = ["formats-0.9"]
+all-formats = ["formats-0.8", "formats-0.9"]
 # What firmware v0.8.0 wrote, and what was written in development after it:
 # the settings of formats 5 and 6, the patches of formats 1 and 2
-# (`oc_core::formats::v0_8`).
+# (`oc_core::formats::v0_8`). Off by default since v0.9.0.
 "formats-0.8" = ["converters"]
+# What firmware v0.9.0 wrote, once the next format changes: nothing yet,
+# v0.9.0's formats being the current ones. It takes `converters` with its
+# first converter (alone, the helpers are unused).
+"formats-0.9" = []
 # The reading helpers every release's converter shares: implied by each
 # `formats-X.Y`, never asked for alone (alone, its helpers are unused and
 # `-D warnings` refuses them).

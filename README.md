@@ -368,20 +368,29 @@ its patch: migrating matters on the module and in the simulators.
 The firmware reads the settings and patches its own release writes, and by
 default those of the release before (journal/D-077); what it
 reads, it converts to its own format when loading, and migrates when asked
-([above](#version)). The formats of each release before are a Cargo feature,
-`formats-X.Y`; they add up: build with more to read further back (`cargo
-xtask flash --features formats-0.y`), or with `--no-default-features` to read
-the current formats alone. VCV Rack and the simulators read every release's
-formats. A format written in development after a release, never released
-itself, is read with that release's (settings 6, after v0.8.0, which builds
-of `master` wrote). The formats of v0.7.0 and before have no feature: no
-build reads them.
+([above](#version)). v0.9.0 is the exception: by default it reads its own
+formats alone, not v0.8.0's. The formats of each release before are a Cargo
+feature, `formats-X.Y`; they add up: build with more to read further back
+(`cargo xtask flash --features formats-0.8`), or with
+`--no-default-features` to read the current formats alone. VCV Rack and the
+simulators read every release's formats. A format written in development
+after a release, never released itself, is read with that release's
+(settings 6, after v0.8.0, which builds of `master` wrote). The formats of
+v0.7.0 and before have no feature: no build reads them.
 
-| Firmware | Settings written | Patches written | USB protocol | Reads by default |
-|----------|------------------|-----------------|--------------|------------------|
-| v0.7.0   | 1                | none            | 10           | settings 1 |
-| v0.8.0   | 5                | 1               | 14           | settings 5; patches 1 |
-| next     | 7                | 3               | 24           | settings 7, 6, 5; patches 3, 2, 1 (`formats-0.8`) |
+| Firmware | Settings written | Patches written | USB protocol | Reads by default | Reads with `formats-0.8` |
+|----------|------------------|-----------------|--------------|------------------|--------------------------|
+| v0.7.0   | 1                | none            | 10           | settings 1 | |
+| v0.8.0   | 5                | 1               | 14           | settings 5; patches 1 | |
+| v0.9.0   | 7                | 3               | 24           | settings 7; patches 3 | settings 6, 5; patches 2, 1 |
+
+**Updating from v0.8.0.** The release's default image does not read what
+v0.8.0 left in the flash: flashed straight, the module starts on the
+default settings, uncalibrated, its patches `????`, nothing lost. To keep
+them, build and flash first, from v0.9.0's source, a firmware that reads
+them (`cargo xtask flash --features formats-0.8`; the release ships no such
+image), migrate the settings on `VERSION` and each patch with `MIGRATE`
+([above](#version)), then flash the release's default image.
 
 A format older than every one read is shown too old on `VERSION`: its
 settings are not loaded, the defaults in use; its patches stay in their
@@ -551,9 +560,9 @@ settings are never part of a patch. A save or a load rests the outputs for a few
 <details>
 <summary>Patches of an older format, and where patches are kept</summary>
 
-An update that changes the format of the patches, as the one after version
-0.8.0 does, still reads those of the release before
-([Formats by version](#formats-by-version)): it lists them by name, `LOAD`
+An update that changes the format of the patches still reads those of the
+release before ([Formats by version](#formats-by-version)); for v0.9.0, a
+firmware built with `formats-0.8` reads v0.8.0's: it lists them by name, `LOAD`
 converts one then loads it, and `MIGRATE`, the first action on such a slot,
 asks `SURE?` then writes it back in the current format, the patch playing
 left as it is. The names changed since are passed over, as below.
