@@ -79,6 +79,10 @@ module tool of this release.
   (journal/D-064) ([#128](https://github.com/hpwxf/Alambic/pull/128),
   [#130](https://github.com/hpwxf/Alambic/pull/130),
   [#133](https://github.com/hpwxf/Alambic/pull/133)).
+- The browser simulator draws the patch running as a map: the applets, the
+  clock, the cells and the jacks, and every trigger, assignment and output
+  between them, drawn by Mermaid, loaded from jsDelivr when first drawn;
+  its text can be copied (journal/D-064).
 - `cargo probe slots`, `cargo probe slot save|load|rename|delete|check` and
   `cargo probe settings-save` drive the module's patch slots and settings
   from a computer (journal/D-060)

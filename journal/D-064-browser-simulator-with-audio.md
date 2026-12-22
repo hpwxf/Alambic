@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-064 |
-| **Date** | 2026-12-20 (last revision, [R5](#r5)) |
+| **Date** | 2026-12-22 (last revision, [R-new-patchmap](#r-new-patchmap)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `a6a7f14` (this entry, `oc-websim`, the split of `oc-sim`), `ddac0ee` (the page, `cargo xtask web`, CI); revisions: `ba2a895` ([R2](#r2)); [R3](#r3) with the guide panel; [R4](#r4) with `CATALYST`'s catalogue and the panel's Back; [R5](#r5): branch `shared-sources` |
+| **Commits** | `a6a7f14` (this entry, `oc-websim`, the split of `oc-sim`), `ddac0ee` (the page, `cargo xtask web`, CI); revisions: `ba2a895` ([R2](#r2)); [R3](#r3) with the guide panel; [R4](#r4) with `CATALYST`'s catalogue and the panel's Back; [R5](#r5): branch `shared-sources`; [R-new-patchmap](#r-new-patchmap): branch `patch-map` |
 | **Relations** | a third host of the simulator of D-013, on the single core of D-002; plays the outputs at the host's rate as Rack does (D-015, D-040, D-042); built and published with the browser tools of D-031 and D-034; the speed-critical levels of D-038 |
 
 ## 1. Context
@@ -33,6 +33,9 @@ what a setting or a port does. Each applet's guide (D-063) says it, in the repos
 
 A demo captured on a module shows what was played on it, not what the module can do: the shared sources
 (D-074) need demos written for the page, their links explained ([R5](#r5)).
+
+A patch links its applets, the clock, the cells and the jacks in more ways than one screen shows: a visitor sees
+one applet's page at a time, never the whole of what drives what ([R-new-patchmap](#r-new-patchmap)).
 
 ## 2. Options considered
 
@@ -79,6 +82,15 @@ A demo captured on a module shows what was played on it, not what the module can
   shows the guide of the applet with the focus, which the module reports with its levels;
 * a link to the guide as GitHub renders it in the repository;
 * the Markdown rendered in the browser, by a script of the page.
+
+**How the page shows the whole patch** ([R-new-patchmap](#r-new-patchmap)):
+
+* **a flowchart drawn by Mermaid**, its text written in Rust from the patch the simulator runs, read by the probe's
+  client over the module's own server in memory; Mermaid loaded from a CDN when the map is first drawn, or kept in
+  the repository, or fetched by the build;
+* a Graphviz drawing: its layout is better, but it runs in the browser only as a module of its own of several
+  megabytes, and its text pastes nowhere;
+* a drawing of the page's own, laid out by hand: a layout engine to write and keep.
 
 ## 3. Decision
 
@@ -142,6 +154,17 @@ history: a link to another page of the guides opens in it, replaced, and its own
 the pages it left, then to the list of the guides, where it stops; a guide the module chooses starts that history afresh
 ([R4](#r4)).
 
+The page draws the **patch map** on demand ([R-new-patchmap](#r-new-patchmap)): *Draw the
+patch* asks the worklet, which calls `oc_sim_patch_map`. `oc-websim` reads the patch the simulator runs as `cargo probe
+save` reads a module's, `oc_probe::patch::save` over the module's own server, through a cable in memory that never
+ticks: every request of the session reads, and the server answers a read as it receives it, so the time, the sound
+and the patch stay as they were, and a request left unanswered fails the map rather than wait. `oc_probe::map::mermaid`
+writes the patch as a Mermaid flowchart: a node per slot, the clock, each cell in use with its settings, each jack
+read or written; an edge per link, grey for an input, red and dashed for an assignment with its mode or its
+operations, blue for an output to its jack. It works from the patch file's structure, so it draws a file as well.
+The page loads Mermaid the first time it draws, from jsDelivr, at a pinned version checked against its digest
+(Subresource Integrity), and offers the text to copy.
+
 `oc-websim` compiles at `opt-level = 3`: the tick and the per-sample path run in the audio callback (D-038).
 
 ## 4. Why
@@ -179,6 +202,15 @@ the pages it left, then to the list of the guides, where it stops; a guide the m
 * **The applet from the module rather than from the screen or the page's own count**: the focus is the engine's
   state, which the page cannot read from the pixels; an index of `AppId::ALL` with the build's own map keeps the
   names out of JavaScript, as the input range is.
+* **The map from the probe's reading rather than from the engine directly** ([R-new-patchmap](#r-new-patchmap)):
+  the patch as `cargo probe save` reads it is the one the module, the simulator and a file share, with the names
+  the file gives; a second reading of the engine would be a second description of the patch to keep in step. The
+  client and its tables cost the module about 210 KiB (751 to 961 KiB), still no TOML reader.
+* **Mermaid rather than Graphviz** ([R-new-patchmap](#r-new-patchmap)): asked for after
+  both were tried on the demos; its text pastes into a Markdown file, where GitHub draws it.
+* **From a CDN, loaded on demand** ([R-new-patchmap](#r-new-patchmap)): chosen by the user over a copy of 2.5 MB in
+  the repository and a download by the build. The page keeps working offline but for the map; the digest refuses a
+  file changed on the CDN; nothing is fetched until a visitor asks for a map.
 * **A monitor rather than raw outputs**: a CV output carries a constant level, a pitch or a held voltage, which
   would push the speakers and click on every change. Four outputs do not fit two channels without a choice of where
   each goes.
@@ -190,6 +222,10 @@ the pages it left, then to the list of the guides, where it stops; a guide the m
 * `wasm-bindgen` generating glue that loads in a worklet: the raw ABI could give way to it, as in `oc-web`.
 * A need to hear the outputs with their constant part, for a DC-coupled interface: the high-pass filter would
   become a choice per output.
+* The CDN failing visitors, or a visitor wanting the page entirely offline: Mermaid would be fetched by the build
+  and published with the page.
+* The map wanting the levels as they move (a live map): the page would colour the drawing from the levels it
+  receives, with the map's text giving each edge its source.
 * Visitors wanting the guide of the applet under the app menu's cursor, to choose one: the engine would report the
   menu's selection too.
 
@@ -265,3 +301,15 @@ the pages it left, then to the list of the guides, where it stops; a guide the m
 * A demo's `NOTES` may redraw steps as it plays. The build read the patch, stored it and read it again with the applets
   playing, so a step redrawn in between made it fail ("the patch saved from the image differs"). It now happens in the
   boot splash, where nothing plays (`a_demo_that_never_repeats_builds_as_its_file_has_it`, `xtask/src/demos.rs`).
+
+<a id="r-new-patchmap"></a>
+
+### R-new-patchmap — 2026-12-22: the patch map
+
+* Asked for: a view of the whole patch, its applets, the clock, the cells and the routing, as a diagram; Mermaid's
+  drawing preferred to Graphviz's once both were shown on the demos. Mermaid from a CDN, loaded on opening, chosen by
+  the user.
+* Added the option "how the page shows the whole patch" to field 2, the patch map to field 3, its reasons to field 4,
+  two signals to field 5.
+* The map is written by `oc_probe::map` (`crates/oc-probe/tests/map.rs`) and read off the simulator by
+  `oc_websim::map`, whose test loads a patch and checks the map shows it with the simulator's tick count unchanged.

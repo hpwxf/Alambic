@@ -119,6 +119,22 @@
       <p id="note" class="status"></p>
     </section>
 
+    <section class="panel" aria-label="Patch map">
+      <h3>Patch map</h3>
+      <div class="row">
+        <button id="map-draw" disabled>Draw the patch</button>
+        <button id="map-copy" disabled>Copy as Mermaid</button>
+        <span id="map-status" class="status"></span>
+      </div>
+      <div id="map" class="map" hidden></div>
+      <p class="hint">The patch running now: the applets by slot, the clock, the cells G1 to G12 and
+        the jacks, and what links them. A grey arrow feeds an input, from a trigger or a CV; a red
+        dashed one is a setting's CV assignment, its mode or operations said; a blue one takes an
+        output to its jack. The text is Mermaid's: <em>Copy as Mermaid</em> pastes it in a
+        Markdown file or on mermaid.live. Mermaid itself is loaded from jsDelivr the first time
+        you draw, the one part of this page that needs the network.</p>
+    </section>
+
     <section class="panel" aria-label="Recording">
       <h3>Record a session</h3>
       <div class="row">

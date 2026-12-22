@@ -113,6 +113,9 @@ class AlambicProcessor extends AudioWorkletProcessor {
         if (!message.on) this.port.postMessage({ type: "scenario", bytes: this.outbox(len) });
         break;
       }
+      case "map":
+        this.port.postMessage({ type: "map", bytes: this.outbox(x.oc_sim_patch_map()) });
+        break;
       case "images": {
         const settings = this.outbox(x.oc_sim_settings_image());
         const patches = this.outbox(x.oc_sim_patches_image());

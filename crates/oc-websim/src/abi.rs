@@ -456,6 +456,16 @@ pub extern "C" fn oc_sim_record(on: u32) -> u32 {
     })
 }
 
+/// Puts the map of the patch the simulator runs in the outbox, a Mermaid
+/// flowchart (UTF-8); returns its length, 0 before a start.
+#[must_use]
+#[unsafe(no_mangle)]
+pub extern "C" fn oc_sim_patch_map() -> u32 {
+    with_sim(0, |sim| {
+        crate::map::patch_map(sim.simulator()).map_or(0, |map| post(map.as_bytes()))
+    })
+}
+
 /// Puts the message of the last panic in the outbox (UTF-8); returns its
 /// length. Callable after the trap the panic caused.
 #[must_use]
@@ -642,6 +652,10 @@ mod tests {
             Some(2_000),
             "B's scope keeps its own span"
         );
+
+        let len = oc_sim_patch_map();
+        let map = String::from_utf8(outbox(len)).unwrap();
+        assert!(map.starts_with("flowchart LR\n"), "{map}");
 
         let len = oc_sim_record(0);
         let text = String::from_utf8(outbox(len)).unwrap();

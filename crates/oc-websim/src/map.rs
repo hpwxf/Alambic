@@ -1,0 +1,127 @@
+//! The patch the simulator runs, drawn as a Mermaid flowchart for the page
+//! (journal/D-064).
+//!
+//! The patch is read as `cargo probe save` reads a module's: the probe's
+//! client asks the module's own server, here over the simulator in memory.
+//! Every request it makes only reads, and the server answers a read as it
+//! receives it, so the session never ticks the simulator: drawing the map
+//! leaves the time, the sound and the patch as they were. A request left
+//! unanswered fails the map rather than wait.
+
+use std::io::{self, Read, Write};
+
+use oc_probe::client::Client;
+use oc_probe::patch;
+use oc_protocol::server::{Identity, Server};
+use oc_sim::Simulator;
+
+/// The flowchart of the patch `simulator` runs, or `None` when its server
+/// does not answer, which would be a bug.
+pub fn patch_map(simulator: &mut Simulator) -> Option<String> {
+    let mut client = Client::new(Cable {
+        server: Server::new(Identity {
+            firmware: env!("CARGO_PKG_VERSION"),
+            build: "websim",
+            can_reboot: false,
+            // A flash request would wait for a tick: the map makes none.
+            can_store: false,
+        }),
+        simulator,
+    });
+    client.hello().ok()?;
+    let patch = patch::save(&mut client).ok()?;
+    Some(oc_probe::map::mermaid(&patch))
+}
+
+/// The module end of a cable in memory that never ticks: the server over
+/// the simulator, answering what it has answered already.
+struct Cable<'a> {
+    server: Server,
+    simulator: &'a mut Simulator,
+}
+
+impl Write for Cable<'_> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.server.receive(bytes, self.simulator.engine_mut());
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Read for Cable<'_> {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        let waiting = self.server.outgoing().peek(out.len());
+        if waiting.is_empty() {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        let count = waiting.len();
+        out[..count].copy_from_slice(waiting);
+        self.server.outgoing().consume(count);
+        // As the firmware does each time it sends: a request held back for
+        // room is served now.
+        self.server.serve_waiting(self.simulator.engine_mut());
+        Ok(count)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use oc_probe::patch::{Patch, SlotPatch};
+
+    use super::*;
+
+    #[test]
+    fn the_map_shows_what_the_simulator_runs_and_leaves_it_untouched() {
+        let mut simulator = Simulator::new();
+        let mut outputs = BTreeMap::new();
+        outputs.insert("OUT".to_owned(), "B".to_owned());
+        let mut inputs = BTreeMap::new();
+        inputs.insert("TRIG".to_owned(), "CLKx2".to_owned());
+        let wanted = Patch {
+            slots: vec![SlotPatch {
+                slot: 2,
+                app: "MORTAR".to_owned(),
+                outputs,
+                inputs,
+                params: BTreeMap::new(),
+                assigns: BTreeMap::new(),
+                state: None,
+            }],
+            ..Patch::empty()
+        };
+        let mut client = Client::new(Cable {
+            server: Server::new(Identity {
+                firmware: "test",
+                build: "test",
+                can_reboot: false,
+                can_store: false,
+            }),
+            simulator: &mut simulator,
+        });
+        client.hello().expect("the server answers a hello at once");
+        let skipped = patch::load(&mut client, &wanted).expect("the patch loads");
+        assert!(skipped.is_empty(), "{skipped:?}");
+        drop(client);
+
+        let ticks = simulator.tick_count();
+        let map = patch_map(&mut simulator).expect("every read is answered at once");
+        assert_eq!(
+            simulator.tick_count(),
+            ticks,
+            "the map ticked the simulator"
+        );
+        let lines: Vec<&str> = map.lines().map(str::trim).collect();
+        for line in [
+            r#"S2("@2 MORTAR")"#,
+            r#"CLK -->|"x2 → TRIG"| S2"#,
+            r#"S2 ==>|"OUT"| OUT_B"#,
+        ] {
+            assert!(lines.contains(&line), "no `{line}` in:\n{map}");
+        }
+    }
+}

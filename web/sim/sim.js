@@ -319,6 +319,9 @@ function receive(message) {
       }
       break;
     }
+    case "map":
+      drawMap(new TextDecoder().decode(message.bytes));
+      break;
     case "scenario":
       if (message.bytes.length) download("session.scn", message.bytes, "text/plain");
       else $("record-status").textContent = "the module was not recording: nothing to download";
@@ -343,10 +346,71 @@ function receive(message) {
 
 function setRunningControls(on) {
   for (const id of ["pause", "restart", "export-settings", "export-patches",
-    "import-settings", "import-patches", "forget", "record"]) {
+    "import-settings", "import-patches", "forget", "record", "map-draw"]) {
     $(id).disabled = !on;
   }
   $("power").hidden = on || node !== null;
+}
+
+/**
+ * Mermaid, which draws the patch map (journal/D-064): loaded from the CDN
+ * the first time a map is drawn, at the version pinned here and checked
+ * against its digest, so that a changed file is refused rather than run.
+ */
+const MERMAID_URL = "https://cdn.jsdelivr.net/npm/mermaid@13.0.0/dist/mermaid.min.js";
+const MERMAID_INTEGRITY = "sha384-TxQHtmX41zT7+Usuq2Lc2q3Scx8O5jnvSSzQp9Gc4i6ikEsihcZ8gi3eLehP3b5F";
+let mermaidLoad = null;
+let mapText = "";
+let mapRenders = 0;
+
+function loadMermaid() {
+  if (!mermaidLoad) {
+    mermaidLoad = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = MERMAID_URL;
+      script.integrity = MERMAID_INTEGRITY;
+      script.crossOrigin = "anonymous";
+      script.onload = () => {
+        globalThis.mermaid.initialize({
+          startOnLoad: false,
+          securityLevel: "strict",
+          // Wide enough that a cell's line of two settings is never folded.
+          flowchart: { wrappingWidth: 400 },
+        });
+        resolve(globalThis.mermaid);
+      };
+      script.onerror = () => {
+        // Let a later draw try again: the network may come back.
+        mermaidLoad = null;
+        script.remove();
+        reject(new Error("Mermaid could not be loaded from jsDelivr"));
+      };
+      document.head.append(script);
+    });
+  }
+  return mermaidLoad;
+}
+
+/** Draws the module's map, the flowchart text `oc-websim` wrote. */
+async function drawMap(text) {
+  mapText = text;
+  $("map-copy").disabled = !text;
+  if (!text) {
+    $("map-status").textContent = "the module did not answer: nothing to draw";
+    return;
+  }
+  $("map-status").textContent = "drawing…";
+  try {
+    const mermaid = await loadMermaid();
+    mapRenders += 1;
+    const { svg } = await mermaid.render(`patch-map-${mapRenders}`, text);
+    const map = $("map");
+    map.innerHTML = svg;
+    map.hidden = false;
+    $("map-status").textContent = "";
+  } catch (error) {
+    $("map-status").textContent = `not drawn: ${error.message}`;
+  }
 }
 
 function showBanner(text) {
@@ -1073,6 +1137,15 @@ function main() {
   $("restart").addEventListener("click", () => {
     if (running) send({ op: "reset" });
     else boot();
+  });
+  $("map-draw").addEventListener("click", () => send({ op: "map" }));
+  $("map-copy").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(mapText);
+      $("map-status").textContent = "copied";
+    } catch {
+      $("map-status").textContent = "the browser refused the clipboard";
+    }
   });
   $("export-settings").addEventListener("click", () => {
     pendingDownload = "settings";
