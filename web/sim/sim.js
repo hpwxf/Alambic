@@ -394,7 +394,7 @@ const SIGNAL_BAR_AT = 2 * SIGNAL_SOURCES;
 const mapWanted = { draw: false, grid: false };
 /** How long a rise keeps an edge or a node flashing, in milliseconds. */
 const FLASH_MS = 120;
-/** The level that lights an edge fully, in millivolts. */
+/** The level that lights an edge fully, in millivolts: a gate's. */
 const FULL_MV = 5000;
 
 function loadMermaid() {
@@ -434,10 +434,13 @@ function readLights(text, map) {
   const places = new Map();
   const sources = new Map();
   const ends = new Map();
+  let beat;
   for (const raw of text.split("\n")) {
     const line = raw.trim();
     let match = line.match(/^%% signal (\S+) (\d+)$/);
     if (match) places.set(match[1], Number(match[2]));
+    match = line.match(/^%% beat (\d+)$/);
+    if (match) beat = Number(match[1]);
     match = line.match(/^%% source (e\d+) (\S+)$/);
     if (match) sources.set(match[1], match[2]);
     // `S1 e0@-->|"x4 → CLOCK"| S2`: the last word is the node reached.
@@ -454,14 +457,17 @@ function readLights(text, map) {
     edges.push({ group, path, place, flashUntil: 0 });
     const end = ends.get(id);
     if (!end) continue;
-    // A source's own node, or the output jack an edge reaches.
-    const lit = /^(G\d+|CV\d|TR\d|CLK)$/.test(end.from) ? end.from
+    // A source's own node, or the output jack an edge reaches; the clock
+    // flashes on its beat, below, whatever ratio its first edge reads.
+    const lit = /^(G\d+|CV\d|TR\d)$/.test(end.from) ? end.from
       : end.to.startsWith("OUT_") ? end.to : null;
     if (lit && !nodes.has(lit)) {
       const node = map.querySelector(`g.node[data-id="${lit}"]`);
       if (node) nodes.set(lit, { group: node, place, flashUntil: 0 });
     }
   }
+  const clock = map.querySelector('g.node[data-id="CLK"]');
+  if (clock && beat !== undefined) nodes.set("CLK", { group: clock, place: beat, flashUntil: 0 });
   return { edges, nodes: [...nodes.values()] };
 }
 
@@ -504,8 +510,10 @@ function unlightMap() {
  * until the playhead passes it.
  */
 const grid = { rows: [], last: -1 };
-/** Steps of the grid's bar: sixteenths of four beats. */
-const GRID_STEPS = 16;
+/** Beats in the grid's bar, as the module places the rises in it. */
+const BEATS_A_BAR = 4;
+/** Steps of the grid's bar: a sixteenth each. */
+const GRID_STEPS = 4 * BEATS_A_BAR;
 /** The rows' colours by kind of source, on the map's own palette. */
 const GRID_COLOURS = { clock: "#1e8449", port: "#2471a3", cell: "#b9770e", jack: "#555555" };
 
@@ -520,31 +528,41 @@ function gridRow(source, place) {
   return { label: source, kind: "jack", place };
 }
 
-/** Starts the grid on the sources the trigger inputs of `text`'s map read. */
+/**
+ * Starts the grid on the sources the trigger inputs of `text`'s map read:
+ * the edges it says are read as triggers (`%% trigger e3`), a row per
+ * signal however many edges carry it, or name it (`CLK` and `CLKx1`).
+ */
 function followRhythms(text) {
   const places = new Map();
-  const inputs = new Set();
-  const arrows = new Map();
+  const sources = new Map();
+  const triggers = new Set();
   for (const raw of text.split("\n")) {
     const line = raw.trim();
     let match = line.match(/^%% signal (\S+) (\d+)$/);
     if (match) places.set(match[1], Number(match[2]));
-    match = line.match(/^\S+ (e\d+)@(-->|-\.->|==>)/);
-    if (match) arrows.set(match[1], match[2]);
     match = line.match(/^%% source (e\d+) (\S+)$/);
-    if (match && arrows.get(match[1]) === "-->") inputs.add(match[2]);
+    if (match) sources.set(match[1], match[2]);
+    match = line.match(/^%% trigger (e\d+)$/);
+    if (match) triggers.add(match[1]);
+  }
+  const rows = new Map();
+  for (const edge of triggers) {
+    const source = sources.get(edge);
+    const place = places.get(source);
+    if (place !== undefined && !rows.has(place)) rows.set(place, gridRow(source, place));
   }
   const order = { clock: 0, port: 1, cell: 2, jack: 3 };
-  grid.rows = [...inputs]
-    .filter((source) => places.has(source) && !/^CV\d$/i.test(source))
-    .map((source) => ({ ...gridRow(source, places.get(source)), now: [], before: [] }))
+  grid.rows = [...rows.values()]
+    .map((row) => ({ ...row, now: [], before: [] }))
     .sort((a, b) => order[a.kind] - order[b.kind] || a.label.localeCompare(b.label));
   grid.last = -1;
   const canvas = $("grid");
   canvas.hidden = grid.rows.length === 0;
   $("grid-follow").textContent = grid.rows.length ? "Stop following" : "Follow the rhythms";
-  $("grid-status").textContent = grid.rows.length
+  $("grid-status").textContent = grid.rows.length || !text
     ? "" : "no trigger input reads a rhythm in this patch";
+  if (!text) $("grid-status").textContent = "the module did not answer";
   if (grid.rows.length) drawGrid(-1);
 }
 
@@ -600,7 +618,7 @@ function drawGrid(bar) {
   const step = span / GRID_STEPS;
   const x = (at) => labelWidth + (at / BAR_PARTS) * span;
   for (let s = 0; s <= GRID_STEPS; s += 1) {
-    draw.fillStyle = s % 4 === 0 ? "#b0b3b8" : "#e3e5e8";
+    draw.fillStyle = s % (GRID_STEPS / BEATS_A_BAR) === 0 ? "#b0b3b8" : "#e3e5e8";
     draw.fillRect(Math.round(labelWidth + s * step), 4, 1, height - 8);
   }
   draw.font = "12px system-ui, sans-serif";

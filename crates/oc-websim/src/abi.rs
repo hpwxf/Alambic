@@ -668,6 +668,16 @@ mod tests {
             page.contains(&format!("const SIGNAL_SOURCES = {sources};")),
             "sim.js: SIGNAL_SOURCES is {sources}"
         );
+        let beats = crate::sim::BEATS_A_BAR;
+        assert!(
+            page.contains(&format!("const BEATS_A_BAR = {beats};")),
+            "sim.js: BEATS_A_BAR is {beats}"
+        );
+        let high = crate::signals::HIGH_MV;
+        assert!(
+            page.contains(&format!("const FULL_MV = {high};")),
+            "sim.js: FULL_MV is {high}"
+        );
         let parts = crate::signals::BAR_PARTS;
         assert!(
             page.contains(&format!("const BAR_PARTS = {parts};")),

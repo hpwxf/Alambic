@@ -363,9 +363,9 @@ scenario.
    clocking `NOTES`; the sound uninterrupted. *Live*: `G3`'s `GATE` and
    `CATALYST`'s triggers flash in time, `G1` and `G2` glow on each strike,
    `CLK` on each beat, the jacks `A`, `B`, `C` with their outputs; *Live*
-   off: the drawing at rest. *Follow the rhythms*: rows `CLK /4`, `x1`,
-   `x2`, `x4`, `@1 ACC2`, `TRG1`, `TRG2`, `TRG4`, `G3`; `CLK x4` and `G3` on
-   every sixteenth, `TRG1` ten hits in a bar of 16 steps, the playhead
+   off: the drawing at rest. *Follow the rhythms*: rows `CLK /4`, `CLK x2`,
+   `CLK x4`, `@1 ACC2`, `@1 TRG1`, `@1 TRG2`, `@1 TRG4`, `G3`, and no row
+   for `G4` and `G5`'s `SYNC`; `CLK x4` and `G3` on every sixteenth, `TRG1` ten hits in a bar of 16 steps, the playhead
    sweeping, the bar before faint ahead of it. *Copy as Mermaid* pasted on
    mermaid.live draws the same. With the network off, a reload, *Power on*:
    the module plays, *Draw the patch* says Mermaid could not be loaded; the

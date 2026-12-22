@@ -360,6 +360,21 @@ impl From<ProbeError> for LoadError {
 ///
 /// What the module or the port refused.
 pub fn save<T: Read + Write>(client: &mut Client<T>) -> crate::client::Result<Patch> {
+    save_with(client, true)
+}
+
+/// The same without the applets' own state (`MELODY`'s steps), for a
+/// reader of the links alone: a request a slot the fewer.
+///
+/// # Errors
+///
+/// What the module or the port refused.
+pub fn save_without_state<T: Read + Write>(client: &mut Client<T>) -> crate::client::Result<Patch> {
+    save_with(client, false)
+}
+
+/// The patch, with each applet's own state when `state`.
+fn save_with<T: Read + Write>(client: &mut Client<T>, state: bool) -> crate::client::Result<Patch> {
     let apps = client.apps()?;
     let instances = client.instances()?;
     let ports = PortNames::of(&instances);
@@ -397,7 +412,9 @@ pub fn save<T: Read + Write>(client: &mut Client<T>) -> crate::client::Result<Pa
         if app.name == AppId::Nothing.name() {
             continue;
         }
-        patch.slots.push(save_slot(client, app, instance, &ports)?);
+        patch
+            .slots
+            .push(save_slot(client, app, instance, &ports, state)?);
     }
     Ok(patch)
 }
@@ -408,6 +425,7 @@ fn save_slot<T: Read + Write>(
     app: &AppEntry,
     instance: &InstanceEntry,
     ports: &PortNames,
+    state: bool,
 ) -> crate::client::Result<SlotPatch> {
     let target = Target::Instance(instance.position);
     let description = client.describe(target)?;
@@ -453,9 +471,11 @@ fn save_slot<T: Read + Write>(
                 .insert(spec.name.clone(), assign_patch(&input, ports));
         }
     }
-    slot.state = client
-        .get_state(target)?
-        .map(|bytes| state_patch(&app.name, &bytes));
+    if state {
+        slot.state = client
+            .get_state(target)?
+            .map(|bytes| state_patch(&app.name, &bytes));
+    }
     Ok(slot)
 }
 

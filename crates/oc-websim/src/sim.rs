@@ -57,8 +57,8 @@ struct Hold {
 }
 
 /// Beats in a bar of the rhythm grid: the patch says none, four is the
-/// usual one, and `CLK/4` the bar the clock gives.
-const BEATS_A_BAR: u8 = 4;
+/// usual one, and `CLK/4` the bar the clock gives. The page draws as many.
+pub const BEATS_A_BAR: u8 = 4;
 
 /// Half a pulse of the clock at any ratio, as [`SharedClock::phase`] counts
 /// it.

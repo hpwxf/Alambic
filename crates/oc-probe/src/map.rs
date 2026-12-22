@@ -11,7 +11,10 @@
 //! Mermaid gives its drawing as `data-id`, and a comment after the edges
 //! says which source it carries, as the file names it:
 //! `%% source e0 1:TRG1`. A page that knows the levels of the sources can
-//! light the edges with them (journal/D-064).
+//! light the edges with them (journal/D-064). An edge whose reader takes
+//! it as a trigger is said so too, `%% trigger e0`: a cell's `IN` when it
+//! is an `ENV` or a `S&H`, an `LFO`'s `RESET`, the clock's `SOURCE` and
+//! `RESET`, and the inputs of a slot that [`mermaid_with`] is told are.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -24,16 +27,26 @@ const OUTPUT_JACKS: [&str; 4] = ["A", "B", "C", "D"];
 /// How many of a cell's settings go on one line of its box.
 const SETTINGS_PER_LINE: usize = 2;
 
-/// The flowchart text of `patch`, for Mermaid to draw.
+/// The flowchart text of `patch`, for Mermaid to draw. A patch file does
+/// not say which of an applet's inputs read a trigger: no slot's input is
+/// said to.
 #[must_use]
 pub fn mermaid(patch: &Patch) -> String {
+    mermaid_with(patch, |_, _| false)
+}
+
+/// The same, `trigger` saying whether input `name` of the applet in slot
+/// `slot` (from 1) reads a trigger, as a module's description of the
+/// applet does.
+#[must_use]
+pub fn mermaid_with(patch: &Patch, trigger: impl Fn(u8, &str) -> bool) -> String {
     let mut map = Map::default();
     map.clock(patch);
     for cell in &patch.cells {
         map.cell(&cell.cell, &cell.settings);
     }
     for slot in &patch.slots {
-        map.slot(patch, slot);
+        map.slot(patch, slot, &trigger);
     }
     map.text()
 }
@@ -157,6 +170,8 @@ struct Edge {
     /// The source it carries, as the patch file names it: `1:TRG1`,
     /// `CLKx4`, `G2`, `TR1`.
     source: String,
+    /// Whether what it reaches reads it as a trigger.
+    trigger: bool,
 }
 
 impl Map {
@@ -200,12 +215,14 @@ impl Map {
             label: label.to_owned(),
             link,
             source: source.trim().to_owned(),
+            trigger: false,
         });
     }
 
     /// An edge from what `text` names to `to`, its label `name` after what
-    /// the source says of itself; nothing for a value that is no source.
-    fn link(&mut self, text: &str, to: &str, name: &str, link: Link) {
+    /// the source says of itself, read as a trigger when `trigger`;
+    /// nothing for a value that is no source.
+    fn link(&mut self, text: &str, to: &str, name: &str, link: Link, trigger: bool) {
         let Some(origin) = Origin::parse(text) else {
             return;
         };
@@ -216,13 +233,16 @@ impl Map {
             None => name.to_owned(),
         };
         self.edge(&from, to, &label, link, text);
+        if let Some(edge) = self.edges.last_mut() {
+            edge.trigger = trigger;
+        }
     }
 
     /// The clock's node, with its tempo, and what drives it.
     fn clock(&mut self, patch: &Patch) {
         let mut said = vec!["CLK".to_owned()];
         if let Some(bpm) = patch.clock.get("BPM") {
-            said.push(format!("{bpm} BPM"));
+            said.push(escape(&format!("{bpm} BPM")));
         }
         if patch.clock.get("RUN").is_some_and(|run| run == "OFF") {
             said.push("STOPPED".to_owned());
@@ -232,7 +252,8 @@ impl Map {
         self.nodes
             .insert("CLK".to_owned(), format!(r#"CLK{{{{"{label}"}}}}"#));
         for (name, text) in &patch.clock {
-            self.link(text, "CLK", name, Link::Input);
+            let trigger = matches!(name.as_str(), "SOURCE" | "RESET");
+            self.link(text, "CLK", name, Link::Input, trigger);
         }
     }
 
@@ -258,13 +279,23 @@ impl Map {
             self.order.push(cell.to_owned());
         }
         for (name, text) in settings {
+            let trigger = match name.as_str() {
+                "IN" => matches!(kind, "ENV" | "S&H"),
+                "RESET" => kind == "LFO",
+                _ => false,
+            };
             let name = if name == "IN" { "" } else { name.as_str() };
-            self.link(text, cell, name, Link::Input);
+            self.link(text, cell, name, Link::Input, trigger);
         }
     }
 
     /// A slot's node and its links.
-    fn slot(&mut self, patch: &Patch, slot: &crate::patch::SlotPatch) {
+    fn slot(
+        &mut self,
+        patch: &Patch,
+        slot: &crate::patch::SlotPatch,
+        trigger: &impl Fn(u8, &str) -> bool,
+    ) {
         let id = slot_id(slot.slot);
         let focus = if slot.slot == patch.focus {
             ":::focus"
@@ -278,11 +309,11 @@ impl Map {
             self.order.push(id.clone());
         }
         for (name, text) in &slot.inputs {
-            self.link(text, &id, name, Link::Input);
+            self.link(text, &id, name, Link::Input, trigger(slot.slot, name));
         }
         for (name, assign) in &slot.assigns {
             let label = assign_label(name, assign);
-            self.link(&assign.input, &id, &label, Link::Assign);
+            self.link(&assign.input, &id, &label, Link::Assign, false);
         }
         for (port, jack) in &slot.outputs {
             let Some(jack) = OUTPUT_JACKS.iter().find(|known| *known == jack) else {
@@ -322,6 +353,9 @@ impl Map {
         }
         for (index, edge) in self.edges.iter().enumerate() {
             let _ = writeln!(text, "  %% source e{index} {}", edge.source);
+            if edge.trigger {
+                let _ = writeln!(text, "  %% trigger e{index}");
+            }
         }
         for link in [Link::Input, Link::Assign, Link::Output] {
             let numbers: Vec<String> = self

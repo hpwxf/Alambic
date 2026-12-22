@@ -58,7 +58,7 @@ pub const BAR_PARTS: u32 = 1 << 16;
 
 /// The level a high trigger jack, the clock on a pulse or its reset is
 /// given, as an applet writes a gate.
-const HIGH_MV: MilliVolts = 5_000;
+pub const HIGH_MV: MilliVolts = 5_000;
 
 /// A source's place in the block.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -132,9 +132,20 @@ pub struct Signals {
     rises: [i32; SOURCES],
     /// The clock's place in the bar on the last tick.
     bar: Option<u32>,
-    /// The rises placed in the bar since the last read: their source's
-    /// place and theirs.
-    events: Vec<(i32, i32)>,
+    /// The rises placed in the bar since the last read, the first
+    /// `placed`: a fixed block, so that the audio thread never allocates.
+    events: [Placed; EVENTS],
+    /// How many of `events` hold a rise.
+    placed: usize,
+}
+
+/// A rise placed in the bar: its source, and when it fell.
+#[derive(Debug, Clone, Copy, Default)]
+struct Placed {
+    /// Its source's place in the block, as [`SourceIndex::get`] gives it.
+    source: i32,
+    /// Its place in the bar, 0 to [`BAR_PARTS`].
+    at: i32,
 }
 
 impl Default for Signals {
@@ -151,7 +162,8 @@ impl Signals {
             levels: [0; SOURCES],
             rises: [0; SOURCES],
             bar: None,
-            events: Vec::new(),
+            events: [Placed { source: 0, at: 0 }; EVENTS],
+            placed: 0,
         }
     }
 
@@ -171,11 +183,12 @@ impl Signals {
             let was_high = *level >= INTERNAL_TRIGGER_MV;
             if now >= INTERNAL_TRIGGER_MV && !was_high {
                 *rises = rises.saturating_add(1);
-                if let Some(bar) = bar
-                    && self.events.len() < EVENTS
+                if let Some(at) = bar
+                    && let Some(event) = self.events.get_mut(self.placed)
                 {
-                    let place = i32::try_from(place).unwrap_or(i32::MAX);
-                    self.events.push((place, bar));
+                    let source = i32::try_from(place).unwrap_or(i32::MAX);
+                    *event = Placed { source, at };
+                    self.placed += 1;
                 }
             }
             *level = now;
@@ -193,13 +206,13 @@ impl Signals {
             .bar
             .and_then(|bar| i32::try_from(bar).ok())
             .unwrap_or(-1);
-        block[BAR_AT + 1] = i32::try_from(self.events.len()).unwrap_or(0);
-        let placed = block[BAR_AT + 2..].as_chunks_mut::<2>().0.iter_mut();
-        for (pair, &(place, bar)) in placed.zip(&self.events) {
-            *pair = [place, bar];
+        block[BAR_AT + 1] = i32::try_from(self.placed).unwrap_or(0);
+        let pairs = block[BAR_AT + 2..].as_chunks_mut::<2>().0.iter_mut();
+        for (pair, event) in pairs.zip(&self.events[..self.placed]) {
+            *pair = [event.source, event.at];
         }
         self.rises = [0; SOURCES];
-        self.events.clear();
+        self.placed = 0;
         block
     }
 }

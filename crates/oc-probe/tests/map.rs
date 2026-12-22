@@ -10,7 +10,7 @@
 
 use std::collections::BTreeMap;
 
-use oc_probe::map::mermaid;
+use oc_probe::map::{mermaid, mermaid_with};
 use oc_probe::patch::{AssignPatch, CellPatch, Patch, SlotPatch};
 
 /// A demo of the browser simulator's page, as its file is.
@@ -127,6 +127,21 @@ fn a_demo_draws_every_link_of_its_file() {
     assert_eq!(source_of(&map, r#"S3 ==>|"OUT"| OUT_A"#).1, "3:OUT");
     let (id, _) = source_of(&map, r#"S3 ==>|"OUT"| OUT_A"#);
     assert!(id.starts_with('e'), "{id}");
+    // A cell's IN as an ENV reads a trigger; an LFO's SYNC does not; a
+    // patch file does not say which of a slot's inputs do.
+    let triggers: Vec<&str> = lines(&map)
+        .into_iter()
+        .filter_map(|line| line.strip_prefix("%% trigger "))
+        .collect();
+    let (g1, _) = source_of(&map, r#"S1 -->|"TRG1"| G1"#);
+    let (g4, _) = source_of(&map, r#"CLK -->|"SYNC"| G4"#);
+    let (clock, _) = source_of(&map, r#"CLK -->|"x4 → CLOCK"| S1"#);
+    assert!(triggers.contains(&g1.as_str()), "{map}");
+    assert!(!triggers.contains(&g4.as_str()), "{map}");
+    assert!(!triggers.contains(&clock.as_str()), "{map}");
+    let told = mermaid_with(&demo("electro"), |slot, name| slot == 1 && name == "CLOCK");
+    let (clock, _) = source_of(&told, r#"CLK -->|"x4 → CLOCK"| S1"#);
+    assert!(told.contains(&format!("%% trigger {clock}\n")), "{told}");
     // Nothing reads a jack in this demo: no jack is drawn.
     assert!(!map.contains("CV1") && !map.contains("TR1"), "{map}");
 }

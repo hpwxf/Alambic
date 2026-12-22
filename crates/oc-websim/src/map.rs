@@ -11,16 +11,22 @@
 //! After the map's own comments, which name the source of each edge as the
 //! patch file does (`%% source e3 1:TRG2`), one more comment per source
 //! gives its place in [`crate::signals`]' block (`%% signal 1:TRG2 14`),
-//! so that the page lights each edge with what it carries.
+//! so that the page lights each edge with what it carries, and the clock's
+//! beat, whichever ratio its edges carry (`%% beat 69`). The map is told
+//! which of the applets' inputs read a trigger, as their descriptions say,
+//! for the page's rhythm grid (`%% trigger e3`).
 
 use std::io::{self, Read, Write};
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
+use oc_core::apps::InputSource;
+use oc_core::shared::clock::Ratio;
 use oc_probe::apps::{PortNames, parse_input_source, parse_jack};
 use oc_probe::client::Client;
 use oc_probe::patch;
+use oc_protocol::Target;
 use oc_protocol::server::{Identity, Server};
 use oc_sim::Simulator;
 
@@ -30,9 +36,20 @@ use crate::signals::SourceIndex;
 /// does not answer, which would be a bug.
 pub fn patch_map(simulator: &mut Simulator) -> Option<String> {
     let mut client = session(simulator)?;
-    let patch = patch::save(&mut client).ok()?;
-    let ports = PortNames::of(&client.instances().ok()?);
-    let mut map = oc_probe::map::mermaid(&patch);
+    // The applets' own state is no link: a request a slot the fewer.
+    let patch = patch::save_without_state(&mut client).ok()?;
+    let instances = client.instances().ok()?;
+    let mut triggers = BTreeSet::new();
+    for instance in &instances {
+        let description = client.describe(Target::Instance(instance.position)).ok()?;
+        for input in description.inputs.into_iter().filter(|input| input.trigger) {
+            triggers.insert((instance.position + 1, input.name));
+        }
+    }
+    let ports = PortNames::of(&instances);
+    let mut map = oc_probe::map::mermaid_with(&patch, |slot, name| {
+        triggers.contains(&(slot, name.to_owned()))
+    });
     let sources: BTreeSet<String> = map
         .lines()
         .filter_map(|line| line.trim().strip_prefix("%% source e"))
@@ -42,6 +59,9 @@ pub fn patch_map(simulator: &mut Simulator) -> Option<String> {
         if let Some(index) = signal_of(&source, &ports) {
             let _ = writeln!(map, "  %% signal {source} {}", index.get());
         }
+    }
+    if let Some(beat) = SourceIndex::of(InputSource::Clock(Ratio::ONE)) {
+        let _ = writeln!(map, "  %% beat {}", beat.get());
     }
     Some(map)
 }
@@ -177,6 +197,14 @@ mod tests {
         let twice = Ratio::times(2).expect("the clock gives x2");
         let place = SourceIndex::of(InputSource::Clock(twice)).unwrap().get();
         let line = format!("%% signal CLKx2 {place}");
+        assert!(lines.contains(&line.as_str()), "no `{line}` in:\n{map}");
+        // `TRIG` reads a trigger, as `MORTAR`'s description says; the beat
+        // is the clock at x1, whatever ratio the edges read.
+        assert!(lines.contains(&"%% trigger e1"), "{map}");
+        let beat = SourceIndex::of(InputSource::Clock(Ratio::ONE))
+            .unwrap()
+            .get();
+        let line = format!("%% beat {beat}");
         assert!(lines.contains(&line.as_str()), "no `{line}` in:\n{map}");
     }
 }
