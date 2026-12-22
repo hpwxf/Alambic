@@ -103,6 +103,8 @@ impl Read for Cable<'_> {
 mod tests {
     use std::collections::BTreeMap;
 
+    use oc_core::apps::InputSource;
+    use oc_core::shared::clock::Ratio;
     use oc_probe::patch::{Patch, SlotPatch};
 
     use super::*;
@@ -161,9 +163,13 @@ mod tests {
             // the 48 ports and the 12 cells; the clock after the jacks.
             "%% signal 2:OUT 12",
             "%% signal TR2 61",
-            "%% signal CLKx2 68",
         ] {
             assert!(lines.contains(&line), "no `{line}` in:\n{map}");
         }
+        // The clock at its own ratio.
+        let twice = Ratio::times(2).expect("the clock gives x2");
+        let place = SourceIndex::of(InputSource::Clock(twice)).unwrap().get();
+        let line = format!("%% signal CLKx2 {place}");
+        assert!(lines.contains(&line.as_str()), "no `{line}` in:\n{map}");
     }
 }

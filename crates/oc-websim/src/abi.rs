@@ -622,6 +622,16 @@ mod tests {
             "worklet.js: SIGNALS_LEN is {SIGNALS_LEN}"
         );
         let page = include_str!("../../../web/sim/sim.js");
+        let sources = crate::signals::SOURCES;
+        assert!(
+            page.contains(&format!("const SIGNAL_SOURCES = {sources};")),
+            "sim.js: SIGNAL_SOURCES is {sources}"
+        );
+        let parts = crate::signals::BAR_PARTS;
+        assert!(
+            page.contains(&format!("const BAR_PARTS = {parts};")),
+            "sim.js: BAR_PARTS is {parts}"
+        );
         assert!(
             page.contains(&format!("const STATUS_APP = {STATUS_APP};")),
             "sim.js: STATUS_APP is {STATUS_APP}"
@@ -689,10 +699,8 @@ mod tests {
         }
         assert!(!oc_sim_signals().is_null());
         let signals = SIGNALS.with_borrow(|block| *block);
-        let clock = crate::signals::SourceIndex::of(oc_core::apps::InputSource::ClockReset)
-            .unwrap()
-            .get()
-            - 1;
+        let beat = oc_core::apps::InputSource::Clock(oc_core::shared::clock::Ratio::ONE);
+        let clock = crate::signals::SourceIndex::of(beat).unwrap().get();
         let beats = signals[crate::signals::SOURCES + clock];
         assert!((3..=5).contains(&beats), "{beats} beats in 2 s");
 

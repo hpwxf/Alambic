@@ -104,6 +104,14 @@ a { color: var(--accent); }
   border-radius: 6px;
 }
 .map svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+/* The rhythm grid: drawn at the panel's width, on white as the map. */
+.grid {
+  display: block;
+  width: 100%;
+  margin: 0.6rem 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
 /* A link that just carried a trigger, while the map is live. */
 .map g.edge.flash path:not(.marker) { stroke: #f39c12 !important; stroke-width: 4px !important; }
 

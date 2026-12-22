@@ -138,6 +138,19 @@
         you draw, the one part of this page that needs the network.</p>
     </section>
 
+    <section class="panel" aria-label="Rhythm grid">
+      <h3>Rhythm grid</h3>
+      <div class="row">
+        <button id="grid-follow" disabled>Follow the rhythms</button>
+        <span id="grid-status" class="status"></span>
+      </div>
+      <canvas id="grid" class="grid" hidden aria-label="Where each rhythm of the patch strikes in the bar"></canvas>
+      <p class="hint">A row for each source a trigger input of the patch reads: the clock at its
+        ratios, an applet's trigger port, a cell, a trigger jack. Each strike is placed in the bar,
+        four beats of the clock from its start, where it fell; the bar before stays faint until the
+        red playhead passes it. Follow again after changing the patch.</p>
+    </section>
+
     <section class="panel" aria-label="Recording">
       <h3>Record a session</h3>
       <div class="row">

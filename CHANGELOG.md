@@ -83,7 +83,8 @@ module tool of this release.
   clock, the cells and the jacks, and every trigger, assignment and output
   between them, drawn by Mermaid, loaded from jsDelivr when first drawn;
   its text can be copied. Live, each link glows with the level it carries
-  and flashes on each trigger (journal/D-064).
+  and flashes on each trigger. A rhythm grid places each strike of the
+  rhythms the patch's trigger inputs read in the bar (journal/D-064).
 - `cargo probe slots`, `cargo probe slot save|load|rename|delete|check` and
   `cargo probe settings-save` drive the module's patch slots and settings
   from a computer (journal/D-060)

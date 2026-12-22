@@ -10,8 +10,8 @@
 
 /** Length of `oc_sim_status`'s block, in i32. */
 const STATUS_LEN = 20;
-/** Length of `oc_sim_signals`' block, in i32: each source's level, then its rises. */
-const SIGNALS_LEN = 140;
+/** Length of `oc_sim_signals`' block, in i32 (`crates/oc-websim/src/signals.rs`). */
+const SIGNALS_LEN = 430;
 /** Values in `oc_sim_scope`'s block: four outputs, 128 pairs of extremes. */
 const SCOPE_LEN = 4 * 2 * 128;
 /** Pixels of the screen. */

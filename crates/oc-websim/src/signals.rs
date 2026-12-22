@@ -1,18 +1,22 @@
 //! What every source of the patch carries, tick by tick, for the page's
-//! live map (journal/D-064): the level of each slot's output ports, of
-//! each cell, of each input jack and of the clock, and how many times each
-//! rose since the page last read them.
+//! live map and rhythm grid (journal/D-064): the level of each slot's
+//! output ports, of each cell, of each input jack and of the clock at each
+//! of its ratios, how many times each rose since the page last read them,
+//! and where in the bar each rise fell.
 //!
 //! The page draws its view about sixty times a second; a trigger lasts a
 //! few milliseconds. The levels alone would miss most triggers, so each
 //! source also counts its rises, above [`INTERNAL_TRIGGER_MV`] as an input
-//! reads a trigger, and the count is reset when read.
+//! reads a trigger, and the count is reset when read. The grid places each
+//! rise in the bar, four beats of the clock from its start: the time of a
+//! view would place it a view late.
 
 use oc_core::apps::{INTERNAL_TRIGGER_MV, InputSource, MAX_INSTANCES, MAX_OUTPUT_PORTS};
 use oc_core::platform::{CV_CHANNELS, MilliVolts, TRIGGER_CHANNELS};
 use oc_core::shared::cell::CELLS;
 #[cfg(test)]
 use oc_core::shared::cell::CellId;
+use oc_core::shared::clock::Ratio;
 
 /// Where the slots' output ports start, slot by slot, [`MAX_OUTPUT_PORTS`]
 /// each.
@@ -23,19 +27,36 @@ const CELLS_AT: usize = LANES_AT + MAX_INSTANCES * MAX_OUTPUT_PORTS;
 const TRIGGERS_AT: usize = CELLS_AT + CELLS;
 /// Where the CV jacks start, `CV1` first.
 const CVS_AT: usize = TRIGGERS_AT + TRIGGER_CHANNELS;
-/// The clock: high in the first half of each beat, while it runs.
-const CLOCK_AT: usize = CVS_AT + CV_CHANNELS;
+/// The clock's ratios, in the order of [`Ratio::ALL`]: each high in the
+/// first half of its pulse, while the clock runs.
+const RATIOS_AT: usize = CVS_AT + CV_CHANNELS;
+/// How many ratios the clock gives.
+pub const RATIOS: usize = Ratio::ALL.len();
 /// The clock's reset, `RST`.
-const RESET_AT: usize = CLOCK_AT + 1;
+const RESET_AT: usize = RATIOS_AT + RATIOS;
 /// How many sources are watched.
 pub const SOURCES: usize = RESET_AT + 1;
 
-/// The length of the block the page reads, in `i32`: each source's level
-/// (mV; a trigger jack, the clock and its reset 0 or 5 000), then how many
-/// times each rose since the last read.
-pub const SIGNALS_LEN: usize = 2 * SOURCES;
+/// How many rises one read places in the bar at most; past them, a rise is
+/// still counted but not placed.
+pub const EVENTS: usize = 128;
 
-/// The level a high trigger jack, the clock on its beat or its reset is
+/// Where the block holds the clock's place in the bar, then how many rises
+/// follow it, each its source's place and its own place in the bar.
+const BAR_AT: usize = 2 * SOURCES;
+
+/// The length of the block the page reads, in `i32`: each source's level
+/// (mV; a trigger jack, the clock and its reset 0 or 5 000); how many times
+/// each rose since the last read; the clock's place in the bar, 0 to
+/// [`BAR_PARTS`], or -1 while it stands; how many rises are placed, at most
+/// [`EVENTS`]; then each placed rise, its source's place and its place in
+/// the bar.
+pub const SIGNALS_LEN: usize = BAR_AT + 2 + 2 * EVENTS;
+
+/// The parts of a bar a place in it counts.
+pub const BAR_PARTS: u32 = 1 << 16;
+
+/// The level a high trigger jack, the clock on a pulse or its reset is
 /// given, as an applet writes a gate.
 const HIGH_MV: MilliVolts = 5_000;
 
@@ -44,9 +65,8 @@ const HIGH_MV: MilliVolts = 5_000;
 pub struct SourceIndex(usize);
 
 impl SourceIndex {
-    /// Where `source` is watched, `None` for `OFF` or past the last slot,
-    /// port or cell. The clock at any ratio is watched at its beat: the
-    /// page shows the beat, not every pulse of a ratio.
+    /// Where `source` is watched, `None` for `OFF`, past the last slot,
+    /// port or cell, or a ratio the clock does not give.
     #[must_use]
     pub fn of(source: InputSource) -> Option<Self> {
         let index = match source {
@@ -60,7 +80,9 @@ impl SourceIndex {
                 let jack = usize::from(jack);
                 (jack < TRIGGER_CHANNELS).then_some(TRIGGERS_AT + jack)?
             }
-            InputSource::Clock(_) => CLOCK_AT,
+            InputSource::Clock(ratio) => {
+                RATIOS_AT + Ratio::ALL.iter().position(|known| *known == ratio)?
+            }
             InputSource::ClockReset => RESET_AT,
             InputSource::Off => return None,
         };
@@ -93,10 +115,14 @@ pub struct Reading {
     pub triggers: [bool; TRIGGER_CHANNELS],
     /// Each CV jack.
     pub cvs: [MilliVolts; CV_CHANNELS],
-    /// Whether the clock is in the first half of a beat.
-    pub on_beat: bool,
+    /// Whether the clock is in the first half of a pulse of each ratio, in
+    /// the order of [`Ratio::ALL`].
+    pub ratios: [bool; RATIOS],
     /// Whether `RST` is high.
     pub reset: bool,
+    /// The clock's place in the bar, 0 to [`BAR_PARTS`], `None` while it
+    /// stands.
+    pub bar: Option<u32>,
 }
 
 /// The sources watched across ticks.
@@ -104,6 +130,11 @@ pub struct Reading {
 pub struct Signals {
     levels: [MilliVolts; SOURCES],
     rises: [i32; SOURCES],
+    /// The clock's place in the bar on the last tick.
+    bar: Option<u32>,
+    /// The rises placed in the bar since the last read: their source's
+    /// place and theirs.
+    events: Vec<(i32, i32)>,
 }
 
 impl Default for Signals {
@@ -119,6 +150,8 @@ impl Signals {
         Self {
             levels: [0; SOURCES],
             rises: [0; SOURCES],
+            bar: None,
+            events: Vec::new(),
         }
     }
 
@@ -130,14 +163,24 @@ impl Signals {
             .chain(reading.cells)
             .chain(reading.triggers.map(gate))
             .chain(reading.cvs)
-            .chain([gate(reading.on_beat), gate(reading.reset)]);
-        for ((level, rises), now) in self.levels.iter_mut().zip(&mut self.rises).zip(levels) {
+            .chain(reading.ratios.map(gate))
+            .chain([gate(reading.reset)]);
+        let bar = reading.bar.and_then(|bar| i32::try_from(bar).ok());
+        let places = self.levels.iter_mut().zip(&mut self.rises).zip(levels);
+        for (place, ((level, rises), now)) in places.enumerate() {
             let was_high = *level >= INTERNAL_TRIGGER_MV;
             if now >= INTERNAL_TRIGGER_MV && !was_high {
                 *rises = rises.saturating_add(1);
+                if let Some(bar) = bar
+                    && self.events.len() < EVENTS
+                {
+                    let place = i32::try_from(place).unwrap_or(i32::MAX);
+                    self.events.push((place, bar));
+                }
             }
             *level = now;
         }
+        self.bar = reading.bar;
     }
 
     /// The block the page reads, [`SIGNALS_LEN`] `i32`; the rises start
@@ -145,8 +188,18 @@ impl Signals {
     pub fn read(&mut self) -> [i32; SIGNALS_LEN] {
         let mut block = [0; SIGNALS_LEN];
         block[..SOURCES].copy_from_slice(&self.levels);
-        block[SOURCES..].copy_from_slice(&self.rises);
+        block[SOURCES..BAR_AT].copy_from_slice(&self.rises);
+        block[BAR_AT] = self
+            .bar
+            .and_then(|bar| i32::try_from(bar).ok())
+            .unwrap_or(-1);
+        block[BAR_AT + 1] = i32::try_from(self.events.len()).unwrap_or(0);
+        let placed = block[BAR_AT + 2..].as_chunks_mut::<2>().0.iter_mut();
+        for (pair, &(place, bar)) in placed.zip(&self.events) {
+            *pair = [place, bar];
+        }
         self.rises = [0; SOURCES];
+        self.events.clear();
         block
     }
 }
@@ -166,8 +219,9 @@ mod tests {
             cells: [0; CELLS],
             triggers: [false; TRIGGER_CHANNELS],
             cvs: [0; CV_CHANNELS],
-            on_beat: false,
+            ratios: [false; RATIOS],
             reset: false,
+            bar: None,
         }
     }
 
@@ -226,10 +280,45 @@ mod tests {
         }));
         places.extend((0..CV_CHANNELS).map(|jack| SourceIndex::cv(jack).unwrap().get()));
         places.push(SourceIndex::of(InputSource::ClockReset).unwrap().get());
-        places.push(CLOCK_AT);
+        places.extend(
+            Ratio::ALL.map(|ratio| SourceIndex::of(InputSource::Clock(ratio)).unwrap().get()),
+        );
         places.sort_unstable();
         assert_eq!(places, (0..SOURCES).collect::<Vec<_>>());
         assert_eq!(SourceIndex::of(InputSource::Off), None);
         assert_eq!(SourceIndex::cv(CV_CHANNELS), None);
+    }
+
+    #[test]
+    fn each_rise_is_placed_in_the_bar_where_it_fell() {
+        let mut signals = Signals::new();
+        let tr3 = SourceIndex::of(InputSource::Jack(2)).unwrap();
+        let mut reading = quiet();
+        // A rise while the clock stands is counted, not placed.
+        reading.triggers[2] = true;
+        signals.observe(&reading);
+        reading.triggers[2] = false;
+        reading.bar = Some(100);
+        signals.observe(&reading);
+        reading.triggers[2] = true;
+        reading.bar = Some(BAR_PARTS / 4);
+        signals.observe(&reading);
+        let block = signals.read();
+        assert_eq!(block[SOURCES + tr3.get()], 2, "both rises counted");
+        assert_eq!(
+            block[BAR_AT],
+            i32::try_from(BAR_PARTS / 4).unwrap(),
+            "where the bar is"
+        );
+        assert_eq!(block[BAR_AT + 1], 1, "one rise placed");
+        assert_eq!(
+            block[BAR_AT + 2..BAR_AT + 4],
+            [
+                i32::try_from(tr3.get()).unwrap(),
+                i32::try_from(BAR_PARTS / 4).unwrap()
+            ]
+        );
+        let block = signals.read();
+        assert_eq!(block[BAR_AT + 1], 0, "placed again from the read");
     }
 }

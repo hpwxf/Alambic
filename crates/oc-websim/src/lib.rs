@@ -10,7 +10,7 @@
 //! * [`inputs`] — the generators that drive an input when no hand does;
 //! * [`map`] — the patch it runs, drawn as a flowchart;
 //! * [`signals`] — what each source of the patch carries, for the map to
-//!   light;
+//!   light and the rhythm grid to place;
 //! * [`monitor`] — the outputs mixed into two speakers, and their scopes.
 //!
 //! The only `unsafe` is the `no_mangle` attribute of the exports, in

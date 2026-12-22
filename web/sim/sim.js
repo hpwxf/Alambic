@@ -291,7 +291,10 @@ function receive(message) {
       break;
     case "view":
       drawView(message);
-      if (message.signals) lightMap(message.signals);
+      if (message.signals) {
+        lightMap(message.signals);
+        stepGrid(message.signals);
+      }
       if (message.settings) storeImage("settings", message.settings);
       if (message.patches) {
         if (demo) demo.patches = message.patches.buffer;
@@ -320,9 +323,14 @@ function receive(message) {
       }
       break;
     }
-    case "map":
-      drawMap(new TextDecoder().decode(message.bytes));
+    case "map": {
+      const text = new TextDecoder().decode(message.bytes);
+      if (mapWanted.draw) drawMap(text);
+      if (mapWanted.grid) followRhythms(text);
+      mapWanted.draw = false;
+      mapWanted.grid = false;
       break;
+    }
     case "scenario":
       if (message.bytes.length) download("session.scn", message.bytes, "text/plain");
       else $("record-status").textContent = "the module was not recording: nothing to download";
@@ -347,7 +355,7 @@ function receive(message) {
 
 function setRunningControls(on) {
   for (const id of ["pause", "restart", "export-settings", "export-patches",
-    "import-settings", "import-patches", "forget", "record", "map-draw"]) {
+    "import-settings", "import-patches", "forget", "record", "map-draw", "grid-follow"]) {
     $(id).disabled = !on;
   }
   $("power").hidden = on || node !== null;
@@ -369,6 +377,14 @@ let mapRenders = 0;
  * source or an output jack, with its source's place.
  */
 let mapLights = { edges: [], nodes: [] };
+/** Sources in `oc_sim_signals`' block (`crates/oc-websim/src/signals.rs`). */
+const SIGNAL_SOURCES = 86;
+/** The parts of a bar a place in it counts. */
+const BAR_PARTS = 65536;
+/** Where the block holds the bar's place, then the rises placed in it. */
+const SIGNAL_BAR_AT = 2 * SIGNAL_SOURCES;
+/** What a click of *Draw the patch* or *Follow* waits the map's text for. */
+const mapWanted = { draw: false, grid: false };
 /** How long a rise keeps an edge or a node flashing, in milliseconds. */
 const FLASH_MS = 120;
 /** The level that lights an edge fully, in millivolts. */
@@ -445,7 +461,7 @@ function readLights(text, map) {
 /** Lights the drawn map with the levels and rises the module sent. */
 function lightMap(signals) {
   if (!mapLights.edges.length || !$("map-live").checked) return;
-  const sources = signals.length / 2;
+  const sources = SIGNAL_SOURCES;
   const now = performance.now();
   const light = (item) => {
     const level = Math.min(1, Math.abs(signals[item.place]) / FULL_MV);
@@ -472,6 +488,136 @@ function unlightMap() {
     item.group.classList.remove("flash");
     item.group.style.filter = "";
     if (item.path) item.path.style.strokeOpacity = "";
+  }
+}
+
+/**
+ * The rhythm grid: a row per source a trigger input of the patch reads,
+ * each rise placed in the bar where it fell; the bar before stays ghosted
+ * until the playhead passes it.
+ */
+const grid = { rows: [], last: -1 };
+/** Steps of the grid's bar: sixteenths of four beats. */
+const GRID_STEPS = 16;
+/** The rows' colours by kind of source, on the map's own palette. */
+const GRID_COLOURS = { clock: "#1e8449", port: "#2471a3", cell: "#b9770e", jack: "#555555" };
+
+/** A row's label and kind, from its source as the patch file names it. */
+function gridRow(source, place) {
+  let match = source.match(/^CLK(.*)$/i);
+  if (match) return { label: `CLK ${match[1] || "x1"}`, kind: "clock", place };
+  if (source === "RST") return { label: "RST", kind: "clock", place };
+  match = source.match(/^(\d+):(.+)$/);
+  if (match) return { label: `@${match[1]} ${match[2]}`, kind: "port", place };
+  if (/^G\d+$/.test(source)) return { label: source, kind: "cell", place };
+  return { label: source, kind: "jack", place };
+}
+
+/** Starts the grid on the sources the trigger inputs of `text`'s map read. */
+function followRhythms(text) {
+  const places = new Map();
+  const inputs = new Set();
+  const arrows = new Map();
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    let match = line.match(/^%% signal (\S+) (\d+)$/);
+    if (match) places.set(match[1], Number(match[2]));
+    match = line.match(/^\S+ (e\d+)@(-->|-\.->|==>)/);
+    if (match) arrows.set(match[1], match[2]);
+    match = line.match(/^%% source (e\d+) (\S+)$/);
+    if (match && arrows.get(match[1]) === "-->") inputs.add(match[2]);
+  }
+  const order = { clock: 0, port: 1, cell: 2, jack: 3 };
+  grid.rows = [...inputs]
+    .filter((source) => places.has(source) && !/^CV\d$/i.test(source))
+    .map((source) => ({ ...gridRow(source, places.get(source)), now: [], before: [] }))
+    .sort((a, b) => order[a.kind] - order[b.kind] || a.label.localeCompare(b.label));
+  grid.last = -1;
+  const canvas = $("grid");
+  canvas.hidden = grid.rows.length === 0;
+  $("grid-follow").textContent = grid.rows.length ? "Stop following" : "Follow the rhythms";
+  $("grid-status").textContent = grid.rows.length
+    ? "" : "no trigger input reads a rhythm in this patch";
+  if (grid.rows.length) drawGrid(-1);
+}
+
+function stopRhythms() {
+  grid.rows = [];
+  $("grid").hidden = true;
+  $("grid-follow").textContent = "Follow the rhythms";
+}
+
+/** A new bar: what was placed becomes the ghost, the bar starts empty. */
+function turnBar() {
+  for (const row of grid.rows) {
+    row.before = row.now;
+    row.now = [];
+  }
+}
+
+/** Places the rises the module sent, then draws the bar. */
+function stepGrid(signals) {
+  if (!grid.rows.length) return;
+  const count = signals[SIGNAL_BAR_AT + 1];
+  for (let i = 0; i < count; i += 1) {
+    const place = signals[SIGNAL_BAR_AT + 2 + 2 * i];
+    const at = signals[SIGNAL_BAR_AT + 3 + 2 * i];
+    if (at < grid.last) turnBar();
+    grid.last = at;
+    for (const row of grid.rows) if (row.place === place) row.now.push(at);
+  }
+  const bar = signals[SIGNAL_BAR_AT];
+  if (bar >= 0 && bar < grid.last) turnBar();
+  if (bar >= 0) grid.last = bar;
+  drawGrid(bar);
+}
+
+/** Draws the grid, its playhead at `bar` (-1 while the clock stands). */
+function drawGrid(bar) {
+  const canvas = $("grid");
+  const ratio = window.devicePixelRatio || 1;
+  const width = canvas.clientWidth || 720;
+  const rowHeight = 22;
+  const labelWidth = 96;
+  const height = rowHeight * grid.rows.length + 8;
+  if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    canvas.style.height = `${height}px`;
+  }
+  const draw = canvas.getContext("2d");
+  draw.setTransform(ratio, 0, 0, ratio, 0, 0);
+  draw.fillStyle = "#ffffff";
+  draw.fillRect(0, 0, width, height);
+  const span = width - labelWidth - 8;
+  const step = span / GRID_STEPS;
+  const x = (at) => labelWidth + (at / BAR_PARTS) * span;
+  for (let s = 0; s <= GRID_STEPS; s += 1) {
+    draw.fillStyle = s % 4 === 0 ? "#b0b3b8" : "#e3e5e8";
+    draw.fillRect(Math.round(labelWidth + s * step), 4, 1, height - 8);
+  }
+  draw.font = "12px system-ui, sans-serif";
+  draw.textBaseline = "middle";
+  grid.rows.forEach((row, index) => {
+    const top = 4 + index * rowHeight;
+    draw.fillStyle = "#1b2631";
+    draw.fillText(row.label, 6, top + rowHeight / 2);
+    const colour = GRID_COLOURS[row.kind];
+    const mark = (at, alpha) => {
+      draw.globalAlpha = alpha;
+      draw.fillStyle = colour;
+      draw.beginPath();
+      draw.roundRect(x(at) + 1, top + 4, Math.max(3, step * 0.7), rowHeight - 8, 3);
+      draw.fill();
+    };
+    // The bar before, where the playhead has not come yet.
+    for (const at of row.before) if (bar < 0 || at > bar) mark(at, 0.25);
+    for (const at of row.now) mark(at, 1);
+    draw.globalAlpha = 1;
+  });
+  if (bar >= 0) {
+    draw.fillStyle = "#c0392b";
+    draw.fillRect(Math.round(x(bar)), 2, 2, height - 4);
   }
 }
 
@@ -1223,7 +1369,18 @@ function main() {
     if (running) send({ op: "reset" });
     else boot();
   });
-  $("map-draw").addEventListener("click", () => send({ op: "map" }));
+  $("map-draw").addEventListener("click", () => {
+    mapWanted.draw = true;
+    send({ op: "map" });
+  });
+  $("grid-follow").addEventListener("click", () => {
+    if (grid.rows.length) {
+      stopRhythms();
+      return;
+    }
+    mapWanted.grid = true;
+    send({ op: "map" });
+  });
   $("map-live").addEventListener("change", (event) => {
     if (!event.target.checked) unlightMap();
   });
