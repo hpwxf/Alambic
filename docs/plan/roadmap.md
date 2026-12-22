@@ -19,7 +19,7 @@ dans `PLAN.md` (une ligne chacune) et dans `avancement/`.
 
 Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réserve sort d'ici quand un lot la traite.
 
-* Mise à jour des dépendances (D-065 R-new-heapless-postcard, hors étape, branche `deps-update`) : pas encore essayée
+* Mise à jour des dépendances (D-065 R3, hors étape, branche `deps-update`) : pas encore essayée
   sur le module. `cortex-m` 0.7.10 met en ligne les sections critiques que l'interruption audio prend à chaque période
   (`msr PRIMASK` + `isb` à chaque sortie) : coût à mesurer avec `cargo probe stats` sur `TONE` (`TESTING.md` 9.3e
   étapes 0 et 2, `audio` moyen et max contre `audio_period`). `cortex_m::asm::delay` attend désormais au moins le

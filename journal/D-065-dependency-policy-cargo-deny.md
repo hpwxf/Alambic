@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-065 |
-| **Date** | 2026-12-22 (last revision, [R-new-heapless-postcard](#r-new-heapless-postcard)) |
+| **Date** | 2026-12-22 (last revision, [R3](#r3)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `7a7a0cb` (this entry, `xtask/src/deps.rs`, `deny.toml`, `advisories.yml`, the lock updated), `6d2c4de` ([R1](#r1)), and the fix of [R2](#r2); [R-new-heapless-postcard](#r-new-heapless-postcard): branch `deps-update` |
+| **Commits** | `7a7a0cb` (this entry, `xtask/src/deps.rs`, `deny.toml`, `advisories.yml`, the lock updated), `6d2c4de` ([R1](#r1)), and the fix of [R2](#r2); [R3](#r3): branch `deps-update` |
 | **Relations** | closes the open point of D-017 (no dependency policy, its [R10](D-017-ci-and-lint-policy.md#r10)) and that of D-022 on the dependencies' licences (its [R2](D-022-license.md#r2)); a step of the single list of commands of D-017 (`xtask::ci::STEPS`); follows `make_sound`'s D-008 (licence) and D-016 (CI), and `home3d`'s D-006 (a rule a tool can check is checked by a tool, an `xtask` step rather than an installed tool) |
 
 ## 1. Context
@@ -111,10 +111,10 @@ yanked version by its crate, each with an optional `reason`).
 * **Fixes**: the lock updated first (`serde_json`, `pin-project-lite`, `lru`, `rustix`, then `serde`);
   `publish = false` on `oc-sim` and `oc-vcv-ffi`; exceptions, revisited on 2027-03-09, for `bare-metal` and the nine
   `heapless` advisories, which stand for `heapless` 0.7 alone since `usb-device` 0.3.3 took 0.9.4 and `faster-hex` 2.1
-  dropped it ([R-new-heapless-postcard](#r-new-heapless-postcard)): `postcard` 1.1 pulls it in through its default
+  dropped it ([R3](#r3)): `postcard` 1.1 pulls it in through its default
   feature `heapless-cas`, which `sequential-storage` turns on, and uses `heapless::Vec` and `heapless::String`
   alone, of elements without a `Drop`, and none of the functions named.
-* **A compatible version refused for its cost** ([R-new-heapless-postcard](#r-new-heapless-postcard)): bounded in the
+* **A compatible version refused for its cost** ([R3](#r3)): bounded in the
   root `Cargo.toml`, its reason beside it, so that no later `cargo update` takes it back unseen: `postcard` below
   1.2, whose inlined varint encoders add about 6 KB to the firmware's ITCM for nothing it uses.
 
@@ -140,7 +140,7 @@ yanked version by its crate, each with an optional `reason`).
   workflow apart from `ci.yml` runs weekly without replaying the whole CI.
 * `unsound = "all"` rather than the default: every crate of the firmware's graph that carries an advisory is
   transitive (`heapless` 0.7 through `postcard`), so the default would report none of them.
-* A bound in `Cargo.toml` rather than a version held in the lock ([R-new-heapless-postcard](#r-new-heapless-postcard)):
+* A bound in `Cargo.toml` rather than a version held in the lock ([R3](#r3)):
   the lock is updated first whenever an advisory is fixed, and would take the refused version back with it.
 * An exception come due fails rather than warns: a warning is read by nobody.
 * The lock updated rather than an exception, wherever a compatible version is fixed: an exception keeps the defect.
@@ -155,7 +155,7 @@ yanked version by its crate, each with an optional `reason`).
 * A dependency whose licence is only in a file (`license-file`), which `cargo tree` prints empty: the step fails on
   it, and the licence check would move to `cargo deny check licenses`, with the tool to install.
 * A `sequential-storage` release that takes `postcard` without its default features, or a `postcard` release whose
-  defaults drop `heapless` 0.7: the nine exceptions go ([R-new-heapless-postcard](#r-new-heapless-postcard)).
+  defaults drop `heapless` 0.7: the nine exceptions go ([R3](#r3)).
 * The ITCM no longer tight, or `postcard` 1.2's features needed: its bound goes.
 
 ## Revisions
@@ -191,9 +191,9 @@ yanked version by its crate, each with an optional `reason`).
   `CLICOLOR_FORCE` and a `[term] color` in a cargo configuration), and `xtask/tests/deps_colour.rs` runs the real
   binary with each of the two variables forcing colour.
 
-<a id="r-new-heapless-postcard"></a>
+<a id="r3"></a>
 
-### R-new-heapless-postcard — 2026-12-22: `heapless` 0.7 alone, `postcard` bounded below 1.2
+### R3 — 2026-12-22: `heapless` 0.7 alone, `postcard` bounded below 1.2
 
 * The lock updated (`cargo update`, 173 crates): `usb-device` 0.3.3 takes `heapless` 0.9.4, so `heapless` 0.8 leaves
   the graph; the nine exceptions stay, for `heapless` 0.7, which `postcard` 1.1 pulls in through `heapless-cas`, a
